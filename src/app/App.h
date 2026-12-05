@@ -10,6 +10,7 @@
 #include "hal/NvsStore.h"
 #include "hal/PowerHal.h"
 #include "hal/SdFileSystem.h"
+#include "power/AutoBrightness.h"
 #include "power/BatteryGauge.h"
 #include "power/PowerPolicy.h"
 #include "reader/TapGate.h"
@@ -19,6 +20,7 @@
 #include "ui/LibraryScreen.h"
 #include "ui/ReaderScreen.h"
 #include "ui/ReadingFont.h"
+#include "ui/SettingsScreen.h"
 #include "ui/SimpleScreens.h"
 #include "ui/UiContext.h"
 
@@ -31,7 +33,7 @@ class App {
   void tick();
 
  private:
-  enum class Screen : uint8_t { None, NoCard, Library, Reader, Diagnostic, Message, AutoTurn };
+  enum class Screen : uint8_t { None, NoCard, Library, Reader, Diagnostic, Message, AutoTurn, Settings };
   // O que a serial atende: Full (OTA + console inteiro), NoReader (OTA + help/heap/irq: espera da
   // calibração) e OtaOnly (display falhou: PING/OTA/REBOOT).
   enum class SerialScope : uint8_t { Full, NoReader, OtaOnly };
@@ -57,13 +59,31 @@ class App {
   void runCalibration();
   void waitTouchReleased(uint32_t maxMs);
   [[noreturn]] void goToSleep();
+  // "Desligar" (fase 2b): grava tudo, avisa na tela e dorme sem despertar pelo toque (só BOOT/RST).
+  [[noreturn]] void powerOff();
   void loadReadingFont();
+  // Ajustes feitos pelas telas (UiContext::changes): brilho, energia, gravar o settings.txt.
+  void processChanges();
+  void saveSettingsNow();
+  uint8_t activeBrightness() const;  // brilho.nivel, ou o do sensor de luz no automático
+  power::AutoBrightnessConfig autoConfig() const;
+  void ldrTick(uint32_t nowMs);      // sensor de luz (1 s): brilho automático, bateria e tela de ajustes
   // Serial: UM leitor de linhas (o único laço que lê a serial); cada linha vai primeiro ao OTA
   // (PING/OTA/REBOOT) e depois ao console de diagnóstico (bench/benchb/heap/irq/sleep/help) — AppConsole.cpp.
   void serialTick(SerialScope scope = SerialScope::Full);
   void noteSerialActivity(SerialScope scope);
   void runCommand(const diag::Command& c);
   void runBench(const diag::Command& c);
+  // Teste remoto (docs/teste-hardware.md §15): tap injeta um toque que passa pelo mesmo caminho do toque
+  // real (TapGate -> política de energia -> tela); shot redesenha a tela em faixas e a transmite; put grava
+  // um arquivo no cartão com o protocolo em blocos e ACK do OTA.
+  void injectTap(int16_t x, int16_t y);
+  void runShot();
+  void drawForCapture(uint8_t band);
+  void runPut(const diag::Command& c);
+  void printLdr();
+  void setFontMemory(bool ram);
+  const char* screenName() const;
   void restoreAfterBench(Screen prevScreen, const char* prevPath, uint32_t prevOffset);
   void printHeap();
   void printIrq();
@@ -90,6 +110,10 @@ class App {
   ui::LibraryScreen library_;
   ui::ReaderScreen reader_;
   ui::DiagnosticScreen diag_;
+  ui::SettingsScreen settingsScreen_;
+  power::AutoBrightness autoBright_;
+  uint32_t lastLdrMs_ = 0;
+  bool autoValid_ = false;  // o automático já tem uma leitura (antes disso vale brilho.nivel)
 
   Screen screen_ = Screen::None;
   power::PowerState powerState_ = power::PowerState::Active;
@@ -114,6 +138,13 @@ class App {
   reader::TapGate tapGate_;
   bool swallow_ = false;  // toque que só acordou a tela (RF-48) ou parou a virada automática
   int16_t lastX_ = 0, lastY_ = 0;
+  // Toque injetado pelo comando "tap": dedo "apoiado" até downUntilMs, depois solto (o TapGate confirma).
+  struct InjectedTap {
+    bool down = false;     // simulando o dedo na tela
+    bool pending = false;  // ainda não virou Tap (avisa "TAP fim" quando virar)
+    int16_t x = 0, y = 0;
+    uint32_t downUntilMs = 0;
+  } inj_;
 
   // Virada automática (M-09).
   uint32_t lastAutoMs_ = 0;

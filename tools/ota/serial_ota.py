@@ -7,8 +7,10 @@ Uso:
   python tools/ota/serial_ota.py --port COM5 flash outra.bin --force   # sem a checagem do SerialOta
   python tools/ota/serial_ota.py --port COM5 reset          # reinicia pelo pino EN (RTS)
   python tools/ota/serial_ota.py --port COM5 cmd "bench /books/x.txt 50" --wait 60
+  python tools/ota/serial_ota.py --port COM5 put local.txt "/books/Contos/remoto.txt"   # grava no microSD
 
-Protocolo: ver src/app/SerialOta.h. Só funciona se o firmware atual já tiver o SerialOta.
+Protocolo: ver src/app/SerialOta.h (OTA) e src/app/AppConsole.cpp (put). Só funciona se o firmware atual
+já tiver o SerialOta (o put exige a 0.3.0 ou mais nova).
 O flash recusa uma imagem sem o SerialOta (sem os textos "OTA READY" e "PONG cyd-ereader"): gravá-la
 deixaria a placa sem OTA, e a próxima gravação voltaria a exigir USB com os botões. --force ignora.
 DTR/RTS ficam desligados ao abrir a porta para não reiniciar a placa sem querer.
@@ -119,6 +121,39 @@ def cmd_flash(s: serial.Serial, path: str, force: bool = False) -> int:
     return 1
 
 
+def cmd_put(s: serial.Serial, local: str, remote: str) -> int:
+    """Grava um arquivo no microSD: "put <caminho> <bytes> <md5>", blocos de 2.048 B com "PUT ACK"."""
+    data = open(local, "rb").read()
+    if not data:
+        print("arquivo vazio: nada a enviar")
+        return 2
+    if not remote.startswith("/"):
+        print("o caminho no cartão precisa ser absoluto (ex.: /books/livro.txt)")
+        return 2
+    md5 = hashlib.md5(data).hexdigest()
+    print(f"enviando {local} ({len(data)} bytes, md5 {md5}) -> {remote}")
+    s.reset_input_buffer()
+    s.write(f"\nput {remote} {len(data)} {md5}\n".encode())
+    line = wait_for(s, "PUT READY", 10)
+    if not line or "FAIL" in line:
+        print(line or "sem resposta ao put (firmware sem o comando?)")
+        return 1
+    sent = 0
+    while sent < len(data):
+        chunk = data[sent:sent + CHUNK]
+        s.write(chunk)
+        sent += len(chunk)
+        ack = wait_for(s, "PUT ACK", 15, echo=False)
+        if not ack or "FAIL" in ack:
+            print(f"\nfalha em {sent} bytes: {ack}")
+            return 1
+        print(f"\r  enviando {100 * sent // len(data):3d}% ({sent}/{len(data)})", end="", flush=True)
+    print()
+    line = wait_for(s, "PUT OK", 15)
+    print(line or "sem confirmação final")
+    return 0 if line and line.startswith("PUT OK") else 1
+
+
 def cmd_send(s: serial.Serial, text: str, wait: float) -> int:
     s.reset_input_buffer()
     s.write(f"\n{text}\n".encode())
@@ -140,6 +175,9 @@ def main() -> int:
     f = sub.add_parser("flash")
     f.add_argument("image")
     f.add_argument("--force", action="store_true", help="grava mesmo sem o SerialOta na imagem")
+    pu = sub.add_parser("put", help="grava um arquivo local no microSD da placa")
+    pu.add_argument("local")
+    pu.add_argument("remote", help="caminho absoluto no cartão, ex.: /books/livro.txt")
     c = sub.add_parser("cmd")
     c.add_argument("text")
     c.add_argument("--wait", type=float, default=10)
@@ -152,6 +190,8 @@ def main() -> int:
             return cmd_reset(s)
         if a.action == "flash":
             return cmd_flash(s, a.image, a.force)
+        if a.action == "put":
+            return cmd_put(s, a.local, a.remote)
         return cmd_send(s, a.text, a.wait)
     finally:
         s.close()

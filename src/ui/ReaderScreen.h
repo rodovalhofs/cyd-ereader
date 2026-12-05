@@ -11,6 +11,7 @@
 #include "layout/Layout.h"
 #include "reader/ProgressSaver.h"
 #include "reader/ReaderSession.h"
+#include "reader/ResizeAnchor.h"
 #include "reader/TapGate.h"
 #include "store/BookId.h"
 #include "store/FileSystem.h"
@@ -58,11 +59,17 @@ class ReaderScreen {
   void close();  // grava o progresso pendente (exceto na bancada), apaga a guarda de boot e fecha o arquivo
   bool isOpen() const { return session_.has_value(); }
 
-  // Redesenha a página atual (ao voltar do diagnóstico ou do menu). IoError: o App leva à tela de erro.
+  // Redesenha a página atual (fecha o menu). IoError: o App leva à tela de erro. Voltando de outra tela,
+  // use applySettings (repagina se o layout mudou nas configurações).
   Status redraw();
   // tapMs = instante em que o toque foi solto (tempo de virada).
   Nav onTap(int16_t x, int16_t y, uint32_t tapMs);
-  void tick(uint32_t nowMs);  // grava o progresso quando o ProgressSaver mandar
+  // Grava o progresso quando o ProgressSaver mandar. idle (tela de leitura, sem toque): com a página parada
+  // há kBackPrefetchDelayMs, calcula UMA página anterior por chamada (ReaderSession::extendBack) até haver
+  // kBackPrefetchPages no histórico — voltar logo depois de abrir o livro não paga o pageBackward.
+  void tick(uint32_t nowMs, bool idle = false);
+  static constexpr uint32_t kBackPrefetchDelayMs = 300;
+  static constexpr uint16_t kBackPrefetchPages = 2;  // voltar 1 ou 2 páginas; repõe 1 por pausa
   void flushProgress();
 
   // Virada automática: avança uma página (no fim, volta ao início). IoError se o cartão falhar.
@@ -70,6 +77,19 @@ class ReaderScreen {
   // Bancada: uma virada sem toque, com a divisão dos tempos. End na 1ª/última página (nada muda).
   Status benchTurn(bool forward, TurnTimes& out);
   const OpenTimes& lastOpenTimes() const { return openTimes_; }
+  // Captura (comando "shot"): desenha a faixa k da página atual (e o menu, se aberto) no buffer da captura.
+  void drawCaptureBand(uint8_t k);
+  // Repagina a partir da âncora (fase 2b) com a fonte/layout atuais das configurações e redesenha. Usado
+  // depois de trocar o tamanho da fonte, as margens, o espaçamento ou a memória da fonte (comando "fonte").
+  // maxY: como em PageRenderer::render (menu aberto embaixo). IoError: o App leva à tela de erro.
+  Status relayout(uint16_t maxY = 0xFFFF);
+  // Volta das configurações: repagina só se algo do layout mudou (tamanho, margens, espaçamento,
+  // justificar, recuo ou a fonte carregada); senão só redesenha (as cores podem ter mudado).
+  Status applySettings();
+  bool menuOpen() const { return menuOpen_; }
+  // A/B do desenho de glifos (comando "glifos"): rápido (padrão) ou drawChar da LovyanGFX.
+  void setFastGlyphs(bool on) { renderer_.setFastGlyphs(on); }
+  bool fastGlyphs() const { return renderer_.fastGlyphs(); }
 
   const char* path() const { return path_; }
   store::BookId bookId() const { return id_; }
@@ -82,7 +102,12 @@ class ReaderScreen {
   Status renderCurrent(TurnTimes& t);       // cache de texto (se preciso) + desenho; registra as métricas
   void saveLastBook();
   void drawMenu();
+  void drawMenuSize();    // linha A-/tamanho/A+/cores do menu
+  void drawMenuBright();  // linha do brilho do menu
   Nav menuTap(int16_t x, int16_t y);
+  Nav closeMenu();        // redesenha a página inteira e pede para gravar os ajustes, se mudaram
+  Status changeFontSize(int dir);
+  void noteLayout();      // guarda a assinatura do layout usado (applySettings compara)
   void saveProgressNow();
   void buildParams();
 
@@ -97,8 +122,15 @@ class ReaderScreen {
   store::BookId id_ = 0;
   char path_[kPathMax] = {0};
   bool menuOpen_ = false;
+  uint32_t lastShownMs_ = 0;  // última página desenhada (o pré-cálculo espera a página "parar")
   bool problem_ = false;  // problema=1 no progress.txt: preservado em cada gravação (RNF-08)
   bool bench_ = false;    // sessão aberta pela bancada: nada do estado de leitura é gravado
+  reader::ResizeAnchor anchor_;  // repaginação: A+, A+, A- volta à mesma página (esquecida na virada)
+  struct LayoutSig {
+    uint8_t px = 0, margin = 0, spacing = 0, indent = 0;
+    bool justify = false;
+    char font[24] = {0};
+  } layoutSig_;
   reader::TurnInterval turnGate_;  // >= 120 ms entre duas viradas por toque (repique = virada dupla)
   const char* err_ = nullptr;
   OpenTimes openTimes_{};

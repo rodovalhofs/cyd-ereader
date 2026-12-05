@@ -1,6 +1,7 @@
 // test_console — leitor de linhas e interpretação dos comandos seriais da bancada (bench/benchb/heap/help).
 #include <unity.h>
 
+#include <cstdio>
 #include <cstring>
 
 #include "diag/Console.h"
@@ -110,6 +111,79 @@ static void test_bench_errors() {
   TEST_ASSERT_FALSE(parseCommand("bench \"/books/x.txt 10", c));  // aspas sem fechar
 }
 
+static void test_tap_command() {
+  Command c;
+  TEST_ASSERT_TRUE(parseCommand("tap 120 300", c));
+  TEST_ASSERT_EQUAL(static_cast<int>(CmdKind::Tap), static_cast<int>(c.kind));
+  TEST_ASSERT_EQUAL_INT16(120, c.x);
+  TEST_ASSERT_EQUAL_INT16(300, c.y);
+  TEST_ASSERT_TRUE(parseCommand("tap 0 0", c));
+  TEST_ASSERT_TRUE(parseCommand("tap 239 319", c));
+  TEST_ASSERT_FALSE(parseCommand("tap 240 10", c));  // fora da tela
+  TEST_ASSERT_FALSE(parseCommand("tap 10 320", c));
+  TEST_ASSERT_FALSE(parseCommand("tap 10", c));
+  TEST_ASSERT_FALSE(parseCommand("tap 10 20 30", c));
+  TEST_ASSERT_FALSE(parseCommand("tap -1 20", c));
+}
+
+static void test_shot_ldr_and_font_commands() {
+  Command c;
+  TEST_ASSERT_TRUE(parseCommand("shot", c));
+  TEST_ASSERT_EQUAL(static_cast<int>(CmdKind::Shot), static_cast<int>(c.kind));
+  TEST_ASSERT_FALSE(parseCommand("shot x", c));
+  TEST_ASSERT_TRUE(parseCommand("ldr", c));
+  TEST_ASSERT_EQUAL(static_cast<int>(CmdKind::Ldr), static_cast<int>(c.kind));
+  TEST_ASSERT_TRUE(parseCommand("fonte ram", c));
+  TEST_ASSERT_EQUAL(static_cast<int>(CmdKind::Font), static_cast<int>(c.kind));
+  TEST_ASSERT_EQUAL(static_cast<int>(FontMem::Ram), static_cast<int>(c.fontMem));
+  TEST_ASSERT_TRUE(parseCommand("fonte flash", c));
+  TEST_ASSERT_EQUAL(static_cast<int>(FontMem::Flash), static_cast<int>(c.fontMem));
+  TEST_ASSERT_FALSE(parseCommand("fonte sd", c));
+  TEST_ASSERT_FALSE(parseCommand("fonte", c));
+  TEST_ASSERT_TRUE(parseCommand("glifos lgfx", c));
+  TEST_ASSERT_EQUAL(static_cast<int>(CmdKind::Glyphs), static_cast<int>(c.kind));
+  TEST_ASSERT_FALSE(c.fastGlyphs);
+  TEST_ASSERT_TRUE(parseCommand("glifos rapido", c));
+  TEST_ASSERT_TRUE(c.fastGlyphs);
+  TEST_ASSERT_FALSE(parseCommand("glifos", c));
+  TEST_ASSERT_FALSE(parseCommand("glifos turbo", c));
+}
+
+static void test_put_command() {
+  Command c;
+  TEST_ASSERT_TRUE(parseCommand("put /.cyd/themes/natal/theme.txt 512 0123456789ABCDEF0123456789abcdef", c));
+  TEST_ASSERT_EQUAL(static_cast<int>(CmdKind::Put), static_cast<int>(c.kind));
+  TEST_ASSERT_EQUAL_STRING("/.cyd/themes/natal/theme.txt", c.path);
+  TEST_ASSERT_EQUAL_UINT32(512, c.bytes);
+  TEST_ASSERT_EQUAL_STRING("0123456789abcdef0123456789abcdef", c.md5);  // minúsculo
+  // Caminho com espaços.
+  TEST_ASSERT_TRUE(parseCommand("put /books/Meus Livros/a b.txt 3 d41d8cd98f00b204e9800998ecf8427e", c));
+  TEST_ASSERT_EQUAL_STRING("/books/Meus Livros/a b.txt", c.path);
+  TEST_ASSERT_EQUAL_UINT32(3, c.bytes);
+}
+
+static void test_put_errors() {
+  Command c;
+  const char* md5 = "d41d8cd98f00b204e9800998ecf8427e";
+  char line[128];
+  snprintf(line, sizeof line, "put books/a.txt 3 %s", md5);  // caminho relativo
+  TEST_ASSERT_FALSE(parseCommand(line, c));
+  snprintf(line, sizeof line, "put /books/../x 3 %s", md5);  // ".."
+  TEST_ASSERT_FALSE(parseCommand(line, c));
+  snprintf(line, sizeof line, "put /books/ 3 %s", md5);  // diretório
+  TEST_ASSERT_FALSE(parseCommand(line, c));
+  snprintf(line, sizeof line, "put /books/a.txt 0 %s", md5);  // vazio
+  TEST_ASSERT_FALSE(parseCommand(line, c));
+  snprintf(line, sizeof line, "put /books/a.txt 16777217 %s", md5);  // > 16 MB
+  TEST_ASSERT_FALSE(parseCommand(line, c));
+  TEST_ASSERT_FALSE(parseCommand("put /books/a.txt 3 d41d8cd98f00b204e9800998ecf8427", c));   // md5 curto
+  TEST_ASSERT_FALSE(parseCommand("put /books/a.txt 3 g41d8cd98f00b204e9800998ecf8427e", c));  // não hex
+  TEST_ASSERT_FALSE(parseCommand("put 3 d41d8cd98f00b204e9800998ecf8427e", c));               // sem caminho
+  // ".." só é recusado como componente inteiro.
+  snprintf(line, sizeof line, "put /books/a..b.txt 3 %s", md5);
+  TEST_ASSERT_TRUE(parseCommand(line, c));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_line_reader_splits_on_cr_lf);
@@ -121,5 +195,9 @@ int main(int, char**) {
   RUN_TEST(test_irq_and_sleep_commands);
   RUN_TEST(test_line_reader_reports_cr_terminator);
   RUN_TEST(test_bench_page_limit);
+  RUN_TEST(test_tap_command);
+  RUN_TEST(test_shot_ldr_and_font_commands);
+  RUN_TEST(test_put_command);
+  RUN_TEST(test_put_errors);
   return UNITY_END();
 }

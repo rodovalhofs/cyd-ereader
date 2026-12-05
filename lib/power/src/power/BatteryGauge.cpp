@@ -24,6 +24,20 @@ uint8_t percentFromMv(uint32_t mv) {
 }
 }  // namespace
 
+bool BatteryGauge::plausible() const {
+  if (filled_ < 4) return false;
+  uint32_t sum = 0;
+  uint16_t lo = 0xFFFF, hi = 0;
+  for (uint8_t i = 0; i < filled_; ++i) {
+    sum += samples_[i];
+    if (samples_[i] < lo) lo = samples_[i];
+    if (samples_[i] > hi) hi = samples_[i];
+  }
+  const uint32_t cell = sum / filled_ * dividerX1000_ / 1000;
+  const uint32_t spread = uint32_t(hi - lo) * dividerX1000_ / 1000;
+  return cell >= kPlausibleMinMv && cell <= kPlausibleMaxMv && spread <= kMaxSpreadMv;
+}
+
 BatteryReading BatteryGauge::update(uint16_t adcMv) {
   samples_[head_] = adcMv;
   head_ = static_cast<uint8_t>((head_ + 1) % kWindow);

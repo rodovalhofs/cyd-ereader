@@ -19,6 +19,9 @@ class PowerHal {
   void begin();  // libera os pinos retidos no sono e configura o ADC
 
   uint16_t readBatteryAdcMv();  // GPIO35, 12 dB, analogReadMilliVolts, média de 8 amostras
+  // LDR do CYD (GPIO34), 0 dB, valor bruto 0..4095 (média de 4). No CYD, mais luz -> valor MENOR (o LDR puxa
+  // o nó para o GND); a calibração (brilho.ldr_claro/ldr_escuro) não depende desse sentido.
+  uint16_t readLdrRaw();
 
   // Grava r na RTC, prende o LED apagado e dorme. ext0 (GPIO36 baixo) só se allowTouchWake; ext1 (GPIO0
   // ALL_LOW) sempre. Validar no hardware se ext0+ext1 funcionam juntos (ADR-0010 §10).

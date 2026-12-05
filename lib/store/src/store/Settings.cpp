@@ -6,6 +6,7 @@
 #include "store/AtomicWrite.h"
 #include "store/KeyValue.h"
 #include "store/Parse.h"
+#include "store/ReadingSizes.h"
 
 namespace cyd::store {
 namespace {
@@ -14,6 +15,16 @@ constexpr const char* kPath = "/.cyd/settings.txt";
 constexpr uint32_t kFormatVersion = 1;
 // Tempos de energia: no máximo 1 dia. Acima disso a linha é ignorada; assim s*1000 cabe no uint32 de ms.
 constexpr uint32_t kMaxEnergyS = 86400;
+
+const char* const kColorNames[] = {"tema", "claro", "sepia", "escuro"};
+
+bool validThemeId(const char* v) {
+  const size_t n = std::strlen(v);
+  if (n == 0 || n >= sizeof(Settings::theme)) return false;
+  for (const char* p = v; *p; ++p)
+    if (!((*p >= 'a' && *p <= 'z') || (*p >= '0' && *p <= '9') || *p == '_' || *p == '-')) return false;
+  return true;
+}
 
 struct Ctx {
   Settings* s;
@@ -52,6 +63,24 @@ void onPair(const char* k, const char* v, void* c) {
     if (detail::parseU32(v, 0xFFFF, n)) s.batteryDividerX1000 = static_cast<uint16_t>(n);
   } else if (!std::strcmp(k, "biblioteca.abrir_ultimo")) {
     if (detail::parseBool(v, b)) s.openLastBook = b;
+  } else if (!std::strcmp(k, "fonte.tamanho")) {
+    if (detail::parseU32(v, 255, n) && readingSizeIndex(static_cast<uint8_t>(n)) >= 0) s.fontPx = static_cast<uint8_t>(n);
+  } else if (!std::strcmp(k, "fonte.memoria")) {
+    if (!std::strcmp(v, "flash")) s.fontInRam = false;
+    else if (!std::strcmp(v, "ram")) s.fontInRam = true;
+  } else if (!std::strcmp(k, "leitura.cores")) {
+    for (uint8_t i = 0; i < 4; ++i)
+      if (!std::strcmp(v, kColorNames[i])) s.readingColors = static_cast<ReadingColors>(i);
+  } else if (!std::strcmp(k, "tema")) {
+    if (validThemeId(v)) std::strcpy(s.theme, v);
+  } else if (!std::strcmp(k, "brilho.auto")) {
+    if (detail::parseBool(v, b)) s.autoBrightness = b;
+  } else if (!std::strcmp(k, "brilho.auto_min")) {
+    if (detail::parseU32(v, 100, n)) s.autoMinPct = static_cast<uint8_t>(n);
+  } else if (!std::strcmp(k, "brilho.ldr_claro")) {
+    if (detail::parseU32(v, 4095, n)) s.ldrBright = static_cast<uint16_t>(n);
+  } else if (!std::strcmp(k, "brilho.ldr_escuro")) {
+    if (detail::parseU32(v, 4095, n)) s.ldrDark = static_cast<uint16_t>(n);
   }
 }
 }  // namespace
@@ -70,12 +99,20 @@ Settings defaultSettings() {
   s.batteryInstalled = false;
   s.batteryDividerX1000 = 2000;
   s.openLastBook = false;
+  s.fontPx = kDefaultReadingSize;
+  s.fontInRam = false;
+  s.readingColors = ReadingColors::Theme;
+  std::strcpy(s.theme, "classico");
+  s.autoBrightness = false;
+  s.autoMinPct = 10;
+  s.ldrBright = 100;
+  s.ldrDark = 2500;
   return s;
 }
 
 Status loadSettings(FileSystem& fs, Settings& out) {
   out = defaultSettings();
-  uint8_t buf[768];
+  uint8_t buf[1024];
   size_t n = 0;
   Settings parsed = defaultSettings();
   const auto parse = [&]() {
@@ -95,17 +132,23 @@ Status loadSettings(FileSystem& fs, Settings& out) {
 }
 
 Status saveSettings(FileSystem& fs, const Settings& s) {
-  char text[512];
+  char text[1024];
+  const unsigned colors = static_cast<unsigned>(s.readingColors) < 4 ? static_cast<unsigned>(s.readingColors) : 0u;
   const int n = std::snprintf(
       text, sizeof text,
       "versao=%u\nfonte.leitura=%s\nlayout.margem_px=%u\nlayout.entrelinha_pct=%u\nlayout.recuo_px=%u\n"
       "layout.justificar=%u\nbrilho.nivel=%u\nenergia.escurecer_s=%lu\nenergia.apagar_s=%lu\n"
-      "energia.dormir_s=%lu\nbateria.instalada=%u\nbateria.divisor_x1000=%u\nbiblioteca.abrir_ultimo=%u\n",
+      "energia.dormir_s=%lu\nbateria.instalada=%u\nbateria.divisor_x1000=%u\nbiblioteca.abrir_ultimo=%u\n"
+      "fonte.tamanho=%u\nfonte.memoria=%s\nleitura.cores=%s\ntema=%s\nbrilho.auto=%u\nbrilho.auto_min=%u\n"
+      "brilho.ldr_claro=%u\nbrilho.ldr_escuro=%u\n",
       static_cast<unsigned>(kFormatVersion), s.readingFont, static_cast<unsigned>(s.marginPx),
       static_cast<unsigned>(s.lineSpacingPct), static_cast<unsigned>(s.indentPx), s.justify ? 1u : 0u,
       static_cast<unsigned>(s.brightness), static_cast<unsigned long>(s.dimAfterS),
       static_cast<unsigned long>(s.offAfterS), static_cast<unsigned long>(s.sleepAfterS),
-      s.batteryInstalled ? 1u : 0u, static_cast<unsigned>(s.batteryDividerX1000), s.openLastBook ? 1u : 0u);
+      s.batteryInstalled ? 1u : 0u, static_cast<unsigned>(s.batteryDividerX1000), s.openLastBook ? 1u : 0u,
+      static_cast<unsigned>(s.fontPx), s.fontInRam ? "ram" : "flash", kColorNames[colors], s.theme,
+      s.autoBrightness ? 1u : 0u, static_cast<unsigned>(s.autoMinPct), static_cast<unsigned>(s.ldrBright),
+      static_cast<unsigned>(s.ldrDark));
   if (n < 0 || static_cast<size_t>(n) >= sizeof text) return Status::IoError;
   if (!fs.mkdirs(kDir)) return Status::IoError;
   return writeAtomically(fs, kPath, reinterpret_cast<const uint8_t*>(text), static_cast<size_t>(n));

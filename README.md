@@ -10,24 +10,40 @@
 **English** | [Português](README.pt-BR.md)
 
 > [!WARNING]
-> **Work in progress (pre-1.0).** TXT reading is usable today. EPUB, Wi-Fi catalogs and themes are on
-> the way: see the [roadmap](#roadmap).
+> **Work in progress (pre-1.0).** TXT reading is usable today. EPUB and Wi-Fi catalogs are on the way:
+> see the [roadmap](#roadmap).
 
 cyd-ereader turns a cheap ESP32 board with a 2.8" touchscreen into a dedicated reading device. Your
 library lives on the microSD card, pages turn instantly, and the device remembers where you stopped in
 every book.
 
+<p align="center"><img src="docs/images/screens.png" alt="Reading screen in light, sepia and dark colors, and the reading menu" width="860"></p>
+
 ## Features
 
-- **Fast reading.** A page turns in about 25 ms and a book opens in about 50 ms, measured on the board.
+- **Fast reading.** A page turns in about 20 ms (95% of turns under 45 ms, forward or back) and a book opens
+  in about 45 ms, measured on the board.
 - **Your library on the microSD.** Subfolders become collections, and the device resumes every book
   where you left off.
 - **TXT in UTF-8 and Windows-1252**, detected automatically.
-- **Comfortable typography.** Literata for reading and Noto Sans for menus, both with full Portuguese
-  accents.
-- **Battery friendly.** The screen dims and the device sleeps automatically; a touch wakes it up.
+- **Comfortable typography.** Literata for reading in five sizes (13 to 22 px) and Noto Sans for menus,
+  both built into the firmware with full Portuguese accents. Margins, line spacing and justification are
+  adjustable, and changing the size keeps your page.
+- **Reading colors.** Light, sepia or dark, switchable at any time from the reading menu.
+- **Seven themes** for the library and menus (Classic, macOS, Windows 10, Windows 7 and Vista styles, Christmas
+  and Night), customizable with your own colors and images: see [docs/themes.md](docs/themes.md).
+- **Brightness** set by hand or automatically from the board's light sensor.
+- **Settings on the device**: reading, appearance, brightness, power timings and system information.
+- **Battery friendly.** The screen dims and the device sleeps automatically; a touch wakes it up on the
+  same page. **Power off** puts it to sleep until you press BOOT or RST.
 - **Updates over USB** without pressing BOOT/RST, once the firmware is installed.
 - **PC converter** (coming with 0.6.0): prepares EPUB and TXT files for the device in batch.
+
+## Themes
+
+<p align="center"><img src="docs/images/themes.png" alt="The library in the seven built-in themes" width="760"></p>
+
+The styles are inspired by those systems; no official logos or assets are used.
 
 ## What you need
 
@@ -44,7 +60,7 @@ every book.
 
    ```sh
    pip install esptool
-   esptool --chip esp32 --port COM5 write-flash 0x0 cyd-ereader-0.2.0.bin
+   esptool --chip esp32 --port COM5 write-flash 0x0 cyd-ereader-0.3.0.bin
    ```
 
    On Linux and macOS the port looks like `/dev/ttyUSB0`. If the tool cannot connect, hold **BOOT**, tap
@@ -52,9 +68,11 @@ every book.
 3. Prepare the microSD card:
 
    ```
-   /.cyd/fonts/   ← the .vlw files from data/fonts/
    /books/        ← your books (subfolders become collections)
    ```
+
+   The reading fonts are built into the firmware. Optional: theme customizations in `/.cyd/themes/`
+   ([docs/themes.md](docs/themes.md)).
 
 4. Insert the card and power the board on. On first boot, the device asks you to calibrate the touch.
 
@@ -65,7 +83,7 @@ every book.
 
 - [x] **0.1.0**: foundation (screen, touch, microSD, library with collections, TXT reading, sleep)
 - [x] **0.2.0**: performance (page turn from ~1.9 s to ~25 ms), USB updates
-- [ ] **0.3.0**: settings, 5 font sizes, brightness (manual and automatic), 7 themes, light/sepia/dark
+- [x] **0.3.0**: settings, 5 font sizes, brightness (manual and automatic), 7 themes, light/sepia/dark
   reading colors, sleep and power-off
 - [ ] **0.4.0**: EPUB 2 and 3 (no DRM), table of contents, Portuguese hyphenation
 - [ ] **0.5.0**: Wi-Fi, OPDS catalogs (Project Gutenberg and others), send books from your phone over

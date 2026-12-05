@@ -127,6 +127,57 @@ Status ReadingFont::loadFromSd(std::unique_ptr<store::File> f) {
   return vlw_.loadFont(&wrap_) ? Status::Ok : Status::NoMemory;
 }
 
+const char* ReadingFont::sourceName() const {
+  switch (source_) {
+    case Source::Flash: return "flash";
+    case Source::Ram: return "ram";
+    case Source::Sd: return "sd";
+    default: return "nenhuma";
+  }
+}
+
+Status ReadingFont::loadEmbedded(const uint8_t* data, uint32_t len, const char* name, bool copyToRam) {
+  unload();
+  const uint32_t t0 = millis();
+  bool ram = false;
+  if (copyToRam) {
+    uint8_t* p = static_cast<uint8_t*>(malloc(len));
+    if (p) {
+      memcpy(p, data, len);
+      ram_ = p;
+      ramLen_ = len;
+      ram = true;
+    } else {
+      log_w("fonte: sem bloco de %lu B para a copia na RAM; fica na flash", (unsigned long)len);
+    }
+  }
+  Status st;
+  if (ram) {
+    st = loadFromRam();
+  } else {
+    // Direto da flash: o VlwMetrics lê a tabela e a LovyanGFX os glifos do mesmo ponteiro (DROM mapeada).
+    RamFile rf(data, len);
+    st = loadTable(rf);
+    if (st == Status::Ok) {
+      ramWrap_.set(data, len);
+      st = vlw_.loadFont(&ramWrap_) ? Status::Ok : Status::NoMemory;
+    }
+  }
+  if (st != Status::Ok) {
+    unload();
+    return st;
+  }
+  strncpy(path_, name, sizeof path_ - 1);
+  path_[sizeof path_ - 1] = '\0';
+  loaded_ = true;
+  source_ = ram ? Source::Ram : Source::Flash;
+  mapped_ = ram ? ram_ : data;
+  mappedLen_ = len;
+  log_i("fonte: %s em %s (%lu B, %lu ms)", path_, ram ? "RAM" : "flash", (unsigned long)len,
+        (unsigned long)(millis() - t0));
+  return Status::Ok;
+}
+
 Status ReadingFont::load(store::FileSystem& fs, const char* path) {
   unload();
   std::unique_ptr<store::File> f = fs.open(path, store::OpenMode::Read);
@@ -156,6 +207,11 @@ Status ReadingFont::load(store::FileSystem& fs, const char* path) {
   strncpy(path_, path, sizeof path_ - 1);
   path_[sizeof path_ - 1] = '\0';
   loaded_ = true;
+  source_ = ram ? Source::Ram : Source::Sd;
+  if (ram) {
+    mapped_ = ram_;
+    mappedLen_ = ramLen_;
+  }
   log_i("fonte: %s em %s (%lu B, %lu ms)", path_, ram ? "RAM" : "SD", (unsigned long)(ram ? ramLen_ : 0),
         (unsigned long)(millis() - t0));
   return Status::Ok;
@@ -169,9 +225,12 @@ void ReadingFont::unload() {
   free(ram_);
   ram_ = nullptr;
   ramLen_ = 0;
+  mapped_ = nullptr;
+  mappedLen_ = 0;
   free(table_);
   table_ = nullptr;
   loaded_ = false;
+  source_ = Source::None;
   path_[0] = '\0';
 }
 

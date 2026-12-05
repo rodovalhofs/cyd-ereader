@@ -51,9 +51,21 @@ void PowerHal::begin() {
     pinMode(p, OUTPUT);
     digitalWrite(p, board::kLedActiveLow ? HIGH : LOW);  // LED apagado
   }
-  pinMode(board::kBatteryAdc, INPUT);
-  analogSetPinAttenuation(board::kBatteryAdc, ADC_11db);  // 12 dB: 150–2.450 mV (ADR-0010)
+  // ADC (Arduino-ESP32 3.3.12, esp32-hal-adc.c): analogSetPinAttenuation() num pino que ainda não é canal
+  // ADC só registra "Pin is not configured as analog channel" (era o erro do boot na 0.2.0, com o
+  // pinMode(INPUT) antes). O canal nasce na 1ª leitura (__analogInit), com a atenuação padrão do core, que
+  // já é 11 dB (150–2.450 mV; ADR-0010). Depois disso a atenuação por pino vale.
+  (void)analogReadMilliVolts(board::kBatteryAdc);
+  (void)analogRead(board::kLdrAdc);
+  analogSetPinAttenuation(board::kLdrAdc, ADC_0db);  // LDR: tensão baixa no divisor; 0 dB dá mais resolução
   countResetOnce();
+}
+
+uint16_t PowerHal::readLdrRaw() {
+  uint32_t sum = 0;
+  constexpr int kN = 4;
+  for (int i = 0; i < kN; ++i) sum += analogRead(board::kLdrAdc);
+  return uint16_t(sum / kN);
 }
 
 uint16_t PowerHal::readBatteryAdcMv() {

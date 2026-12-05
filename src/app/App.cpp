@@ -7,7 +7,9 @@
 #include "perf_flags.h"
 #include "store/AtomicWrite.h"
 #include "store/BookFiles.h"
+#include "ui/ReadingFonts.h"
 #include "ui/Strings.h"
+#include "ui/ThemeRuntime.h"
 #include "ui/UiFont.h"
 #include "ui/Widgets.h"
 
@@ -15,11 +17,9 @@ namespace cyd::app {
 namespace {
 
 constexpr const char* kCydDir = "/.cyd";
-constexpr const char* kFontsDir = "/.cyd/fonts";
 constexpr const char* kVersionFile = "/.cyd/VERSION";
 constexpr const char* kLastBookPath = "/.cyd/last.txt";
-constexpr const char* kFallbackFont = "literata-20.vlw";  // nome gerado em data/fonts
-constexpr uint16_t kBatteryLowMv = 3500;                  // parâmetros provisórios (ADR-0010; ajustar na F5)
+constexpr uint16_t kBatteryLowMv = 3500;  // parâmetros provisórios (ADR-0010; ajustar na F5)
 constexpr uint16_t kBatteryCriticalMv = 3300;
 constexpr uint8_t kDimPct = 15;
 constexpr uint32_t kPollMs = 10;  // laço ocioso (ADR-0010 §9: sem espera ativa)
@@ -32,6 +32,8 @@ constexpr uint32_t kCalMinIntroMs = 3000;     // instruções da calibração: s
 constexpr uint32_t kTouchReleaseWaitMs = 5000;  // teto de "esperar soltar" (dedo apoiado não trava o laço)
 constexpr uint32_t kDisplayErrSerialGraceMs = 30000;  // falha do display: adia o sono enquanto houver serial
 constexpr uint32_t kAccidentalWakeMs = 3000;
+constexpr uint32_t kLdrPeriodMs = 1000;     // sensor de luz: 1 leitura por segundo (4 amostras, ~0,2 ms)
+constexpr uint32_t kPowerOffNoticeMs = 1500;
 
 // s -> ms saturando (Settings já limita a 86.400 s; isto só protege contra estouro do uint32).
 uint32_t secondsToMs(uint32_t s) { return s > 0xFFFFFFFFu / 1000u ? 0xFFFFFFFFu : s * 1000u; }
@@ -62,7 +64,9 @@ App::App()
       message_(ctx_),
       library_(ctx_),
       reader_(ctx_),
-      diag_(ctx_) {}
+      diag_(ctx_),
+      settingsScreen_(ctx_),
+      autoBright_(power::AutoBrightnessConfig{100, 2500, 10, 80}) {}
 
 void App::setup() {
   bootStartMs_ = millis();
@@ -96,6 +100,7 @@ void App::setup() {
   }
 
   if (!display_.begin(hal::PanelForce(nvs_.panelForce()))) haltDisplayError();
+  ui::initWidgets(display_);
   heap_.mark("H1");
 
   ui::loadUiFont();
@@ -137,17 +142,17 @@ void App::haltDisplayError() {
 }
 
 bool App::mountCard() {
-  // Arquivos abertos não podem sobreviver a SD.end()/SD.begin(): no modo SD a fonte é fechada antes. Na RAM
-  // não há arquivo aberto e a fonte fica: realocar ~68 KB a cada remontagem fragmenta o heap e pode cair
-  // em silêncio no modo SD (viradas de ~2 s). loadReadingFont só recarrega se o caminho mudou.
-  if (!readingFont_.inRam()) readingFont_.unload();
+  // Arquivos abertos não podem sobreviver a SD.end()/SD.begin(): só a fonte lida glifo a glifo do cartão
+  // (modo SD) é fechada. A embutida (flash) e a cópia na RAM ficam: realocar ~40-77 KB a cada remontagem
+  // fragmenta o heap. applyReadingFont só recarrega se a fonte pedida mudou.
+  if (readingFont_.needsCard()) readingFont_.unload();
   const bool ok = sd_.begin();
   if (!ok) log_w("SD: nao montou");
   return ok;
 }
 
 void App::showNoCard() {
-  if (!readingFont_.inRam()) readingFont_.unload();  // na RAM fica para quando o cartão voltar (ver mountCard)
+  if (readingFont_.needsCard()) readingFont_.unload();  // flash/RAM ficam para quando o cartão voltar
   noCard_.draw();
   screen_ = Screen::NoCard;
 }
@@ -156,46 +161,71 @@ void App::applySettings() {
   policy_ = power::PowerPolicy(powerConfigFrom(settings_));
   battery_ = power::BatteryGauge(settings_.batteryDividerX1000, kBatteryLowMv, kBatteryCriticalMv);
   powerState_ = policy_.onActivity(millis());
-  display_.setBacklight(settings_.brightness);
+  autoBright_.setConfig(autoConfig());
+  autoValid_ = false;
+  lastLdrMs_ = millis() - kLdrPeriodMs;  // 1ª leitura do sensor no próximo tick
+  display_.setBacklight(activeBrightness());
+}
+
+power::AutoBrightnessConfig App::autoConfig() const {
+  return power::AutoBrightnessConfig{settings_.ldrBright, settings_.ldrDark, settings_.autoMinPct,
+                                     settings_.brightness};
+}
+
+uint8_t App::activeBrightness() const {
+  return settings_.autoBrightness && autoValid_ ? autoBright_.current() : settings_.brightness;
+}
+
+void App::saveSettingsNow() {
+  if (!ctx_.settingsDirty || !sd_.mounted()) return;
+  if (store::saveSettings(sd_, settings_) == Status::Ok) {
+    ctx_.settingsDirty = false;
+    log_i("configuracoes gravadas");
+  } else {
+    log_w("configuracoes: falha ao gravar (fica para a proxima)");
+  }
+}
+
+void App::processChanges() {
+  const uint8_t c = ctx_.changes;
+  ctx_.changes = 0;
+  if (c & ui::chg::kPower) {
+    policy_ = power::PowerPolicy(powerConfigFrom(settings_));
+    powerState_ = policy_.onActivity(millis());
+  }
+  if (c & ui::chg::kBrightness) {
+    autoBright_.setConfig(autoConfig());
+    if (settings_.autoBrightness) {
+      uint8_t out = 0;
+      ctx_.ldrRaw = power_.readLdrRaw();
+      autoBright_.update(ctx_.ldrRaw, out);  // setConfig: a próxima amostra sempre aplica
+      autoValid_ = true;
+    }
+  }
+  if (c & (ui::chg::kBrightness | ui::chg::kPower)) applyPower(powerState_);
+  if (c & ui::chg::kSave) saveSettingsNow();
+}
+
+void App::ldrTick(uint32_t nowMs) {
+  if (nowMs - lastLdrMs_ < kLdrPeriodMs || tapGate_.down()) return;
+  lastLdrMs_ = nowMs;
+  ctx_.ldrRaw = power_.readLdrRaw();
+  if (settings_.batteryInstalled) battery_.update(power_.readBatteryAdcMv());
+  if (settings_.autoBrightness) {
+    uint8_t out = 0;
+    const bool change = autoBright_.update(ctx_.ldrRaw, out);
+    autoValid_ = true;
+    if (change && powerState_ == power::PowerState::Active) display_.setBacklight(out);
+  }
+  if (screen_ == Screen::Settings) settingsScreen_.tick();
 }
 
 void App::loadReadingFont() {
-  // Escolhe o arquivo ANTES de carregar: a fonte das configurações, senão a padrão, senão o 1º .vlw da pasta.
-  char path[96];
-  snprintf(path, sizeof path, "%s/%s", kFontsDir, settings_.readingFont);
-  if (!sd_.exists(path)) snprintf(path, sizeof path, "%s/%s", kFontsDir, kFallbackFont);
-  if (!sd_.exists(path)) {
-    path[0] = '\0';
-    // Último recurso: o primeiro .vlw da pasta.
-    struct Ctx {
-      char name[64];
-    } c{{0}};
-    sd_.list(
-        kFontsDir,
-        [](const store::DirEntry& e, void* p) {
-          const size_t n = strlen(e.name);
-          if (!e.isDir && n > 4 && n < 64 && strcasecmp(e.name + n - 4, ".vlw") == 0) {
-            strcpy(static_cast<Ctx*>(p)->name, e.name);
-            return false;
-          }
-          return true;
-        },
-        &c);
-    if (c.name[0]) snprintf(path, sizeof path, "%s/%s", kFontsDir, c.name);
-  }
-  if (!path[0]) {
-    readingFont_.unload();
-    log_w("fonte de leitura: nenhum .vlw em %s", kFontsDir);
-    return;
-  }
-  // Remontagem com a mesma fonte já na RAM: nada a fazer (ver mountCard).
-  if (readingFont_.loaded() && readingFont_.inRam() && strcmp(readingFont_.path(), path) == 0) {
-    log_i("fonte de leitura: %s mantida na RAM", path);
-    return;
-  }
-  const Status st = readingFont_.load(sd_, path);
+  // Embutida (flash, padrão), cópia na RAM (fonte.memoria=ram) ou override do SD (/.cyd/fonts/leitura-<px>.vlw).
+  const Status st = ui::applyReadingFont(ctx_);
   if (st == Status::Ok) {
-    log_i("fonte de leitura: %s (%lu glifos)", path, (unsigned long)readingFont_.glyphCount());
+    log_i("fonte de leitura: %s (%s, %lu glifos)", readingFont_.path(), readingFont_.sourceName(),
+          (unsigned long)readingFont_.glyphCount());
   } else {
     log_w("fonte de leitura: indisponivel (status=%u)", unsigned(st));
   }
@@ -210,11 +240,12 @@ void App::markProblemBook() {
 
 void App::afterMount(bool allowRemount) {
   sd_.mkdirs(kCydDir);
-  sd_.mkdirs(kFontsDir);
   if (!sd_.exists(kVersionFile)) store::writeAtomically(sd_, kVersionFile, reinterpret_cast<const uint8_t*>("1\n"), 2);
   const Status sst = store::loadSettings(sd_, settings_);
   if (sst == Status::NotFound) store::saveSettings(sd_, settings_);  // deixa o arquivo editável no cartão
+  ctx_.settingsDirty = false;
   applySettings();
+  ui::loadTheme(&sd_, settings_.theme);  // embutido + /.cyd/themes/<tema> (theme.txt e imagens opcionais)
   loadReadingFont();
   heap_.mark("H2");
 
@@ -284,8 +315,8 @@ Status App::openBook(const char* path, bool useOffset, uint32_t offset, uint32_t
                      ui::ReaderScreen::OpenMode mode) {
   // Retorno visual imediato (M-04) enquanto o livro abre.
   auto& g = display_.gfx();
-  ui::useUiFont(g, ui::color::kHeaderFg, ui::color::kHeaderBg);
-  g.fillRect(0, 0, 240, ui::kHeaderH, ui::color::kHeaderBg);
+  ui::useUiFont(g, ui::pal().headerFg, ui::pal().headerTop);
+  g.fillRect(0, 0, 240, ui::kHeaderH, ui::pal().headerTop);
   g.drawString(ui::str::kOpening, 6, (ui::kHeaderH - ui::uiLineHeight()) / 2);
   ui::useUiFont(g);
 
@@ -334,7 +365,7 @@ void App::runCalibration() {
     delay(kPollMs);
   }
   waitTouchReleased(kTouchReleaseWaitMs);  // o toque que começou não pode virar o 1º alvo
-  touch_.calibrate(nvs_, ui::color::kFg, ui::color::kBg);
+  touch_.calibrate(nvs_, ui::pal().fg, ui::pal().bg);
   // Espera soltar para o último toque da calibração não virar um "tap".
   waitTouchReleased(kTouchReleaseWaitMs);
   tapGate_.cancel();
@@ -354,6 +385,7 @@ void App::navigate(ui::Nav nav, uint32_t tapMs) {
       return;
     case ui::Nav::Library:
       reader_.close();
+      library_.closeMenu();
       goLibrary();
       return;
     case ui::Nav::OpenBook:
@@ -361,7 +393,7 @@ void App::navigate(ui::Nav nav, uint32_t tapMs) {
       return;
     case ui::Nav::Reader:
       if (reader_.isOpen()) {
-        if (reader_.redraw() != Status::Ok) {
+        if (reader_.applySettings() != Status::Ok) {
           navigate(ui::Nav::CardError, tapMs);
           return;
         }
@@ -376,11 +408,37 @@ void App::navigate(ui::Nav nav, uint32_t tapMs) {
       return;
     case ui::Nav::Calibrate:
       runCalibration();
+      if (screen_ == Screen::Settings) {  // Configurações > Sistema > Recalibrar: volta para lá
+        settingsScreen_.draw();
+        return;
+      }
       diag_.enter(reader_.isOpen(), 2);
       screen_ = Screen::Diagnostic;
       return;
     case ui::Nav::Sleep:
       goToSleep();
+    case ui::Nav::PowerOff:
+      powerOff();
+    case ui::Nav::Settings:
+      library_.closeMenu();
+      settingsScreen_.enter(screen_ == Screen::Reader && reader_.isOpen());
+      screen_ = Screen::Settings;
+      return;
+    case ui::Nav::SettingsDone:
+      saveSettingsNow();
+      if (settingsScreen_.fromReader() && reader_.isOpen()) {
+        // Repagina pela âncora se o layout mudou (tamanho, margens...); senão só redesenha (cores, tema).
+        if (reader_.applySettings() != Status::Ok) {
+          navigate(ui::Nav::CardError, tapMs);
+          return;
+        }
+        screen_ = Screen::Reader;
+      } else {
+        reader_.close();
+        library_.draw();
+        screen_ = Screen::Library;
+      }
+      return;
     case ui::Nav::AutoTurn:
       if (!reader_.isOpen()) return;
       metrics_.autoTurnsDone = 0;
@@ -388,7 +446,7 @@ void App::navigate(ui::Nav nav, uint32_t tapMs) {
       metrics_.autoTurnFinished = false;
       Serial.printf("AUTOTURN inicio N=%lu periodo=%lu ms\n", (unsigned long)metrics_.autoTurnsTarget,
                     (unsigned long)ui::DiagnosticScreen::kAutoTurnPeriodMs);
-      if (reader_.redraw() != Status::Ok) {
+      if (reader_.applySettings() != Status::Ok) {
         navigate(ui::Nav::CardError, tapMs);
         return;
       }
@@ -413,16 +471,27 @@ void App::handleTap(int16_t x, int16_t y, uint32_t tapMs) {
     case Screen::Reader: nav = reader_.onTap(x, y, tapMs); break;
     case Screen::Diagnostic: nav = diag_.onTap(x, y); break;
     case Screen::Message: nav = message_.onTap(x, y); break;
+    case Screen::Settings: nav = settingsScreen_.onTap(x, y); break;
     case Screen::AutoTurn: stopAutoTurn(false); return;
     case Screen::None: return;
   }
   navigate(nav, tapMs);
+  processChanges();
 }
 
 void App::pollTouch(uint32_t nowMs) {
-  const bool pressed = touch_.pressed();
+  bool pressed = touch_.pressed();
   int16_t x = 0, y = 0;
-  const bool valid = pressed && touch_.read(x, y);
+  bool valid = pressed && touch_.read(x, y);
+  if (inj_.down) {  // toque injetado (comando "tap"): o dedo "fica" no ponto até downUntilMs
+    if (int32_t(nowMs - inj_.downUntilMs) < 0) {
+      pressed = valid = true;
+      x = inj_.x;
+      y = inj_.y;
+    } else {
+      inj_.down = false;
+    }
+  }
   if (valid) {
     lastX_ = x;
     lastY_ = y;
@@ -443,6 +512,10 @@ void App::pollTouch(uint32_t nowMs) {
       swallow_ = false;
       // O tempo de virada conta do 1º instante solto (inclui a confirmação da soltura).
       if (!swallowed) handleTap(lastX_, lastY_, tapGate_.releaseMs());
+      if (inj_.pending) {
+        inj_.pending = false;
+        Serial.printf("TAP fim x=%d y=%d engolido=%d tela=%s\n", lastX_, lastY_, int(swallowed), screenName());
+      }
       return;
     }
   }
@@ -452,11 +525,13 @@ void App::applyPower(power::PowerState st) {
   switch (st) {
     case power::PowerState::Active:
       display_.wake();
-      display_.setBacklight(settings_.brightness);
+      display_.setBacklight(activeBrightness());
       break;
-    case power::PowerState::Dimmed:
-      display_.setBacklight(settings_.brightness < kDimPct ? settings_.brightness : kDimPct);
+    case power::PowerState::Dimmed: {
+      const uint8_t b = activeBrightness();
+      display_.setBacklight(b < kDimPct ? b : kDimPct);
       break;
+    }
     case power::PowerState::ScreenOff:
       display_.setBacklight(0);
       display_.sleep();
@@ -505,6 +580,7 @@ void App::goToSleep() {
     strncpy(r.path, reader_.path(), sizeof r.path - 1);
   }
   reader_.close();  // grava o progresso e apaga a guarda de boot (ADR-0010 §11)
+  saveSettingsNow();
   heap_.mark("H6");
   display_.setBacklight(0);
   display_.sleep();
@@ -522,6 +598,26 @@ void App::goToSleep() {
   power_.deepSleep(has ? &r : nullptr, !touch_.pressed());
 }
 
+void App::powerOff() {
+  confirmImageOnce();  // chegou ao "Desligar": a imagem funciona (rollback do OTA)
+  reader_.close();     // grava o progresso e apaga a guarda de boot
+  saveSettingsNow();
+  auto& g = display_.gfx();
+  ui::clearScreen(g);
+  ui::drawHeader(g, ui::str::kPowerOffTitle);
+  ui::useUiFont(g);
+  ui::drawWrapped(g, ui::str::kPowerOffText, 16, 130, 208, 1);
+  if (display_.backlight() == 0) display_.setBacklight(activeBrightness());
+  delay(kPowerOffNoticeMs);
+  display_.setBacklight(0);
+  display_.sleep();
+  touch_.prepareForDeepSleep();
+  readingFont_.unload();
+  sd_.end();
+  log_i("desligado: so o BOOT/RST liga de novo");
+  power_.deepSleep(nullptr, false);  // sem ext0 no toque: só o BOOT (ext1, GPIO0) ou o RST
+}
+
 void App::confirmImageOnce() {
   if (imageConfirmed_) return;
   imageConfirmed_ = true;
@@ -537,7 +633,9 @@ void App::tick() {
     confirmImageOnce();
     return;
   }
-  if (reader_.isOpen()) reader_.tick(now);
+  // idle: tela de leitura sem dedo na tela -> o leitor pode calcular as páginas anteriores antes da hora.
+  if (reader_.isOpen()) reader_.tick(now, screen_ == Screen::Reader && !tapGate_.down() && !inj_.down);
+  ldrTick(now);
   const power::PowerState st = policy_.tick(now);
   if (st != powerState_) {
     powerState_ = st;

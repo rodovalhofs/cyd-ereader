@@ -1,16 +1,99 @@
 {
   "comentario": "Conjunto de glifos do RNF-11 (326 glifos, ADR-0004). Faixas inclusivas em hexadecimal.",
   "glyph_ranges": [
-    ["0x20", "0x7E"],
-    ["0xA0", "0xFF"],
-    ["0x100", "0x17F"]
+    [
+      "0x20",
+      "0x7E"
+    ],
+    [
+      "0xA0",
+      "0xFF"
+    ],
+    [
+      "0x100",
+      "0x17F"
+    ]
   ],
-  "glyph_extra": ["0x2013", "0x2014", "0x2018", "0x2019", "0x201C", "0x201D", "0x2026"],
+  "glyph_extra": [
+    "0x2013",
+    "0x2014",
+    "0x2018",
+    "0x2019",
+    "0x201C",
+    "0x201D",
+    "0x2026"
+  ],
   "jobs": [
-    {"ttf": "ttf/literata/Literata-Regular.ttf", "size": 17, "out": "../../data/fonts/literata-17.vlw"},
-    {"ttf": "ttf/literata/Literata-Regular.ttf", "size": 20, "out": "../../data/fonts/literata-20.vlw"},
-    {"ttf": "ttf/literata/Literata-Regular.ttf", "size": 16, "out": "../../test/fixtures/unit/font/teste-16.vlw"},
-    {"ttf": "ttf/noto/NotoSans-Regular.ttf", "size": 16, "out": "../../src/ui/generated/UiFontNotoSans.h",
-     "c_array": "kUiFontNotoSans", "notice": "ttf/noto/OFL.txt"}
+    {
+      "ttf": "ttf/literata/Literata-Regular.ttf",
+      "size": 17,
+      "out": "../../data/fonts/literata-17.vlw"
+    },
+    {
+      "ttf": "ttf/literata/Literata-Regular.ttf",
+      "size": 20,
+      "out": "../../data/fonts/literata-20.vlw"
+    },
+    {
+      "ttf": "ttf/literata/Literata-Regular.ttf",
+      "size": 16,
+      "out": "../../test/fixtures/unit/font/teste-16.vlw"
+    },
+    {
+      "ttf": "ttf/noto/NotoSans-Regular.ttf",
+      "size": 16,
+      "out": "../../src/ui/generated/UiFontNotoSans.h",
+      "c_array": "kUiFontNotoSans",
+      "notice": "ttf/noto/OFL.txt",
+      "font_name": "Noto Sans"
+    },
+    {
+      "ttf": "ttf/noto/NotoSans-Regular.ttf",
+      "size": 13,
+      "out": "../../src/ui/generated/UiFontNotoSansSmall.h",
+      "c_array": "kUiFontNotoSansSmall",
+      "notice": "ttf/noto/OFL.txt",
+      "font_name": "Noto Sans"
+    },
+    {
+      "ttf": "ttf/literata/Literata-Regular.ttf",
+      "size": 13,
+      "out": "../../src/ui/generated/ReadingFontLiterata13.h",
+      "c_array": "kReadingFontLiterata13",
+      "notice": "ttf/literata/OFL.txt",
+      "font_name": "Literata"
+    },
+    {
+      "ttf": "ttf/literata/Literata-Regular.ttf",
+      "size": 15,
+      "out": "../../src/ui/generated/ReadingFontLiterata15.h",
+      "c_array": "kReadingFontLiterata15",
+      "notice": "ttf/literata/OFL.txt",
+      "font_name": "Literata"
+    },
+    {
+      "ttf": "ttf/literata/Literata-Regular.ttf",
+      "size": 17,
+      "out": "../../src/ui/generated/ReadingFontLiterata17.h",
+      "c_array": "kReadingFontLiterata17",
+      "notice": "ttf/literata/OFL.txt",
+      "font_name": "Literata"
+    },
+    {
+      "ttf": "ttf/literata/Literata-Regular.ttf",
+      "size": 19,
+      "out": "../../src/ui/generated/ReadingFontLiterata19.h",
+      "c_array": "kReadingFontLiterata19",
+      "notice": "ttf/literata/OFL.txt",
+      "font_name": "Literata"
+    },
+    {
+      "ttf": "ttf/literata/Literata-Regular.ttf",
+      "size": 22,
+      "out": "../../src/ui/generated/ReadingFontLiterata22.h",
+      "c_array": "kReadingFontLiterata22",
+      "notice": "ttf/literata/OFL.txt",
+      "font_name": "Literata"
+    }
   ]
 }

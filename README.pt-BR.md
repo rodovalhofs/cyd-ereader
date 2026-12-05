@@ -10,22 +10,40 @@
 [English](README.md) | **Português**
 
 > [!WARNING]
-> **Em desenvolvimento (antes da 1.0).** A leitura de TXT já funciona. EPUB, catálogos pelo Wi-Fi e
-> temas estão a caminho: veja o [roteiro](#roteiro).
+> **Em desenvolvimento (antes da 1.0).** A leitura de TXT já funciona. EPUB e catálogos pelo Wi-Fi estão
+> a caminho: veja o [roteiro](#roteiro).
 
 O cyd-ereader transforma uma placa ESP32 barata com tela sensível ao toque de 2,8" num aparelho só para
 leitura. A biblioteca fica no microSD, as páginas viram na hora e o aparelho lembra onde você parou em
 cada livro.
 
+<p align="center"><img src="docs/images/screens.png" alt="Tela de leitura nas cores claro, sépia e escuro, e o menu de leitura" width="860"></p>
+
 ## Funcionalidades
 
-- **Leitura rápida.** A página vira em cerca de 25 ms e o livro abre em cerca de 50 ms, medidos na placa.
+- **Leitura rápida.** A página vira em cerca de 20 ms (95% das viradas abaixo de 45 ms, para frente ou para
+  trás) e o livro abre em cerca de 45 ms, medidos na placa.
 - **Biblioteca no microSD.** Subpastas viram coleções, e o aparelho retoma cada livro de onde você parou.
 - **TXT em UTF-8 e Windows-1252**, com detecção automática.
-- **Tipografia confortável.** Literata na leitura e Noto Sans nos menus, as duas com todos os acentos.
-- **Economia de bateria.** A tela escurece e o aparelho dorme sozinho; um toque o acorda.
+- **Tipografia confortável.** Literata na leitura em cinco tamanhos (13 a 22 px) e Noto Sans nos menus,
+  as duas embutidas no firmware e com todos os acentos. Margens, entrelinha e justificação são
+  ajustáveis, e trocar o tamanho mantém a sua página.
+- **Cores de leitura.** Claro, sépia ou escuro, trocadas a qualquer momento pelo menu de leitura.
+- **Sete temas** para a biblioteca e os menus (Clássico, macOS, Windows 10, Windows 7, Windows Vista,
+  Natal e Noturno), personalizáveis com as suas cores e imagens: veja
+  [docs/themes.pt-BR.md](docs/themes.pt-BR.md).
+- **Brilho** à mão ou automático pelo sensor de luz da placa.
+- **Configurações no aparelho**: leitura, aparência, brilho, tempos de energia e informações do sistema.
+- **Economia de bateria.** A tela escurece e o aparelho dorme sozinho; um toque o acorda na mesma página.
+  **Desligar** o põe para dormir até você apertar BOOT ou RST.
 - **Atualização pela USB**, sem apertar BOOT/RST depois da primeira instalação.
 - **Conversor no PC** (chega na 0.6.0): prepara EPUB e TXT para o aparelho em lote.
+
+## Temas
+
+<p align="center"><img src="docs/images/themes.png" alt="A biblioteca nos sete temas embutidos" width="760"></p>
+
+Os estilos são inspirados nesses sistemas; nenhum logotipo ou recurso oficial é usado.
 
 ## O que você precisa
 
@@ -42,7 +60,7 @@ cada livro.
 
    ```sh
    pip install esptool
-   esptool --chip esp32 --port COM5 write-flash 0x0 cyd-ereader-0.2.0.bin
+   esptool --chip esp32 --port COM5 write-flash 0x0 cyd-ereader-0.3.0.bin
    ```
 
    No Linux e no macOS a porta é algo como `/dev/ttyUSB0`. Se não conectar, segure **BOOT**, toque em
@@ -50,9 +68,11 @@ cada livro.
 3. Prepare o microSD:
 
    ```
-   /.cyd/fonts/   ← os arquivos .vlw de data/fonts/
    /books/        ← seus livros (subpastas viram coleções)
    ```
+
+   As fontes de leitura vêm embutidas no firmware. Opcional: personalização de temas em
+   `/.cyd/themes/` ([docs/themes.pt-BR.md](docs/themes.pt-BR.md)).
 
 4. Coloque o cartão e ligue a placa. No primeiro boot, o aparelho pede a calibração do toque.
 
@@ -63,7 +83,7 @@ cada livro.
 
 - [x] **0.1.0**: fundação (tela, toque, microSD, biblioteca com coleções, leitura de TXT, dormir)
 - [x] **0.2.0**: desempenho (virada de página de ~1,9 s para ~25 ms), atualização pela USB
-- [ ] **0.3.0**: configurações, 5 tamanhos de fonte, brilho (manual e automático), 7 temas, cores de
+- [x] **0.3.0**: configurações, 5 tamanhos de fonte, brilho (manual e automático), 7 temas, cores de
   leitura claro/sépia/escuro, dormir e desligar
 - [ ] **0.4.0**: EPUB 2 e 3 (sem DRM), sumário, hifenização em português
 - [ ] **0.5.0**: Wi-Fi, catálogos OPDS (Project Gutenberg e outros), envio de livros pelo celular via

@@ -1,0 +1,516 @@
+#include "ui/SettingsScreen.h"
+
+#include <Arduino.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "fw_version.h"
+#include "hal/CydDisplay.h"
+#include "hal/PowerHal.h"
+#include "hal/SdFileSystem.h"
+#include "store/ReadingSizes.h"
+#include "ui/ReadingFont.h"
+#include "ui/ReadingFonts.h"
+#include "ui/Strings.h"
+#include "ui/UiFont.h"
+#include "ui/Widgets.h"
+
+namespace cyd::ui {
+namespace {
+
+using Section = SettingsScreen::Section;
+
+// Raiz: 5 cartões de 40 px.
+constexpr int16_t kTop = kHeaderH + 6;
+Rect rootCard(uint8_t i) { return Rect{8, int16_t(kTop + i * 46), 224, 40}; }
+
+// Linha "rótulo  [-] valor [+]" (alvos de 40x40, RNF-12).
+constexpr int16_t kMinusX = 104, kPlusX = 192, kStepW = 40;
+Rect minusRect(int16_t y) { return Rect{kMinusX, y, kStepW, 40}; }
+Rect plusRect(int16_t y) { return Rect{kPlusX, y, kStepW, 40}; }
+
+// Linha larga (Energia): rótulo em cima, "[-]  valor  [+]" embaixo com botões de 48 px.
+Rect wideMinus(int16_t y) { return Rect{8, int16_t(y + 22), 48, 40}; }
+Rect widePlus(int16_t y) { return Rect{184, int16_t(y + 22), 48, 40}; }
+
+// Brilho.
+constexpr Rect kBrightSlider{8, kTop + 22, 224, 36};
+constexpr Rect kAutoToggle{176, kTop + 74, 52, 28};
+constexpr Rect kAutoRow{0, kTop + 66, 240, 44};
+constexpr int16_t kAutoMinY = kTop + 114;
+constexpr int16_t kSensorY = kTop + 162;
+constexpr Rect kBtnSetBright{8, kTop + 186, 108, 40};
+constexpr Rect kBtnSetDark{124, kTop + 186, 108, 40};
+constexpr uint8_t kAutoMinSteps[] = {0, 5, 10, 15, 20, 30, 40, 50};
+
+// Leitura.
+constexpr int16_t kSizeY = kTop;
+constexpr int16_t kColorsLabelY = kTop + 44;
+constexpr int16_t kColorsY = kTop + 62;
+constexpr int16_t kMarginY = kTop + 106;
+constexpr int16_t kSpacingY = kTop + 150;
+constexpr int16_t kJustifyY = kTop + 194;
+Rect colorRect(uint8_t i) { return Rect{int16_t(8 + i * 57), kColorsY, 53, 40}; }
+constexpr Rect kJustifyToggle{176, kJustifyY + 6, 52, 28};
+constexpr uint8_t kMarginSteps[] = {4, 6, 8, 10, 12, 16, 20, 24};
+constexpr uint8_t kSpacingSteps[] = {100, 110, 120, 130, 140, 160, 180};
+
+// Aparência: 7 temas em 2 colunas, prévia embaixo.
+Rect themeRect(uint8_t i) { return Rect{int16_t(i % 2 ? 124 : 8), int16_t(kHeaderH + 4 + (i / 2) * 40), 108, 36}; }
+constexpr Rect kPreview{8, kHeaderH + 168, 224, 68};
+
+// Energia.
+constexpr int16_t kDimY = kTop, kOffY = kTop + 68, kSleepY = kTop + 136;
+constexpr uint32_t kDimSteps[] = {0, 15, 30, 60, 120, 300};
+constexpr uint32_t kOffSteps[] = {0, 60, 120, 300, 600, 1800};
+constexpr uint32_t kSleepSteps[] = {0, 300, 600, 900, 1800, 3600};
+
+// Sistema.
+constexpr Rect kBtnDiag{8, kTop, 224, 40};
+constexpr Rect kBtnRecal{8, kTop + 46, 224, 40};
+
+// Passo numa tabela crescente: o valor atual vira o vizinho mais próximo na direção pedida.
+template <class T, size_t N>
+T stepIn(const T (&tbl)[N], T cur, int dir) {
+  if (dir > 0) {
+    for (size_t i = 0; i < N; ++i)
+      if (tbl[i] > cur) return tbl[i];
+    return tbl[N - 1];
+  }
+  for (size_t i = N; i-- > 0;)
+    if (tbl[i] < cur) return tbl[i];
+  return tbl[0];
+}
+
+void footerFor(lgfx::LovyanGFX& g, uint8_t n, const char* const labels[], Rect out[]) {
+  const theme::Palette& p = pal();
+  g.fillRect(0, kScreenH - kFooterH, kScreenW, kFooterH, p.panel);
+  g.drawFastHLine(0, kScreenH - kFooterH, kScreenW, p.panelBorder);
+  footerRects(n, out);
+  for (uint8_t i = 0; i < n; ++i) drawButtonOn(g, out[i], labels[i], p.panel);
+}
+
+Rect backRect() {
+  Rect r[1];
+  footerRects(1, r);
+  return r[0];
+}
+
+void label(lgfx::LovyanGFX& g, const char* s, int16_t y, int16_t h = 40, int16_t maxW = 92) {
+  useUiFont(g, pal().fg, pal().bg);
+  drawClipped(g, s, 12, y + (h - int16_t(uiLineHeight())) / 2, maxW);
+}
+
+void valueText(lgfx::LovyanGFX& g, const char* s, int16_t cx, int16_t y, int16_t w) {
+  const theme::Palette& p = pal();
+  g.fillRect(cx - w / 2, y, w, 40, p.bg);
+  useUiFont(g, p.fg, p.bg);
+  g.setTextDatum(lgfx::textdatum_t::middle_center);
+  g.drawString(s, cx, y + 20);
+  g.setTextDatum(lgfx::textdatum_t::top_left);
+}
+
+// Linha compacta: rótulo à esquerda, [-] valor [+] à direita.
+void stepperRow(lgfx::LovyanGFX& g, const char* lbl, const char* value, int16_t y, bool canDown, bool canUp) {
+  g.fillRect(0, y, kScreenW, 40, pal().bg);
+  label(g, lbl, y);
+  drawButton(g, minusRect(y), str::kMinus, canDown);
+  drawButton(g, plusRect(y), str::kPlus, canUp);
+  valueText(g, value, (kMinusX + kStepW + kPlusX) / 2, y, kPlusX - kMinusX - kStepW);
+}
+
+void wideStepper(lgfx::LovyanGFX& g, const char* lbl, const char* value, int16_t y, bool canDown, bool canUp) {
+  g.fillRect(0, y, kScreenW, 64, pal().bg);
+  useUiFont(g);
+  g.drawString(lbl, 12, y + 2);
+  drawButton(g, wideMinus(y), str::kMinus, canDown);
+  drawButton(g, widePlus(y), str::kPlus, canUp);
+  valueText(g, value, kScreenW / 2, y + 22, 120);
+}
+
+void formatDuration(uint32_t s, char* out, size_t cap) {
+  if (s == 0) snprintf(out, cap, "%s", str::kNever);
+  else if (s < 60) snprintf(out, cap, str::kSecondsFmt, unsigned(s));
+  else snprintf(out, cap, str::kMinutesFmt, unsigned(s / 60));
+}
+
+}  // namespace
+
+void SettingsScreen::enter(bool fromReader) {
+  fromReader_ = fromReader;
+  section_ = Section::Root;
+  draw();
+}
+
+void SettingsScreen::go(Section s) {
+  section_ = s;
+  if (s == Section::Appearance) {
+    const int i = theme::findBuiltin(ctx_.settings.theme);
+    previewIdx_ = uint8_t(i < 0 ? 0 : i);
+  }
+  draw();
+}
+
+void SettingsScreen::leaveSection() {
+  if (ctx_.settingsDirty) ctx_.changes |= chg::kSave;
+  go(Section::Root);
+}
+
+void SettingsScreen::draw() {
+  switch (section_) {
+    case Section::Root: drawRoot(); break;
+    case Section::Brightness: drawBrightness(); break;
+    case Section::Reading: drawReading(); break;
+    case Section::Appearance: drawAppearance(); break;
+    case Section::Power: drawPower(); break;
+    case Section::System: drawSystem(); break;
+  }
+}
+
+Nav SettingsScreen::onTap(int16_t x, int16_t y) {
+  switch (section_) {
+    case Section::Root: return tapRoot(x, y);
+    case Section::Brightness: return tapBrightness(x, y);
+    case Section::Reading: return tapReading(x, y);
+    case Section::Appearance: return tapAppearance(x, y);
+    case Section::Power: return tapPower(x, y);
+    case Section::System: return tapSystem(x, y);
+  }
+  return Nav::None;
+}
+
+// ---- Raiz -------------------------------------------------------------------------------------------------
+
+void SettingsScreen::drawRoot() {
+  auto& g = ctx_.display.gfx();
+  const theme::Palette& p = pal();
+  drawHeader(g, str::kSettingsTitle);
+  drawBackdrop(g, Rect{0, kHeaderH, kScreenW, int16_t(kScreenH - kHeaderH - kFooterH)});
+  static const char* const kNames[5] = {str::kSecBrightness, str::kSecReading, str::kSecAppearance, str::kSecPower,
+                                        str::kSecSystemCfg};
+  for (uint8_t i = 0; i < 5; ++i) {
+    const Rect r = rootCard(i);
+    drawCard(g, r, (i & 1) != 0);
+    const uint16_t fill = (i & 1) ? p.rowAlt : p.panel;
+    useUiFont(g, p.fg, fill);
+    const int16_t ty = r.y + (r.h - int16_t(uiLineHeight())) / 2;
+    g.drawString(kNames[i], r.x + 12, ty);
+    g.setTextColor(p.muted, fill);
+    g.setTextDatum(lgfx::textdatum_t::top_right);
+    g.drawString(">", r.x + r.w - 12, ty);
+    g.setTextDatum(lgfx::textdatum_t::top_left);
+  }
+  static const char* const kFoot[1] = {str::kBack};
+  Rect b[1];
+  footerFor(g, 1, kFoot, b);
+  useUiFont(g);
+}
+
+Nav SettingsScreen::tapRoot(int16_t x, int16_t y) {
+  if (backRect().contains(x, y)) {
+    if (ctx_.settingsDirty) ctx_.changes |= chg::kSave;
+    return Nav::SettingsDone;
+  }
+  static const Section kTo[5] = {Section::Brightness, Section::Reading, Section::Appearance, Section::Power,
+                                 Section::System};
+  for (uint8_t i = 0; i < 5; ++i)
+    if (rootCard(i).contains(x, y)) go(kTo[i]);
+  return Nav::None;
+}
+
+// ---- Brilho -----------------------------------------------------------------------------------------------
+
+void SettingsScreen::drawSensorLine() {
+  auto& g = ctx_.display.gfx();
+  const theme::Palette& p = pal();
+  g.fillRect(0, kSensorY, kScreenW, 22, p.bg);
+  char buf[40];
+  snprintf(buf, sizeof buf, str::kLblSensorNow, unsigned(ctx_.ldrRaw));
+  useUiFont(g, p.muted, p.bg);
+  g.drawString(buf, 12, kSensorY + 2);
+  useUiFont(g);
+  shownLdr_ = ctx_.ldrRaw;
+}
+
+void SettingsScreen::drawBrightness() {
+  auto& g = ctx_.display.gfx();
+  const store::Settings& s = ctx_.settings;
+  drawHeader(g, str::kSecBrightness);
+  g.fillRect(0, kHeaderH, kScreenW, kScreenH - kHeaderH - kFooterH, pal().bg);
+  char buf[32];
+  snprintf(buf, sizeof buf, "%s: %u%%", s.autoBrightness ? str::kLblLevelMax : str::kLblLevel,
+           unsigned(s.brightness));
+  useUiFont(g);
+  g.drawString(buf, 12, kTop);
+  drawSlider(g, kBrightSlider, s.brightness, pal().bg);
+  useUiFont(g);
+  drawWrapped(g, str::kLblAuto, 12, kAutoRow.y + 4, 156);
+  drawToggle(g, kAutoToggle, s.autoBrightness, pal().bg);
+  snprintf(buf, sizeof buf, str::kPctFmt, unsigned(s.autoMinPct));
+  stepperRow(g, str::kLblAutoMin, buf, kAutoMinY, s.autoMinPct > kAutoMinSteps[0],
+             s.autoMinPct < kAutoMinSteps[sizeof kAutoMinSteps - 1]);
+  drawSensorLine();
+  drawButton(g, kBtnSetBright, str::kBtnSetBright);
+  drawButton(g, kBtnSetDark, str::kBtnSetDark);
+  static const char* const kFoot[1] = {str::kBack};
+  Rect b[1];
+  footerFor(g, 1, kFoot, b);
+  useUiFont(g);
+}
+
+Nav SettingsScreen::tapBrightness(int16_t x, int16_t y) {
+  store::Settings& s = ctx_.settings;
+  if (backRect().contains(x, y)) {
+    leaveSection();
+    return Nav::None;
+  }
+  if (kBrightSlider.contains(x, y) || (y >= kTop && y < kBrightSlider.y)) {
+    const uint8_t v = sliderValue(kBrightSlider, x);
+    s.brightness = v < 5 ? 5 : v;  // 0% apagaria a tela sem jeito de ver o controle
+  } else if (kAutoRow.contains(x, y)) {
+    s.autoBrightness = !s.autoBrightness;
+  } else if (minusRect(kAutoMinY).contains(x, y)) {
+    s.autoMinPct = stepIn(kAutoMinSteps, s.autoMinPct, -1);
+  } else if (plusRect(kAutoMinY).contains(x, y)) {
+    s.autoMinPct = stepIn(kAutoMinSteps, s.autoMinPct, +1);
+  } else if (kBtnSetBright.contains(x, y)) {
+    s.ldrBright = ctx_.ldrRaw;
+  } else if (kBtnSetDark.contains(x, y)) {
+    s.ldrDark = ctx_.ldrRaw;
+  } else {
+    return Nav::None;
+  }
+  dirty();
+  ctx_.changes |= chg::kBrightness;
+  drawBrightness();
+  return Nav::None;
+}
+
+void SettingsScreen::tick() {
+  if (section_ == Section::Brightness && ctx_.ldrRaw != shownLdr_) drawSensorLine();
+}
+
+// ---- Leitura ----------------------------------------------------------------------------------------------
+
+void SettingsScreen::drawReading() {
+  auto& g = ctx_.display.gfx();
+  const store::Settings& s = ctx_.settings;
+  drawHeader(g, str::kSecReading);
+  g.fillRect(0, kHeaderH, kScreenW, kScreenH - kHeaderH - kFooterH, pal().bg);
+  char buf[16];
+  snprintf(buf, sizeof buf, str::kFontPxFmt, unsigned(s.fontPx));
+  stepperRow(g, str::kLblFontSize, buf, kSizeY, store::stepReadingSize(s.fontPx, -1) != s.fontPx,
+             store::stepReadingSize(s.fontPx, +1) != s.fontPx);
+  useUiFont(g);
+  g.drawString(str::kLblColors, 12, kColorsLabelY);
+  static const char* const kColors[4] = {str::kColorTheme, str::kColorLight, str::kColorSepia, str::kColorDark};
+  for (uint8_t i = 0; i < 4; ++i)
+    drawButton(g, colorRect(i), kColors[i], true, uint8_t(s.readingColors) == i);
+  snprintf(buf, sizeof buf, "%u px", unsigned(s.marginPx));
+  stepperRow(g, str::kLblMargins, buf, kMarginY, s.marginPx > kMarginSteps[0],
+             s.marginPx < kMarginSteps[sizeof kMarginSteps - 1]);
+  snprintf(buf, sizeof buf, str::kPctFmt, unsigned(s.lineSpacingPct));
+  stepperRow(g, str::kLblSpacing, buf, kSpacingY, s.lineSpacingPct > kSpacingSteps[0],
+             s.lineSpacingPct < kSpacingSteps[sizeof kSpacingSteps - 1]);
+  label(g, str::kLblJustify, kJustifyY, 40, 150);
+  drawToggle(g, kJustifyToggle, s.justify, pal().bg);
+  static const char* const kFoot[1] = {str::kBack};
+  Rect b[1];
+  footerFor(g, 1, kFoot, b);
+  useUiFont(g);
+}
+
+Nav SettingsScreen::tapReading(int16_t x, int16_t y) {
+  store::Settings& s = ctx_.settings;
+  if (backRect().contains(x, y)) {
+    leaveSection();
+    return Nav::None;
+  }
+  if (minusRect(kSizeY).contains(x, y) || plusRect(kSizeY).contains(x, y)) {
+    const uint8_t prev = s.fontPx;
+    s.fontPx = store::stepReadingSize(prev, plusRect(kSizeY).contains(x, y) ? +1 : -1);
+    if (s.fontPx == prev) return Nav::None;
+    // Carrega já (a leitura repagina ao voltar, ReaderScreen::applySettings); sem livro aberto também.
+    if (applyReadingFont(ctx_) != Status::Ok) {
+      s.fontPx = prev;
+      applyReadingFont(ctx_);
+    }
+  } else if (y >= kColorsY && y < kColorsY + 40) {
+    bool hit = false;
+    for (uint8_t i = 0; i < 4; ++i)
+      if (colorRect(i).contains(x, y)) {
+        s.readingColors = store::ReadingColors(i);
+        hit = true;
+      }
+    if (!hit) return Nav::None;
+  } else if (minusRect(kMarginY).contains(x, y)) {
+    s.marginPx = stepIn(kMarginSteps, s.marginPx, -1);
+  } else if (plusRect(kMarginY).contains(x, y)) {
+    s.marginPx = stepIn(kMarginSteps, s.marginPx, +1);
+  } else if (minusRect(kSpacingY).contains(x, y)) {
+    s.lineSpacingPct = stepIn(kSpacingSteps, s.lineSpacingPct, -1);
+  } else if (plusRect(kSpacingY).contains(x, y)) {
+    s.lineSpacingPct = stepIn(kSpacingSteps, s.lineSpacingPct, +1);
+  } else if (y >= kJustifyY && y < kJustifyY + 40) {
+    s.justify = !s.justify;
+  } else {
+    return Nav::None;
+  }
+  dirty();
+  drawReading();
+  return Nav::None;
+}
+
+// ---- Aparência --------------------------------------------------------------------------------------------
+
+void SettingsScreen::drawPreview() {
+  auto& g = ctx_.display.gfx();
+  const theme::Palette& p = pal();
+  const Rect r = kPreview;
+  g.fillRect(r.x, r.y, r.w, r.h, p.bg);
+  drawTitleBar(g, Rect{r.x, r.y, r.w, 24}, str::kLblPreview);
+  const Rect card{int16_t(r.x + 2), int16_t(r.y + 28), 140, 38};
+  drawCard(g, card);
+  drawBookIcon(g, card.x + 6, card.y + 7, p.panel);
+  useUiFont(g, p.fg, p.panel);
+  drawClipped(g, str::kPreviewItem, card.x + 34, card.y + (card.h - int16_t(uiLineHeight())) / 2, card.w - 38);
+  drawButton(g, Rect{int16_t(r.x + 148), int16_t(r.y + 28), 76, 38}, str::kPreviewButton);
+  g.drawRect(r.x - 1, r.y - 1, r.w + 2, r.h + 2, p.line);
+  useUiFont(g);
+}
+
+void SettingsScreen::drawAppearance() {
+  auto& g = ctx_.display.gfx();
+  // A página inteira é desenhada no tema escolhido (só código: as imagens do SD não entram na prévia).
+  beginPreview(theme::builtin(previewIdx_));
+  drawHeader(g, str::kSecAppearance);
+  g.fillRect(0, kHeaderH, kScreenW, kScreenH - kHeaderH - kFooterH, pal().bg);
+  for (uint8_t i = 0; i < theme::builtinCount() && i < 8; ++i)
+    drawButton(g, themeRect(i), theme::builtin(i).name, true, i == previewIdx_);
+  drawPreview();
+  static const char* const kFoot[2] = {str::kBack, str::kBtnApply};
+  Rect b[2];
+  footerFor(g, 2, kFoot, b);
+  useUiFont(g);
+  endPreview();
+}
+
+Nav SettingsScreen::tapAppearance(int16_t x, int16_t y) {
+  Rect b[2];
+  footerRects(2, b);
+  if (b[0].contains(x, y)) {  // Voltar: descarta a prévia
+    go(Section::Root);
+    return Nav::None;
+  }
+  if (b[1].contains(x, y)) {  // Aplicar
+    const theme::ThemeSpec& t = theme::builtin(previewIdx_);
+    if (strcmp(ctx_.settings.theme, t.id) != 0) {
+      strlcpy(ctx_.settings.theme, t.id, sizeof ctx_.settings.theme);
+      dirty();
+      ctx_.changes |= chg::kSave;
+    }
+    // Sempre recarrega (mesmo tema): relê o theme.txt e as imagens trocadas no cartão.
+    loadTheme(ctx_.sd.mounted() ? &ctx_.sd : nullptr, ctx_.settings.theme);
+    go(Section::Root);
+    return Nav::None;
+  }
+  for (uint8_t i = 0; i < theme::builtinCount() && i < 8; ++i) {
+    if (themeRect(i).contains(x, y) && i != previewIdx_) {
+      previewIdx_ = i;
+      drawAppearance();
+      break;
+    }
+  }
+  return Nav::None;
+}
+
+// ---- Energia ----------------------------------------------------------------------------------------------
+
+void SettingsScreen::drawPower() {
+  auto& g = ctx_.display.gfx();
+  const store::Settings& s = ctx_.settings;
+  drawHeader(g, str::kSecPower);
+  g.fillRect(0, kHeaderH, kScreenW, kScreenH - kHeaderH - kFooterH, pal().bg);
+  char buf[16];
+  formatDuration(s.dimAfterS, buf, sizeof buf);
+  wideStepper(g, str::kLblDimAfter, buf, kDimY, s.dimAfterS > 0, s.dimAfterS < kDimSteps[5]);
+  formatDuration(s.offAfterS, buf, sizeof buf);
+  wideStepper(g, str::kLblOffAfter, buf, kOffY, s.offAfterS > 0, s.offAfterS < kOffSteps[5]);
+  formatDuration(s.sleepAfterS, buf, sizeof buf);
+  wideStepper(g, str::kLblSleepAfter, buf, kSleepY, s.sleepAfterS > 0, s.sleepAfterS < kSleepSteps[5]);
+  static const char* const kFoot[1] = {str::kBack};
+  Rect b[1];
+  footerFor(g, 1, kFoot, b);
+  useUiFont(g);
+}
+
+Nav SettingsScreen::tapPower(int16_t x, int16_t y) {
+  store::Settings& s = ctx_.settings;
+  if (backRect().contains(x, y)) {
+    leaveSection();
+    return Nav::None;
+  }
+  if (wideMinus(kDimY).contains(x, y)) s.dimAfterS = stepIn(kDimSteps, s.dimAfterS, -1);
+  else if (widePlus(kDimY).contains(x, y)) s.dimAfterS = stepIn(kDimSteps, s.dimAfterS, +1);
+  else if (wideMinus(kOffY).contains(x, y)) s.offAfterS = stepIn(kOffSteps, s.offAfterS, -1);
+  else if (widePlus(kOffY).contains(x, y)) s.offAfterS = stepIn(kOffSteps, s.offAfterS, +1);
+  else if (wideMinus(kSleepY).contains(x, y)) s.sleepAfterS = stepIn(kSleepSteps, s.sleepAfterS, -1);
+  else if (widePlus(kSleepY).contains(x, y)) s.sleepAfterS = stepIn(kSleepSteps, s.sleepAfterS, +1);
+  else return Nav::None;
+  dirty();
+  ctx_.changes |= chg::kPower;
+  drawPower();
+  return Nav::None;
+}
+
+// ---- Sistema ----------------------------------------------------------------------------------------------
+
+void SettingsScreen::drawSystem() {
+  auto& g = ctx_.display.gfx();
+  const theme::Palette& p = pal();
+  drawHeader(g, str::kSecSystemCfg);
+  g.fillRect(0, kHeaderH, kScreenW, kScreenH - kHeaderH - kFooterH, p.bg);
+  drawButton(g, kBtnDiag, str::kBtnDiagnostic);
+  drawButton(g, kBtnRecal, str::kBtnRecalibrateTouch);
+
+  const int16_t lh = uiLineHeight() + 6;
+  int16_t y = kBtnRecal.y + kBtnRecal.h + 10;
+  char buf[48];
+  auto row = [&](const char* k, const char* v) {
+    useUiFont(g, p.muted, p.bg);
+    g.drawString(k, 12, y);
+    useUiFont(g, p.fg, p.bg);
+    drawClipped(g, v, 110, y, 122);
+    y += lh;
+  };
+  row(str::kLblVersion, CYD_FW_BUILD);
+  // Bateria só com leitura plausível (CYD2USB sem bateria: GPIO35 flutua e mostraria lixo).
+  const power::BatteryReading b = ctx_.battery.update(ctx_.power.readBatteryAdcMv());
+  if (ctx_.settings.batteryInstalled && ctx_.battery.plausible()) {
+    snprintf(buf, sizeof buf, str::kBatteryFmt, unsigned(b.cellMv / 1000), unsigned(b.cellMv % 1000 / 10),
+             unsigned(b.percent));
+    row(str::kLblBattery, buf);
+  } else {
+    row(str::kLblBattery, str::kBatteryNone);
+  }
+  const ReadingFont& f = ctx_.readingFont;
+  snprintf(buf, sizeof buf, "%s %u px", f.sourceName(), unsigned(ctx_.settings.fontPx));
+  row(str::kLblFontSource, buf);
+  row(str::kLblTheme, activeTheme().name);
+  static const char* const kFoot[1] = {str::kBack};
+  Rect fb[1];
+  footerFor(g, 1, kFoot, fb);
+  useUiFont(g);
+}
+
+Nav SettingsScreen::tapSystem(int16_t x, int16_t y) {
+  if (backRect().contains(x, y)) {
+    leaveSection();
+    return Nav::None;
+  }
+  if (kBtnDiag.contains(x, y)) return Nav::Diagnostic;
+  if (kBtnRecal.contains(x, y)) return Nav::Calibrate;
+  return Nav::None;
+}
+
+}  // namespace cyd::ui

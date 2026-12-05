@@ -1,6 +1,6 @@
 // GERADO por tools/fontgen/fontgen.py - nao edite. Fonte: NotoSans-Regular.ttf, 16 px, glifos do RNF-11.
 /*
- * Este arquivo contem uma versao modificada (subset convertido para VLW) do Noto Sans.
+ * Este arquivo contem uma versao modificada (subset convertido para VLW) da fonte Noto Sans.
  * A fonte continua sob a SIL Open Font License 1.1; o texto completo esta em data/fonts/OFL.txt
  * (copia de ttf/noto/OFL.txt). Nenhum Reserved Font Name e declarado.
  * Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic)

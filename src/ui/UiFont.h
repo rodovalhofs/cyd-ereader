@@ -19,5 +19,8 @@ namespace cyd::ui {
 bool loadUiFont();                // carrega as métricas da fonte da flash (~9 B/glifo de RAM)
 const lgfx::IFont* uiFont();      // nunca nulo (Font0 se a carga falhar)
 uint16_t uiLineHeight();          // altura de linha da fonte de interface, em px
+// Fonte de interface menor (Noto Sans 13 px): rótulos que não cabem no botão com a normal (fase 2b).
+// Igual à normal no CYD_UI_FONT_PLACEHOLDER ou se a carga falhar.
+const lgfx::IFont* uiFontSmall();
 
 }  // namespace cyd::ui

@@ -7,6 +7,7 @@
 #include "layout/Layout.h"
 #include "reader/ProgressSaver.h"
 #include "reader/ReaderSession.h"
+#include "reader/ResizeAnchor.h"
 #include "reader/TapGate.h"
 #include "reader/TapZone.h"
 
@@ -176,13 +177,13 @@ static void test_back_to_start_of_book_then_forward_returns_to_same_page() {
 }
 
 static void test_long_walk_beyond_history_keeps_continuity() {
-  // Mais viradas que o anel (16): depois que o histórico acaba, a volta continua exata na emenda.
-  const std::string text = bookText(6, 4000);
+  // Mais viradas que o anel (512): depois que o histórico acaba, a volta continua exata na emenda.
+  const std::string text = bookText(6, 60000);
   FakeFlow f(text);
   const auto p = readerParams();
   ReaderSession rs(f, kFont, p, kNoHyph);
-  ASSERT_STATUS(Status::Ok, rs.openAt(static_cast<Offset>(text.size() / 3)));
-  const int n = 25;
+  ASSERT_STATUS(Status::Ok, rs.openAt(static_cast<Offset>(text.size() / 8)));
+  const int n = ReaderSession::kHistory + 9;
   std::vector<Offset> starts{rs.position().offset};
   for (int i = 0; i < n; ++i) {
     ASSERT_STATUS(Status::Ok, rs.next());
@@ -194,6 +195,85 @@ static void test_long_walk_beyond_history_keeps_continuity() {
     TEST_ASSERT_EQUAL_UINT32(cur, rs.page().end);
     if (n - i <= ReaderSession::kHistory) TEST_ASSERT_EQUAL_UINT32(starts[static_cast<size_t>(i)], rs.position().offset);
   }
+}
+
+static void test_offset_ring_push_pop_bottom_and_overflow() {
+  cyd::reader::OffsetRing<4> r;
+  TEST_ASSERT_EQUAL_UINT16(0, r.size());
+  for (Offset v = 1; v <= 6; ++v) r.push(v);  // cheio: 1 e 2 descartados
+  TEST_ASSERT_TRUE(r.full());
+  TEST_ASSERT_EQUAL_UINT32(6, r.top());
+  TEST_ASSERT_EQUAL_UINT32(3, r.bottom());
+  TEST_ASSERT_FALSE(r.pushBottom(99));  // cheio: não cabe embaixo
+  r.pop();
+  r.pop();
+  TEST_ASSERT_EQUAL_UINT32(4, r.top());
+  TEST_ASSERT_TRUE(r.pushBottom(2));
+  TEST_ASSERT_TRUE(r.pushBottom(1));
+  TEST_ASSERT_EQUAL_UINT16(4, r.size());
+  const Offset expect[] = {4, 3, 2, 1};
+  for (Offset e : expect) {
+    TEST_ASSERT_EQUAL_UINT32(e, r.top());
+    r.pop();
+  }
+  TEST_ASSERT_EQUAL_UINT16(0, r.size());
+  r.pop();  // vazio: não quebra
+  TEST_ASSERT_EQUAL_UINT16(0, r.size());
+}
+
+static void test_extend_back_matches_page_backward_after_open() {
+  // Aberto no meio (sem histórico): as páginas pré-calculadas por extendBack são exatamente as que o
+  // prev() por pageBackward daria, e o prev() passa a usá-las.
+  const std::string text = bookText(11, 3000);
+  FakeFlow f(text);
+  const auto p = readerParams();
+  ReaderSession ref(f, kFont, p, kNoHyph);
+  ASSERT_STATUS(Status::Ok, ref.openAt(static_cast<Offset>(text.size() / 2)));
+  std::vector<Offset> expected;
+  for (int i = 0; i < 8; ++i) {
+    ASSERT_STATUS(Status::Ok, ref.prev());
+    expected.push_back(ref.position().offset);
+  }
+  ReaderSession rs(f, kFont, p, kNoHyph);
+  ASSERT_STATUS(Status::Ok, rs.openAt(static_cast<Offset>(text.size() / 2)));
+  const Offset opened = rs.position().offset;
+  for (int i = 0; i < 8; ++i) ASSERT_STATUS(Status::Ok, rs.extendBack());
+  TEST_ASSERT_EQUAL_UINT16(8, rs.historySize());
+  TEST_ASSERT_EQUAL_UINT32(opened, rs.position().offset);  // a página na tela não muda
+  for (int i = 0; i < 8; ++i) {
+    const Offset cur = rs.position().offset;
+    ASSERT_STATUS(Status::Ok, rs.prev());
+    TEST_ASSERT_EQUAL_UINT32(cur, rs.page().end);
+    TEST_ASSERT_EQUAL_UINT32(expected[static_cast<size_t>(i)], rs.position().offset);
+  }
+  TEST_ASSERT_EQUAL_UINT16(0, rs.historySize());
+  // Avançar de novo refaz as mesmas páginas até a de abertura.
+  for (int i = 6; i >= 0; --i) {
+    ASSERT_STATUS(Status::Ok, rs.next());
+    TEST_ASSERT_EQUAL_UINT32(expected[static_cast<size_t>(i)], rs.position().offset);
+  }
+  ASSERT_STATUS(Status::Ok, rs.next());
+  TEST_ASSERT_EQUAL_UINT32(opened, rs.position().offset);
+}
+
+static void test_extend_back_stops_at_book_start_and_mixes_with_history() {
+  const std::string text = bookText(12, 900);
+  FakeFlow f(text);
+  const auto p = readerParams();
+  ReaderSession rs(f, kFont, p, kNoHyph);
+  ASSERT_STATUS(Status::Ok, rs.openAt(0));
+  ASSERT_STATUS(Status::End, rs.extendBack());  // 1ª página: nada antes
+  for (int i = 0; i < 3; ++i) ASSERT_STATUS(Status::Ok, rs.next());
+  ASSERT_STATUS(Status::Ok, rs.openAt(rs.position().offset));  // reabre: histórico zerado
+  int added = 0;
+  while (rs.extendBack() == Status::Ok) ++added;
+  TEST_ASSERT_TRUE(added >= 1 && added <= 4);
+  TEST_ASSERT_EQUAL_UINT16(static_cast<uint16_t>(added), rs.historySize());
+  ASSERT_STATUS(Status::End, rs.extendBack());
+  for (int i = 0; i < added; ++i) ASSERT_STATUS(Status::Ok, rs.prev());
+  TEST_ASSERT_EQUAL_UINT32(0, rs.position().offset);
+  TEST_ASSERT_TRUE(rs.page().atStart);
+  ASSERT_STATUS(Status::End, rs.prev());
 }
 
 static void test_open_at_mid_line_adjusts_back_to_line_start() {
@@ -427,15 +507,99 @@ void test_turn_interval_first_turn_and_millis_wraparound() {
   TEST_ASSERT_TRUE(w.admit(0x00000070u));   // 128 ms depois
 }
 
+// ---------- Repaginação ao trocar a fonte (fase 2b) ----------
+
+// Métrica proporcional escalada: simula os tamanhos 13..22 px sobre a PropMetrics (16 px de linha).
+class ScaledMetrics : public cyd::font::FontMetrics {
+ public:
+  explicit ScaledMetrics(uint8_t px) : px_(px) {}
+  uint16_t advance(char32_t cp) const override { return uint16_t((kFont.advance(cp) * px_ + 8) / 16); }
+  bool has(char32_t) const override { return true; }
+  uint16_t lineHeight() const override { return uint16_t((16 * px_ + 8) / 16); }
+  uint16_t ascent() const override { return uint16_t((12 * px_ + 8) / 16); }
+
+ private:
+  uint8_t px_;
+};
+
+// O leitor troca de tamanho recriando a sessão com a métrica nova e abrindo na âncora (ReaderScreen).
+static Offset reopenWith(FakeFlow& f, const cyd::font::FontMetrics& m, const cyd::layout::Params& p, Offset anchor,
+                         cyd::layout::Page* out = nullptr) {
+  ReaderSession rs(f, m, p, kNoHyph);
+  ASSERT_STATUS(Status::Ok, rs.openAt(anchor));
+  if (out) *out = rs.page();
+  return rs.position().offset;
+}
+
+static void test_resize_keeps_anchor_on_the_new_page() {
+  const std::string text = bookText(21, 6000);
+  FakeFlow f(text);
+  const auto p = readerParams();
+  ScaledMetrics m15(15), m22(22), m13(13);
+  ReaderSession rs(f, m15, p, kNoHyph);
+  ASSERT_STATUS(Status::Ok, rs.openAt(0));
+  for (int i = 0; i < 12; ++i) ASSERT_STATUS(Status::Ok, rs.next());
+  const Offset anchor = rs.position().offset;
+  for (const auto* m : {static_cast<const cyd::font::FontMetrics*>(&m22), static_cast<const cyd::font::FontMetrics*>(&m13)}) {
+    cyd::layout::Page pg{};
+    reopenWith(f, *m, p, anchor, &pg);
+    // A âncora (início da página que estava sendo lida) aparece na 1ª linha da página nova.
+    TEST_ASSERT_TRUE(pg.start <= anchor);
+    TEST_ASSERT_TRUE(anchor < pg.lines[0].end);
+  }
+}
+
+static void test_resize_toggle_does_not_drift() {
+  // A+ A− A+ A− ... com a âncora guardada (ResizeAnchor) volta sempre à mesma página do tamanho original.
+  const std::string text = bookText(22, 6000);
+  FakeFlow f(text);
+  const auto p = readerParams();
+  ScaledMetrics small(13), big(19);
+  ReaderSession rs(f, small, p, kNoHyph);
+  ASSERT_STATUS(Status::Ok, rs.openAt(0));
+  for (int i = 0; i < 9; ++i) ASSERT_STATUS(Status::Ok, rs.next());
+  const Offset original = rs.position().offset;
+  cyd::reader::ResizeAnchor anchor;
+  Offset shown = original;
+  for (int i = 0; i < 10; ++i) {
+    const cyd::font::FontMetrics& m = (i % 2 == 0) ? static_cast<const cyd::font::FontMetrics&>(big) : small;
+    shown = reopenWith(f, m, p, anchor.anchorFor(shown));
+  }
+  TEST_ASSERT_EQUAL_UINT32(original, shown);  // número par de trocas: tamanho original, mesma página
+  // Sem a âncora (sempre o início da página exibida), a página pode recuar a cada troca: o teste
+  // documenta por que a âncora existe — nunca avança além do original.
+  Offset naive = original;
+  for (int i = 0; i < 10; ++i) {
+    const cyd::font::FontMetrics& m = (i % 2 == 0) ? static_cast<const cyd::font::FontMetrics&>(big) : small;
+    naive = reopenWith(f, m, p, naive);
+  }
+  TEST_ASSERT_TRUE(naive <= original);
+}
+
+static void test_resize_anchor_forgotten_after_turn() {
+  cyd::reader::ResizeAnchor a;
+  TEST_ASSERT_FALSE(a.valid());
+  TEST_ASSERT_EQUAL_UINT32(500, a.anchorFor(500));
+  TEST_ASSERT_EQUAL_UINT32(500, a.anchorFor(480));  // ainda ajustando: mesma âncora
+  a.onPageTurned();
+  TEST_ASSERT_EQUAL_UINT32(900, a.anchorFor(900));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_empty_file_is_empty);
+  RUN_TEST(test_resize_keeps_anchor_on_the_new_page);
+  RUN_TEST(test_resize_toggle_does_not_drift);
+  RUN_TEST(test_resize_anchor_forgotten_after_turn);
   RUN_TEST(test_permille_zero_on_first_page_and_1000_on_last);
   RUN_TEST(test_forward_10_back_10_same_start);
   RUN_TEST(test_forward_10_back_10_after_open_mid_file_without_history);
   RUN_TEST(test_back_10_forward_10_after_open_mid_file_without_history);
   RUN_TEST(test_back_to_start_of_book_then_forward_returns_to_same_page);
   RUN_TEST(test_long_walk_beyond_history_keeps_continuity);
+  RUN_TEST(test_offset_ring_push_pop_bottom_and_overflow);
+  RUN_TEST(test_extend_back_matches_page_backward_after_open);
+  RUN_TEST(test_extend_back_stops_at_book_start_and_mixes_with_history);
   RUN_TEST(test_open_at_mid_line_adjusts_back_to_line_start);
   RUN_TEST(test_open_resets_history);
   RUN_TEST(test_io_error_keeps_current_page);

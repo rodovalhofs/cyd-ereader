@@ -1,0 +1,5 @@
+{
+  "name": "theme",
+  "version": "0.1.0",
+  "dependencies": [{"name":"core"},{"name":"store"}]
+}

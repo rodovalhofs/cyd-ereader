@@ -6,10 +6,76 @@ All notable changes to the cyd-ereader firmware are documented here. The format 
 
 ## [Unreleased]
 
+## [0.3.0] — 05/12/2026
+
+Personalization (issue #5): settings, five reading font sizes, themes, reading colors, automatic
+brightness and power off. Measured on the board (Dom Casmurro, 15 px, 100 page turns): **page turn p50
+19 ms, p95 32 ms forward and 44 ms back** (back was up to 210 ms before the history change), drawing a
+page in 4.5 ms; free heap while reading **194 KB with a 110 KB largest block** (0.2.0: 134 KB / 43 KB).
+
+Project page: English README with a Portuguese translation and screenshots, contribution guide, issue
+templates and automatic GitHub Releases with ready-to-flash binaries.
+
+### Added
+
+- **Settings** (library: Menu > Configurações; reading menu: Ajustes) with five sections: Brightness,
+  Reading, Appearance, Power and System. Changes are saved atomically to `/.cyd/settings.txt` when you
+  leave a section.
+- **Five reading font sizes**: Literata at 13, 15, 17, 19 and 22 px (default 15), built into the firmware
+  and read directly from flash. A−/A+ in the reading menu and in Settings > Reading. Changing the size,
+  margins or line spacing keeps the page you were reading: the new layout starts at the line that contains
+  the beginning of that page, and going A+, A+, A− returns to the same page. An optional
+  `/.cyd/fonts/leitura-<px>.vlw` on the microSD replaces one size.
+- **Seven themes**: Clássico, macOS, Windows 10, Windows 7, Windows Vista, Natal and Noturno, drawn by
+  code (title bars, buttons, gradients, corners; no logos). Each theme can be customized with a
+  `theme.txt` and optional images in `/.cyd/themes/<id>/`; an image that is too large or invalid is
+  ignored. Settings > Appearance previews a theme before applying it. See [docs/themes.md](docs/themes.md).
+- **Reading colors**: Light, Sepia and Dark, or the colors suggested by the theme. They can be changed at
+  any time from the reading menu. The reading page never uses theme images.
+- **New reading menu** (tap the center of the page): brightness slider, A−/A+, reading colors, Continue
+  reading, Library, Settings, Sleep and Power off. The page stays visible above the menu, so size and
+  color changes show immediately.
+- **Automatic brightness** from the board's light sensor (GPIO34), with a filter and hysteresis so the
+  backlight does not flicker. Settings > Brightness has the minimum level in the dark and two buttons to
+  calibrate the sensor ("Aqui é claro" / "Aqui é escuro").
+- **Power off**: deep sleep that only wakes with the BOOT or RST button (touch does not wake it). Available
+  in the reading menu and in the library menu, next to Sleep.
+- **Power settings**: time to dim, to turn the screen off and to sleep, adjustable on the device.
+- Library: rows drawn as cards with book and collection icons; the "Diag." button became **Menu**
+  (Settings, Diagnostics, Sleep, Power off, Close).
+- Serial console commands for remote testing: `tap <x> <y>` (injects a touch through the same path as a
+  real one), `shot` (screen capture; `tools/ota/shot.py` saves a PNG), `put <path> <bytes> <md5>` (writes
+  a file to the microSD with acknowledgements; `serial_ota.py put`), `ldr` (light sensor and automatic
+  brightness), `fonte flash|ram` (reading font memory, to compare with `bench`) and `glifos rapido|lgfx`
+  (glyph drawing path, to compare with `bench`; the `BENCH` line now ends with `glifos=`).
+- New `settings.txt` keys: `fonte.tamanho`, `fonte.memoria`, `leitura.cores`, `tema`, `brilho.auto`,
+  `brilho.auto_min`, `brilho.ldr_claro`, `brilho.ldr_escuro`. Files from 0.2.0 still load.
+
 ### Changed
 
-- Project page: English README with a Portuguese translation, contribution guide, issue templates and
-  automatic GitHub Releases with ready-to-flash binaries.
+- The reading font no longer comes from the microSD card. The default build ignores `fonte.leitura` and
+  the `.vlw` files in `/.cyd/fonts` (except the optional per-size override); the `cyd2usb_legacy` build
+  still uses them. The font is no longer copied to RAM, which leaves the 50–68 KB that 0.2.0 used for that
+  copy free while reading. `fonte.memoria=ram` restores the RAM copy for comparison.
+- Diagnostics: the System page shows the reading font source and size and the theme; the Power page
+  shows the light sensor.
+- **Turning back is as fast as turning forward.** The device remembers where the last 512 pages started
+  (it remembered 16), and right after a book opens it works out the previous pages while you read, so
+  going back no longer re-lays out the whole paragraph (up to ~200 ms on the board).
+- **Faster page drawing.** Glyphs are copied straight into the screen buffer with a precomputed color
+  table, instead of the graphics library's generic path that painted every edge pixel separately.
+- Library: book names are shown without the `.txt`/`.epub` extension.
+- Buttons: a label that does not fit switches to a smaller font (Noto Sans 13 px) and, only if still too
+  long, is shortened with "...".
+- Windows Vista theme: a dark "Aero" look (black glass title bar with a reflection and a cyan glow,
+  graphite cards), clearly different from Windows 7. Theme decorations (snow, stars) are never drawn over
+  text.
+
+### Fixed
+
+- Boot error `Pin is not configured as analog channel` on GPIO35 (battery input).
+- The battery is shown only when the reading is plausible for a lithium cell (2.9–4.4 V and stable);
+  otherwise the device shows "não detectada" instead of a random value.
 
 ## [0.2.0] — 05/12/2026
 
@@ -86,6 +152,7 @@ Foundation.
 - Native unit tests (Unity) for the pure logic, TXT and EPUB test corpus, and VLW fonts generated by
   `tools/fontgen`.
 
-[Unreleased]: https://github.com/rodovalhofs/cyd-ereader/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/rodovalhofs/cyd-ereader/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/rodovalhofs/cyd-ereader/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/rodovalhofs/cyd-ereader/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/rodovalhofs/cyd-ereader/releases/tag/v0.1.0

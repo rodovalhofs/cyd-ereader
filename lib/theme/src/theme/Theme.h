@@ -1,0 +1,102 @@
+// Temas da interface (fase 2b): paleta + estilo da moldura desenhada por código, os 7 temas embutidos, o
+// parser do theme.txt e as regras das imagens opcionais do SD (/.cyd/themes/<tema>/). Puro (sem Arduino):
+// o desenho fica em src/ui (Widgets/Theme). Formato documentado em docs/themes.md.
+//
+// Regras: a página de leitura NUNCA usa imagem de tema (só as cores de leitura); os temas imitam o estilo
+// de sistemas conhecidos (cores, barras de título, botões, gradientes, cantos) sem logotipos nem marcas.
+#pragma once
+#include <cstddef>
+#include <cstdint>
+
+#include "core/Status.h"
+#include "store/FileSystem.h"
+#include "store/Settings.h"
+
+namespace cyd::theme {
+
+// Barra de título: plano (cor única), gradiente vertical, vidro (gradiente + faixa de brilho na metade de
+// cima), mac (claro com três círculos coloridos à esquerda), win10 (plano com filete de destaque embaixo),
+// festivo (gradiente + enfeite).
+// Aero: vidro escuro com reflexo forte na metade de cima e um filete de brilho ciano embaixo (Vista).
+enum class TitleStyle : uint8_t { Flat, Gradient, Glass, Mac, Win10, Festive, Aero };
+// Botões: plano (retângulo + borda), relevo (gradiente leve + borda), brilho (vidro: metade de cima mais
+// clara), pílula (cantos totalmente redondos).
+enum class ButtonStyle : uint8_t { Flat, Raised, Glossy, Pill };
+// Enfeite procedural (posições fixas): nenhum, neve (flocos brancos), estrelas (pontos claros).
+enum class Ornament : uint8_t { None, Snow, Stars };
+
+struct Palette {
+  uint16_t bg, fg, muted, accent, line;
+  uint16_t headerTop, headerBottom, headerFg;  // barra de título (gradiente vertical de cima para baixo)
+  uint16_t button, buttonBottom, buttonFg, buttonBorder;
+  uint16_t buttonOff, buttonOffFg;  // botão desabilitado
+  uint16_t panel, panelBorder;      // janelas, menus e cartões da lista
+  uint16_t rowAlt;                  // 2ª cor dos cartões (linhas alternadas)
+  uint16_t selection;               // item escolhido (tema atual, segmento ativo)
+  uint16_t collection;              // nome de coleção na biblioteca
+};
+
+constexpr size_t kNameMax = 24;  // nome exibido (UTF-8, terminado em NUL)
+constexpr size_t kIdMax = 16;    // identificador = nome da pasta ([a-z0-9_-], até 15)
+
+struct ThemeSpec {
+  char id[kIdMax];
+  char name[kNameMax];
+  Palette pal;
+  TitleStyle title;
+  ButtonStyle button;
+  Ornament ornament;
+  uint8_t radius;                 // raio dos cantos (0..12)
+  store::ReadingColors reading;   // cores de leitura sugeridas (Light, Sepia ou Dark; nunca Theme)
+};
+
+// Cores fixas da página de leitura (bg, texto, rodapé).
+struct ReadingPalette {
+  uint16_t bg, fg, muted;
+};
+// Cores de leitura efetivas: a escolha do usuário, ou a sugestão do tema se ela for ReadingColors::Theme.
+ReadingPalette readingPalette(store::ReadingColors choice, const ThemeSpec& t);
+// Cores de leitura que valem (Light/Sepia/Dark), resolvendo "Theme".
+store::ReadingColors effectiveReading(store::ReadingColors choice, const ThemeSpec& t);
+
+// Temas embutidos, na ordem da tela Aparência > Tema. O 1º (clássico) é o padrão.
+size_t builtinCount();
+const ThemeSpec& builtin(size_t i);
+int findBuiltin(const char* id);  // índice, ou -1
+const ThemeSpec& builtinOrDefault(const char* id);
+
+// RGB888 (0xRRGGBB) -> RGB565.
+constexpr uint16_t rgb565(uint32_t rgb) {
+  return uint16_t(((rgb >> 8) & 0xF800) | ((rgb >> 5) & 0x07E0) | ((rgb >> 3) & 0x001F));
+}
+// "#RRGGBB" ou "RRGGBB" (hex, maiúsculas ou minúsculas) -> RGB565. false se inválido.
+bool parseColor(const char* s, uint16_t& out);
+// Mistura linear de duas cores RGB565 (t em 0..255: 0 = a, 255 = b).
+uint16_t mix565(uint16_t a, uint16_t b, uint8_t t);
+
+// Aplica um theme.txt (chave=valor, ver docs/themes.md) sobre `io`. Chaves desconhecidas e valores inválidos
+// são ignorados (vale o que já estava). "base=<id>" (se vier, recomeça de um tema embutido) precisa ser a
+// 1ª chave com efeito. Devolve Ok, ou Corrupt se nada no texto foi reconhecido.
+Status applyThemeTxt(const char* text, size_t len, ThemeSpec& io);
+
+// ---- Imagens opcionais do tema ---------------------------------------------------------------------
+// Arquivos em /.cyd/themes/<id>/<base>.jpg ou <base>.bmp. Maior que o limite (dimensões ou bytes), num
+// formato não suportado ou ilegível: a imagem é ignorada e o tema segue só com o código.
+enum class ImageSlot : uint8_t { Background, Header, BookIcon, CollectionIcon };
+constexpr size_t kSlotCount = 4;
+enum class ImageFormat : uint8_t { None, Bmp, Jpeg };
+
+struct SlotLimits {
+  const char* base;  // nome do arquivo sem extensão
+  uint16_t maxW, maxH;
+  uint32_t maxBytes;
+};
+const SlotLimits& slotLimits(ImageSlot s);
+
+// Lê largura e altura do arquivo (BMP: cabeçalho; JPEG: marcadores até o SOF0). Recusa JPEG progressivo
+// (o decodificador da LovyanGFX só faz baseline) e BMP com compressão/profundidade que ela não desenha.
+// Corrupt se não reconhecer, Unsupported se o formato não for desenhável, IoError na leitura.
+Status imageInfo(store::File& f, ImageFormat fmt, uint16_t& w, uint16_t& h);
+bool imageFits(ImageSlot s, uint16_t w, uint16_t h, uint32_t bytes);
+
+}  // namespace cyd::theme
