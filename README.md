@@ -17,9 +17,12 @@ cyd-ereader turns a cheap ESP32 board with a 2.8" touchscreen into a dedicated r
 library lives on the microSD card, pages turn instantly, and the device remembers where you stopped in
 every book.
 
+<p align="center"><img src="docs/images/screens.png" alt="Reading screen in light, sepia and dark colors, and the reading menu" width="860"></p>
+
 ## Features
 
-- **Fast reading.** A page turns in about 25 ms and a book opens in about 50 ms, measured on the board.
+- **Fast reading.** A page turns in about 20 ms (95% of turns under 45 ms, forward or back) and a book opens
+  in about 45 ms, measured on the board.
 - **Your library on the microSD.** Subfolders become collections, and the device resumes every book
   where you left off.
 - **TXT in UTF-8 and Windows-1252**, detected automatically.
@@ -27,14 +30,20 @@ every book.
   both built into the firmware with full Portuguese accents. Margins, line spacing and justification are
   adjustable, and changing the size keeps your page.
 - **Reading colors.** Light, sepia or dark, switchable at any time from the reading menu.
-- **Seven themes** for the library and menus (Clássico, macOS, Windows 10, Windows 7, Windows Vista, Natal
-  and Noturno), customizable with your own colors and images: see [docs/themes.md](docs/themes.md).
+- **Seven themes** for the library and menus (Classic, macOS, Windows 10, Windows 7 and Vista styles, Christmas
+  and Night), customizable with your own colors and images: see [docs/themes.md](docs/themes.md).
 - **Brightness** set by hand or automatically from the board's light sensor.
 - **Settings on the device**: reading, appearance, brightness, power timings and system information.
 - **Battery friendly.** The screen dims and the device sleeps automatically; a touch wakes it up on the
   same page. **Power off** puts it to sleep until you press BOOT or RST.
 - **Updates over USB** without pressing BOOT/RST, once the firmware is installed.
 - **PC converter** (coming with 0.6.0): prepares EPUB and TXT files for the device in batch.
+
+## Themes
+
+<p align="center"><img src="docs/images/themes.png" alt="The library in the seven built-in themes" width="760"></p>
+
+The styles are inspired by those systems; no official logos or assets are used.
 
 ## What you need
 

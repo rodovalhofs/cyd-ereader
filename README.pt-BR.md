@@ -17,9 +17,12 @@ O cyd-ereader transforma uma placa ESP32 barata com tela sensível ao toque de 2
 leitura. A biblioteca fica no microSD, as páginas viram na hora e o aparelho lembra onde você parou em
 cada livro.
 
+<p align="center"><img src="docs/images/screens.png" alt="Tela de leitura nas cores claro, sépia e escuro, e o menu de leitura" width="860"></p>
+
 ## Funcionalidades
 
-- **Leitura rápida.** A página vira em cerca de 25 ms e o livro abre em cerca de 50 ms, medidos na placa.
+- **Leitura rápida.** A página vira em cerca de 20 ms (95% das viradas abaixo de 45 ms, para frente ou para
+  trás) e o livro abre em cerca de 45 ms, medidos na placa.
 - **Biblioteca no microSD.** Subpastas viram coleções, e o aparelho retoma cada livro de onde você parou.
 - **TXT em UTF-8 e Windows-1252**, com detecção automática.
 - **Tipografia confortável.** Literata na leitura em cinco tamanhos (13 a 22 px) e Noto Sans nos menus,
@@ -35,6 +38,12 @@ cada livro.
   **Desligar** o põe para dormir até você apertar BOOT ou RST.
 - **Atualização pela USB**, sem apertar BOOT/RST depois da primeira instalação.
 - **Conversor no PC** (chega na 0.6.0): prepara EPUB e TXT para o aparelho em lote.
+
+## Temas
+
+<p align="center"><img src="docs/images/themes.png" alt="A biblioteca nos sete temas embutidos" width="760"></p>
+
+Os estilos são inspirados nesses sistemas; nenhum logotipo ou recurso oficial é usado.
 
 ## O que você precisa
 

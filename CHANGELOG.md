@@ -6,15 +6,15 @@ All notable changes to the cyd-ereader firmware are documented here. The format 
 
 ## [Unreleased]
 
-### Changed
-
-- Project page: English README with a Portuguese translation, contribution guide, issue templates and
-  automatic GitHub Releases with ready-to-flash binaries.
-
-## [0.3.0] — not released yet
+## [0.3.0] — 05/12/2026
 
 Personalization (issue #5): settings, five reading font sizes, themes, reading colors, automatic
-brightness and power off.
+brightness and power off. Measured on the board (Dom Casmurro, 15 px, 100 page turns): **page turn p50
+19 ms, p95 32 ms forward and 44 ms back** (back was up to 210 ms before the history change), drawing a
+page in 4.5 ms; free heap while reading **194 KB with a 110 KB largest block** (0.2.0: 134 KB / 43 KB).
+
+Project page: English README with a Portuguese translation and screenshots, contribution guide, issue
+templates and automatic GitHub Releases with ready-to-flash binaries.
 
 ### Added
 
