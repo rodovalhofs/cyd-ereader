@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<!DOCTYPE feed [
+  <!ENTITY lol "lol">
+  <!ENTITY lol2 "&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;">
+  <!ENTITY lol3 "&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;">
+  <!ENTITY lol9 "&lol3;&lol3;&lol3;&lol3;&lol3;&lol3;&lol3;&lol3;&lol3;&lol3; ']' [x]">
+]>
+<feed xmlns="http://www.w3.org/2005/Atom"><title>&lol9;</title>
+<entry><title>Risos</title><link rel="subsection" type="application/atom+xml" href="/r"/></entry>
+</feed>

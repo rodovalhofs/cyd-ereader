@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:opds="http://opds-spec.org/2010/catalog" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/" xmlns:relevance="http://a9.com/-/opensearch/extensions/relevance/1.0/">
+<id>https://www.example.org/ebooks.opds/</id>
+<updated>2026-12-05T12:00:00Z</updated>
+<title>Catálogo de Exemplo</title>
+<subtitle>Catálogo sintético para testes.</subtitle>
+<author>
+<name>Catálogo de Exemplo</name>
+<uri>https://www.example.org</uri>
+</author>
+<icon>https://www.example.org/favicon.ico</icon>
+<link rel="search" type="application/opensearchdescription+xml" title="Busca" href="https://www.example.org/catalog/osd-books.xml"/>
+<link rel="self" title="Esta página" type="application/atom+xml;profile=opds-catalog" href="/ebooks.opds/"/>
+<link rel="alternate" type="text/html" title="Página HTML" href="/ebooks/"/>
+<link rel="start" title="Início" type="application/atom+xml;profile=opds-catalog" href="/ebooks.opds/"/>
+<opensearch:itemsPerPage>25</opensearch:itemsPerPage>
+<opensearch:startIndex>1</opensearch:startIndex>
+<entry>
+<updated>2026-12-05T12:00:00Z</updated>
+<id>https://www.example.org/ebooks/search.opds/?sort_order=downloads</id>
+<title>Popular</title>
+<content type="text">Os mais baixados.</content>
+<link type="application/atom+xml;profile=opds-catalog" rel="subsection" href="/ebooks/search.opds/?sort_order=downloads"/>
+<link type="image/png" rel="http://opds-spec.org/image/thumbnail" href="data:image/png;base64,iVBORw0KGgrecPpgysIny8EycKJszeKRr5TfCGlZ8JWBIq7fFU2QtcT7mwmmmfD7L94adA9Ag/qHEN/iq2R7zSqgN4yYOvyaa4hivu9GmnmYPY0hEhdl7OCRawxGW7BXQx6ZG7QHxeMV3MKJnkXjvKXxsD9ARrcS0XtvxTLSXzSoN4V3D1uC1Y28GU5vrsHj7Ji2tT18etyWdjkNFdUNBKE0shBinjenXNmmj42pQmWoaM1kCPkGhoptLhbTSJVqoWssdBx/uqlAqOEt584bldWwst2rviMh1ZCIN+aWW829bzd9hbTqkndrZVvfm+vCcx79Drl5VJomL5xDalkviORrLct6oaZ0y2LXZwt4MA5EV2GDjwgM+OOqc8paLqEHlKt7riyDHZ5rW61DLMCNMwKGiU3l7p6VBnSLJDOQBqA4kEos5sZpyx77k+b/LJg1eX1iu0brfpI+yuUpdSZPrxykkZc4TV5Eai/T5HcXrTmYAoRZV9XXBD4q/Zs0LIcYNWrnzpG2bSWTTow/71LvtjnngckKs0GGLAiIDfsaVcR81Fg+Ov7dCLZDnuHER+4FwT2uJlW4bnX784alSvFBBGJfAiRxYjdb2fbxxTxjz9i8/d+NfEYxzGVzLyWGpPJ+dHm0f4/onFDPViIHkQgrZNgw5JSyEmxWcaXFE0w9oYvxON0IMqiVlF1FurYMp9iyGhjnnIPSJ9C+YfdqswjDqcWOPm5dCU2K+vW5u0CboYAhkpNhmqdm1MS5ouC+Y64tbS0ZWs6O7pfJnzn42JtGJ5GHVCx7ITiCKKRt7DqGnK264V4082mfHj39PzS2z5Hy15noLm4L4aujAmsm6oPRgs0dMtUMU+xq0wSBZomQJPeUAf5xAOGWQUbaJbDMRrlZS+BQsNulhWDW9cDysh0OCtuZcGvsHV7DAA8scfUBY3s16hA9GYKb9fWGRnbcxPLM5vtSM4UXSFO90ltHrtgAVlWTf/UAQBb8Q82MP21MxG7hM/jUGLs8il2cFA1mEffMLfe/73ZRTv21GWP6YxS/s1q5anL8MyRj3Ro/7aTerGw/Sz83zMyhCqWJPW+R5EBwKL9SY6e7fLULGwMwQcEXWIGbVp59umUXJOWYNitz/g5y4eXmp06x1zj80e3XGcTELpy8SasnqtjJGT+0kkUo11LvB3EKEyfZjEFK1ieIiGw9fsW0FSKA/C1wYrXJZlawZfPlKPzGI9OB3tYIJZewPGWMIxYqzMnQSEwK2S3F/x0Bw8nqHN4Pmh9oc0BoqO8CVLWaOYecR302oH+eBxYh6LBrID9Ieo08XRuyXpL/jTA9ICiBn/zAloskuaNiQbhB6WeFKp+6s2xVjV5PraVhH/lhLGF2Y9T4T7mnDobxUpGFYNGMuoOZ9h4p800Ng9UZCQ1Kc5C45Wviy+eZpdq4ypGWG6NCozruLbmjMHYiw12o7vwnQ9L7/HX6H9SxsjYRTm+QmclFvL+FNmMXyN23tz5xpr7LkLqRgLwwIc6sGPzTpZ0rhMMUS6AJEsWXiox63vfWMsAbgR/7ijSXYPLk8uc9vWrGz8UQzIVu5Y+GZ8sTx7Mac2TbK0Uy+6J4kkoni9OW38cD3y0TJ5KBrOZzuVLsIxv582ewc3EoUJrWHlFzQZ4Tw1/qEya0Ypkxe0f+xrU13YLH+9bGD0nP4D9OPAFU9UVfwIRJX69VcXHh6acE0iysc3R75e8pYYIn88pUMETCUiex/I+Ccx8skWOGej8GcS7XH0W7WqiM97W9g+E4qNruOCkW34TGfhfqjk2CrycY5NPh"/>
+</entry>
+<entry>
+<updated>2026-12-05T12:00:00Z</updated>
+<id>https://www.example.org/ebooks/search.opds/?sort_order=release_date</id>
+<title>Latest</title>
+<content type="text">Os mais recentes.</content>
+<link type="application/atom+xml;profile=opds-catalog" rel="subsection" href="/ebooks/search.opds/?sort_order=release_date"/>
+<link type="image/png" rel="http://opds-spec.org/image/thumbnail" href="data:image/png;base64,iVBORw0KGgoRUHoOL15p1d+kCmKhvXtu5X5rzYXGfJuEMbNv/yHEN6lUu0ByLSDqYPsdNYHhl2WJJl84ZC9DEe8jSCWR+/89rc0B7L1DMrgimNDyvJTfthsl2wOmMZoFSksHUWDFHuLWg6l135q7CYW8tgaKI3RYklmfK3M3sJhC8RC0D4Hl9pDgkAHRZ86jjVpoxKzAwB06UMYMw+A9JT4YpPolPajwQ4UngIwBvm6WiXlV0EWSz6/V0mVnRhqZjkLcFSMnPMRVkWx+LAst/P6fWaZG+2IDT4UWWenvsVsFdLaK46C41aAdl7hwlJ6sLgRNCUcXK/6lHgOOYjUKx7NkUnt1yn9xWXmk915q9BXIjHHLWvE3Xmf2hvJ15yeQwTAjgkuxPIk78FJCoac2BzKHFnPeNZx3uBENTY014mcHPgS7XbjcdSQEOdFc2njzIBY3jAaGcs/UPLwpp0BqfUwMmyBQWnuIHoA50I9hJgkTKdcA22rRF3JaK2YrEm8C8qtW1rHT/11r9om2ify7FZBDJvcoF8YKOT8Y9SP5MQOM12GPOaa3D0DITn/mkYk7kqF1JfbDAfB1Nby3Xn936II3gcJZunUlIm5WGqhZ4MobbkWtRKg1eQpKmgbuP3NResCEViLBAnfYPvRnj/19DZGZwaDGxIe0P3+iQRTZ5Mkmk5NQHVpnd0dMMhDI5JmhNMuRsP35n635LlnzwglmouOGmy27lAgsiS32Tu0qK9HZhFm3hHS3TpbRwRauEtGf6/566e0qHkxS8CwKmdXIgDQQ/INjE1CtbyLMXgK1lofNQhneZA9kcFVgl+nn0YIAhYmC8h5wT++fZNx56FPPA+NPauV46uaV9GKLL9QkF+IujQLhiLDDqwZkcDVF2a1hUDhjDVLX4nYpkVwdTSkU1lu+239uub99jV6pgqd2u7UOsvoO6fvFM86d8OB9ksNJsY12HmowKh+0j/6ELAKNdJh7GWMWnR4c9EE6H+wfBf4XIb1VW49s40yl/bBBfUzoTHSeax9XwAfHIHg8h6P0fBiDFJ6aeWC+qhHuFGamkbJqvG568KXNPfHyzXWKag3hPA6oVEu+EMEghwTenhBAf6+Vzf0A0ToOzy/OmxDiSl9EnrGZC7zUWcsdYGgywKKfjj92xHmZanYWeZT+nm1tfJS/13ks+A+sKgtoI+EUW3qDn5AL+A9y2RpiXkoHRUc9vLayqlblRWZvEGbkjU7QsMzrz+R5F0GekwZzNkPfSyAemtgAdVxhS3JA0516NWX9zGVyf2Rc12dTJ/1W7JpbujEPIK41+O5oZJfWE95vLf0UDJjbjLWSMiv0G6a5B0gzatGOEZOoyppX11rVYj7e+E88KeIcBcUpN2xiDDVQcSyMhhfQXof/mvfF3lofa3jVtwJ7i3wlItcIqmimKjOYXjeb6SwreGYBuOgCSUagTrUSA5xblEnRbD6hQOJeeCLD9ydlc/f4kZyChE2yO2sHC3LQnw9XSNIJl8aDrMcfmlZdKzgt8XuYU08IG5egHP1ICvAW9pem5FKzfBMlBcjKJoze/fGllBiLDQ/qYB+1ZakRDeaiOj3bsejwQ33I1QBR+MK4TzSvxK0NG8eZhQ82eXAXDRISayTefpe5BZHV2DY3ry4+EhM+8QV9wV0MtGKBGnAIHjcLqKegzHk3Lu3msnGqFoEydZKzUrKNemTLz1Tp0R64xT3cqRWrMsqPPWWa+Uf3OoEN1ULmdrTQJDM/+LE/HTZJqmcWjnVDhHPo2nDDfVUUY54m/uiyqroHc1Mw5cputGTD"/>
+</entry>
+<entry>
+<updated>2026-12-05T12:00:00Z</updated>
+<id>https://www.example.org/ebooks/search.opds/?sort_order=random</id>
+<title>Random</title>
+<content type="text">Sorteados.</content>
+<link type="application/atom+xml;profile=opds-catalog" rel="subsection" href="/ebooks/search.opds/?sort_order=random"/>
+<link type="image/png" rel="http://opds-spec.org/image/thumbnail" href="data:image/png;base64,iVBORw0KGgoiHkx3G0R85JYHgj0whZtWeRXoCOxSFRqXjzt/90DRfgGjQMHwsFyuwEiEi3A9+/VcXrdlLtdiF/bHbvsleVqq+f8KMwFHQMjFokU/XC35D3Du46OwuI862sckwXLqG8u/hQTFvOH/vgq2YvwofaaqvceBt6fxWFL4t3U0zmr74hPpIOSXo2tNYYx1wi7AZmGkLP61CIsxfMeM3LouusVDR4n7K9lu9M9cRCOp/4jrw23GmmBDxnk7LkIhMeXMtY5yDxiiNw4dIVyzs4kOaW/mEZV8KO0L/bV79mMML1dsSorpixmnajKB1oOak3jA/aFqkCa9HaMbOUEdvf0bX5+N/uSeZoa1FkHfjcESCA7eUArBpSXHpxXjFSRdWvR4wk6cHHqYztsZ3t6ankQ2GkgMLk0qCx26WgsrcKPW9QgkAQrhNcKfVjqJlbKNNE3CpUX4ii08QdsBk8xP5eGDTWcsmKglHSYwz+2ZWcCP+mEvzaWJM1XxM3MpeE20SEgiry06Yk0J4cmyXApDTH3T59MdOygZ+SDB8L9fvS7lf0m1OYKov7myS2FYbbzqE4rBx++4RwEU7E/0q7bj5zcnN/LI4BkbT4hVVvrcPlnOUM3oF+oIrazO1yFPrYEnmfW+xJTzBhEt9Dj4LKdAiGQy5I0yIY8AKlB6b+7gFFclMGAc9qnJo6TGQUA4noNH1qDKLWo6UltACDqpQEI6/TsFlLU2kadalapxGmojwT92l/FIof/NeMrwn2vQs1Ac7PlYxALniGi9FjJpdaxWuvjNrKyLUapaMmdROGHP8ZmJCXgsCncy/CeyBrO6iO437ZR+MmuVm+Ugm21jW/Nc35O9Tdzw1U7xw7QH/u+DXPWCWPyayL3vwcIIlzZtuCXZO0T0ON34CgbzKaVC5pLLgxR2aSx7qafiobT0nr5nyOh5Vs2kIkqRRyeoZcX32LFttHbIoUZXyp3Vzox7w9GTld3jjWz7zrfKJX3kL+KKFmnf89n69cDRCxPtNLJb8MZO85p9eXBsI52GvW1E9UKQkuwfG5zc80iFPLpwdau/vRQO6eYUZw7lv+13hLqcMRDmHX1vDLGBWHzYT3w/fFW130uSHYw3P2nMoXJ4+Sp5hjQb1Hfl+4+W/56x0zBVlKlgusSmQG9Tn+13ezYg5GJV5F+jfrQm/iMUw9KdmXKRqFZ/kPAe1tD1OYwWjNfT/ipGRhbIQcui1jmEZy/Nsp5MuMNJ+4boNEAaANrp4uRruDjUjaQCSRkz11Q8ORY76i/3KlX1tFLma70+lBIOEKBBUVGNgyP/REYEjAFnfDnaXMNrYI3ca6+LP1PY9JfITX3LQz1W4jOdj06X89w492zhDjOknLFkePmwnr9ms1goGnY2hU+/xTfGq/8LIW0qQipwTvTUprmKZE1XT36Tz24UhtFFGqkNeslhsm+f6OqIOSY/8acA0Kd+CJyxJKPLmmJfEFW9dTeK0BgWWmaiBuha2S7IW4NXrzA+pkvNzT96ANRUD17bX6JjVM9lxxrjgZ2OZFZN7TKxXYBK4b3DSr8WAOiwVrqSJsFYMz08fhrBhk6cDCl3F+dGAuLjCXKaBtcPfuxtPPKNtzBQSP9f9003Ned58W+mACW8P4drY9EeKwvh1KbR8SG1RTMjWvDgJpvmCYevb3t/ruvFRSz02rWzGCZHtACs9r/cHtdOiWcfOcvLuoFdK6rKoNC8V+Pm1NDrmD2O8cVun9vLeaYHNvGaTKZT0H58jVefmBQwMiFtL1iD6RjtdQ6sY8nx5MJm6wQqgW1D"/>
+</entry>
+</feed>
