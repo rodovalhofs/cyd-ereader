@@ -418,6 +418,21 @@ void test_bookid_seeks_to_start_and_reports_io_error() {
   TEST_ASSERT_EQUAL((int)Status::IoError, (int)computeBookId(*f, id));
 }
 
+// Abertura do livro (issue #3): o BookId sai dos mesmos 4 KB já lidos para detectar a codificação.
+void test_bookid_from_prefix_matches_file_hash() {
+  const uint8_t hello[] = {'h', 'e', 'l', 'l', 'o'};
+  TEST_ASSERT_EQUAL_STRING("ff7a61ff11320f78", hex(bookIdFromPrefix(hello, 5, 5)).c_str());
+  MemFileSystem fs;
+  std::string big(6000, 'q');
+  big[100] = 'z';
+  fs.put("/b.txt", big);
+  // Só os primeiros kBookIdPrefixBytes contam; mais bytes no buffer são ignorados.
+  TEST_ASSERT_TRUE(idOf(fs, "/b.txt") ==
+                   bookIdFromPrefix(reinterpret_cast<const uint8_t*>(big.data()), big.size(), big.size()));
+  TEST_ASSERT_TRUE(idOf(fs, "/b.txt") ==
+                   bookIdFromPrefix(reinterpret_cast<const uint8_t*>(big.data()), kBookIdPrefixBytes, big.size()));
+}
+
 void test_bookid_hex_is_16_lowercase_digits() {
   char h[17];
   bookIdToHex(0xABCDEF0123456789ull, h);
@@ -691,6 +706,7 @@ int main() {
   RUN_TEST(test_bookid_ignores_name_and_content_after_4096_but_not_size);
   RUN_TEST(test_bookid_seeks_to_start_and_reports_io_error);
   RUN_TEST(test_bookid_hex_is_16_lowercase_digits);
+  RUN_TEST(test_bookid_from_prefix_matches_file_hash);
   RUN_TEST(test_meta_roundtrip_and_path);
   RUN_TEST(test_meta_missing_and_corrupt);
   RUN_TEST(test_progress_roundtrip_extremes);

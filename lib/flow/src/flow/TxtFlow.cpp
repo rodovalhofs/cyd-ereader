@@ -50,14 +50,22 @@ ParagraphMode detectParagraphMode(const uint8_t* sample, size_t len) {
   return ParagraphMode::LinePerParagraph;
 }
 
-TxtFlow::TxtFlow(store::File& file, text::Encoding enc, ParagraphMode mode, uint8_t* buf, size_t bufLen)
+TxtFlow::TxtFlow(store::File& file, text::Encoding enc, ParagraphMode mode, uint8_t* buf, size_t bufLen,
+                 size_t preloaded)
     : file_(file), enc_(enc), mode_(mode), buf_(buf), bufLen_(bufLen) {
   if (buf_ == nullptr || bufLen_ < kMinWindow) {
     err_ = Status::NoMemory;
     return;
   }
   size_ = file_.size();
-  if (enc_ == text::Encoding::Utf8 && size_ >= 3 && loadWindow(0) &&
+  if (preloaded > bufLen_) preloaded = bufLen_;
+  if (preloaded > size_) preloaded = size_;
+  const bool havePrefix = preloaded >= 3 || preloaded == size_;
+  if (preloaded > 0 && havePrefix) {
+    winStart_ = 0;
+    winLen_ = preloaded;
+  }
+  if (enc_ == text::Encoding::Utf8 && size_ >= 3 && ((preloaded > 0 && havePrefix) || loadWindow(0)) &&
       text::utf8BomLength(buf_, winLen_) == 3) {
     bomLen_ = 3;
   }

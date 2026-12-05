@@ -16,7 +16,7 @@ uint32_t TimingStats::max() const {
   return m;
 }
 
-uint32_t TimingStats::p95() const {
+uint32_t TimingStats::percentile(uint8_t pct) const {
   uint8_t n = count_ < kCapacity ? static_cast<uint8_t>(count_) : kCapacity;
   if (n == 0) return 0;
   uint32_t v[kCapacity];
@@ -30,7 +30,9 @@ uint32_t TimingStats::p95() const {
     }
     v[j] = k;
   }
-  uint8_t rank = static_cast<uint8_t>((95u * n + 99u) / 100u);  // ceil(0,95*n)
+  if (pct == 0) pct = 1;
+  if (pct > 100) pct = 100;
+  const uint8_t rank = static_cast<uint8_t>((uint32_t(pct) * n + 99u) / 100u);  // ceil(pct/100*n) >= 1
   return v[rank - 1];
 }
 }  // namespace cyd::diag

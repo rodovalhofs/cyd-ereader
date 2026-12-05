@@ -1,6 +1,7 @@
 #include "hal/CydTouch.h"
 
 #include <Arduino.h>
+#include <driver/gpio.h>
 
 #include "hal/CydDisplay.h"
 #include "hal/NvsStore.h"
@@ -46,6 +47,22 @@ void CydTouch::prepareForDeepSleep() {
   display_.gfx().touch()->config(forced);
   display_.gfx().getTouchRaw(&tp, 1);
   display_.gfx().touch()->config(cfg);
+
+  // Bug do "Dormir" sem despertar pelo toque: no sono profundo os pinos do SPI por software do toque
+  // soltam (flutuam). Com o CS flutuando baixo, ruído no CLK grava comandos-lixo no XPT2046 (ex.: PD=11,
+  // PENIRQ desabilitado) e o GPIO36 nunca desce. Prende CS alto (chip desselecionado), CLK e DIN baixos;
+  // 25/32/33 são RTC e o hold vale no sono (gpio_deep_sleep_hold_en no PowerHal). O PowerHal::begin solta.
+  const struct {
+    int8_t pin;
+    uint32_t level;
+  } kHold[] = {{board::kTouchCs, 1}, {board::kTouchClk, 0}, {board::kTouchMosi, 0}};
+  for (const auto& h : kHold) {
+    const gpio_num_t p = gpio_num_t(h.pin);
+    gpio_hold_dis(p);
+    gpio_set_direction(p, GPIO_MODE_OUTPUT);
+    gpio_set_level(p, h.level);
+    gpio_hold_en(p);
+  }
 }
 
 }  // namespace cyd::hal

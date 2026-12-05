@@ -14,7 +14,10 @@ class TxtFlow : public FlowSource {
  public:
   // buf/bufLen = janela de leitura fornecida pelo chamador (sem heap). O arquivo precisa sobreviver ao TxtFlow.
   // \r\n -> \n; BOM pulado; no modo BlankLineSeparated, \n simples vira espaço e espaços repetidos colapsam.
-  TxtFlow(store::File& file, text::Encoding enc, ParagraphMode mode, uint8_t* buf, size_t bufLen);
+  // preloaded > 0: buf já contém os bytes [0, preloaded) do arquivo (lidos para o BookId/detecção) e
+  // vira a 1ª janela sem nova leitura (issue #3). preloaded <= bufLen.
+  TxtFlow(store::File& file, text::Encoding enc, ParagraphMode mode, uint8_t* buf, size_t bufLen,
+          size_t preloaded = 0);
 
   Offset size() const override { return size_; }
   // pos < BOM -> início do texto; pos > size() -> End (e a leitura fica no fim). O estado de parágrafo

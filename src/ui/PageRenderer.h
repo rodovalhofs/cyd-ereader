@@ -1,4 +1,6 @@
 // Desenha uma layout::Page em faixas de 240x40 com DMA em pingue-pongue (arquitetura §6).
+// Padrão (issue #3): as faixas saem do layout::PageText (página decodificada uma vez); sem cache válido
+// (ou no build CYD_PERF_LEGACY=1) cada linha é relida do fluxo em cada faixa que cruza, como na fase 1.
 #pragma once
 #include <stdint.h>
 
@@ -7,6 +9,7 @@
 
 #include "flow/FlowSource.h"
 #include "layout/Layout.h"
+#include "layout/PageText.h"
 
 namespace cyd::hal {
 class CydDisplay;
@@ -17,21 +20,19 @@ namespace cyd::ui {
 class ReadingFont;
 
 struct RenderTimes {
-  uint32_t drawUs = 0;  // desenho nos sprites (inclui ler bitmaps de glifo do SD)
+  uint32_t drawUs = 0;  // desenho nos sprites (inclui ler bitmaps de glifo, da RAM ou do SD)
   uint32_t sendUs = 0;  // tempo bloqueado esperando/disparando o DMA
 };
 
 class PageRenderer {
  public:
   PageRenderer(hal::CydDisplay& display, ReadingFont& font) : display_(display), font_(font) {}
-  // A FlowSource é reposicionada (seek) linha a linha; quem chama não deve depender da posição dela.
-  RenderTimes render(const layout::Page& page, flow::FlowSource& flow, const layout::Params& params,
-                     uint16_t permille);
+  // text = cache da página (nullptr ou de outra página -> lê do fluxo). A FlowSource pode ser
+  // reposicionada; quem chama não deve depender da posição dela.
+  RenderTimes render(const layout::Page& page, const layout::PageText* text, flow::FlowSource& flow,
+                     const layout::Params& params, uint16_t permille);
 
  private:
-  void drawLine(lgfx::LGFX_Sprite& spr, const layout::Line& line, flow::FlowSource& flow, const layout::Params& params,
-                int16_t y0);
-
   hal::CydDisplay& display_;
   ReadingFont& font_;
 };

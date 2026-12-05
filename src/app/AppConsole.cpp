@@ -1,0 +1,277 @@
+// Serial do App: UM leitor de linhas para o OTA (SerialOta) e o console de diagnóstico (issue #3):
+//   bench  <caminho> <n> [deslocamento]  abre o livro e vira n páginas para a frente
+//   benchb <caminho> <n> [deslocamento]  idem e depois n para trás
+//   heap | irq | sleep | help
+// Saída em linhas "CHAVE k=v ..." fáceis de copiar (docs/teste-hardware.md). A bancada roda no laço, bloqueando
+// até terminar (toques nesse intervalo são ignorados), não grava nada do estado de leitura (progresso,
+// last.txt) e, no fim, volta à tela e ao livro que estavam antes.
+#include <Arduino.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "app/App.h"
+#include "diag/LatencyHistogram.h"
+#include "perf_flags.h"
+
+namespace cyd::app {
+namespace {
+
+static_assert(diag::Command::kPathMax == ui::ReaderScreen::kPathMax, "caminho do console != caminho do leitor");
+
+// µs -> "123.4" (ms com uma casa).
+const char* ms(uint32_t us, char* buf, size_t cap) {
+  const uint32_t tenths = (us + 50) / 100;
+  snprintf(buf, cap, "%lu.%lu", (unsigned long)(tenths / 10), (unsigned long)(tenths % 10));
+  return buf;
+}
+
+bool printable(const char* s) {
+  for (; *s; ++s)
+    if (uint8_t(*s) < 0x20 && *s != '\t') return false;
+  return true;
+}
+
+// Percentis sobre TODAS as n viradas (histogramas; o TimingStats só guarda as últimas 64 e fica para a tela
+// de diagnóstico). Virada inteira em baldes de 1 ms (0..511 ms), fases em baldes de 0,5 ms (0..64 ms);
+// acima disso o percentil é o máximo exato. ~2,1 KB estáticos.
+struct PhaseHist {
+  diag::LatencyHistogram<512> turn{1000};
+  diag::LatencyHistogram<128> layout{500}, text{500}, draw{500}, send{500};
+  void reset() {
+    turn.reset();
+    layout.reset();
+    text.reset();
+    draw.reset();
+    send.reset();
+  }
+  void add(const ui::TurnTimes& t) {
+    turn.add(t.totalUs());
+    layout.add(t.layoutUs);
+    text.add(t.textUs);
+    draw.add(t.drawUs);
+    send.add(t.sendUs);
+  }
+};
+PhaseHist s_hist;
+
+void printSummary(const char* tag, const PhaseHist& s, uint32_t openUs, uint32_t done, const ui::ReadingFont& font) {
+  char a[12], b[12], c[12], d[12], e[12], f[12], g[12], h[12], i[12], j[12], k[12], l[12];
+  const hal::HeapSnapshot hs = hal::HeapProbe::now();
+  Serial.printf(
+      "%s open_ms=%s layout_ms=%s draw_ms=%s send_ms=%s turn_p50=%s turn_p95=%s turn_max=%s heap_free=%lu "
+      "heap_big=%lu layout_p95=%s text_p95=%s draw_p95=%s send_p95=%s text_ms=%s n=%lu mode=%s font=%s "
+      "font_ram=%lu\n",
+      tag, ms(openUs, a, sizeof a), ms(s.layout.percentileUs(50), b, sizeof b),
+      ms(s.draw.percentileUs(50), c, sizeof c), ms(s.send.percentileUs(50), d, sizeof d),
+      ms(s.turn.percentileUs(50), e, sizeof e), ms(s.turn.percentileUs(95), f, sizeof f),
+      ms(s.turn.maxUs(), g, sizeof g), (unsigned long)hs.freeB, (unsigned long)hs.largestB,
+      ms(s.layout.percentileUs(95), h, sizeof h), ms(s.text.percentileUs(95), i, sizeof i),
+      ms(s.draw.percentileUs(95), j, sizeof j), ms(s.send.percentileUs(95), k, sizeof k),
+      ms(s.text.percentileUs(50), l, sizeof l), (unsigned long)done, kPerfLegacy ? "legado" : "cache",
+      font.inRam() ? "ram" : "sd", (unsigned long)font.ramBytes());
+}
+
+char s_prevPath[ui::ReaderScreen::kPathMax];  // livro aberto antes da bancada (fora da pilha do laço)
+
+}  // namespace
+
+void App::beforeRestart(void* self) {
+  App* app = static_cast<App*>(self);
+  app->reader_.close();  // grava o progresso pendente e apaga a guarda de boot antes do reinício
+}
+
+void App::noteSerialActivity(SerialScope scope) {
+  lastSerialMs_ = millis();
+  hadSerial_ = true;
+  if (scope == SerialScope::OtaOnly) return;  // display falhou: nada de backlight/política de energia
+  // Atividade pela serial mantém a placa acordada (sem isto o sono profundo cortaria a sessão de bancada/OTA).
+  const power::PowerState before = powerState_;
+  powerState_ = policy_.onActivity(lastSerialMs_);
+  policy_.consumeWakeTouch();  // não foi toque: não pode engolir o próximo tap
+  if (before != powerState_) applyPower(powerState_);
+}
+
+// O ÚNICO laço que lê a serial (tick, espera da calibração, falha do display).
+void App::serialTick(SerialScope scope) {
+  while (Serial.available() > 0) {
+    if (!serialIn_.push(char(Serial.read()))) continue;
+    const char* line = serialIn_.line();
+    if (!*line) continue;
+    noteSerialActivity(scope);
+    if (ota_.handleLine(line, serialIn_.endedWithCr())) {  // PING / OTA / REBOOT
+      noteSerialActivity(scope);  // uma OTA que falhou pode ter levado minutos: o sono não vem logo depois
+      continue;
+    }
+    if (scope == SerialScope::OtaOnly) {
+      if (printable(line)) Serial.println("ERRO display falhou: so PING | OTA <bytes> <md5> | REBOOT");
+      continue;
+    }
+    diag::Command c;
+    if (!diag::parseCommand(line, c)) {
+      if (printable(line)) Serial.printf("ERRO comando '%s' (digite help)\n", line);
+      continue;
+    }
+    const bool limited = c.kind == diag::CmdKind::Bench || c.kind == diag::CmdKind::BenchBack ||
+                         c.kind == diag::CmdKind::Sleep;
+    if (scope == SerialScope::NoReader && limited) {
+      Serial.println("ERRO ocupado (calibracao do toque): so PING | OTA | REBOOT | help | heap | irq");
+      continue;
+    }
+    runCommand(c);
+  }
+}
+
+void App::runCommand(const diag::Command& c) {
+  switch (c.kind) {
+    case diag::CmdKind::None:
+    case diag::CmdKind::Unknown:
+      return;
+    case diag::CmdKind::Help:
+      Serial.println(
+          "comandos: bench <caminho> <n> [deslocamento] | benchb <caminho> <n> [deslocamento] | heap | irq | sleep "
+          "| help");
+      Serial.println("  bench: abre o livro (deslocamento 0 = inicio) e vira n paginas (n <= 65535); benchb volta n");
+      Serial.println("  a bancada nao grava progresso nem last.txt e volta a tela anterior no fim");
+      Serial.println("  irq: nivel do GPIO36 (PENIRQ do toque); sleep: o mesmo que \"Dormir\" no menu");
+      Serial.println("  OTA: PING | OTA <bytes> <md5> | REBOOT (tools/ota/serial_ota.py)");
+      return;
+    case diag::CmdKind::Heap:
+      printHeap();
+      return;
+    case diag::CmdKind::Irq:
+      printIrq();
+      return;
+    case diag::CmdKind::Sleep:
+      Serial.println("SLEEP ok (acorda pelo toque ou pelo BOOT)");
+      goToSleep();
+    case diag::CmdKind::Bench:
+    case diag::CmdKind::BenchBack:
+      runBench(c);
+      return;
+  }
+}
+
+void App::printHeap() {
+  for (uint8_t i = 0; i < heap_.count(); ++i) {
+    const hal::HeapSnapshot& s = heap_.at(i);
+    Serial.printf("HEAP %s free=%lu min=%lu big=%lu t=%lu\n", heap_.idAt(i), (unsigned long)s.freeB,
+                  (unsigned long)s.minFreeB, (unsigned long)s.largestB, (unsigned long)s.atMs);
+  }
+  const hal::HeapSnapshot s = hal::HeapProbe::now();
+  Serial.printf("HEAP agora free=%lu min=%lu big=%lu t=%lu font=%s font_ram=%lu mode=%s\n", (unsigned long)s.freeB,
+                (unsigned long)s.minFreeB, (unsigned long)s.largestB, (unsigned long)s.atMs,
+                readingFont_.loaded() ? (readingFont_.inRam() ? "ram" : "sd") : "nenhuma",
+                (unsigned long)readingFont_.ramBytes(), kPerfLegacy ? "legado" : "cache");
+}
+
+void App::printIrq() {
+  // PENIRQ do XPT2046: 1 = solto, 0 = tocando. Fica em 0 sem toque = chip num estado ruim (sono, SPI).
+  Serial.printf("IRQ gpio36=%d pressionado=%d calibrado=%d\n", digitalRead(board::kTouchIrq), int(touch_.pressed()),
+                int(touch_.calibrated()));
+}
+
+void App::runBench(const diag::Command& c) {
+  if (screen_ == Screen::None || screen_ == Screen::NoCard) {
+    Serial.println("BENCH erro=sem_cartao");
+    return;
+  }
+  if (screen_ == Screen::AutoTurn) {
+    Serial.println("BENCH erro=ocupado motivo=virada_automatica");
+    return;
+  }
+  // Toque em andamento é descartado: a bancada não pode virar um "tap" atrasado.
+  tapGate_.cancel();
+  swallow_ = false;
+
+  // Estado anterior, restaurado no fim. Fechar o livro do usuário grava o progresso REAL pendente dele
+  // (é o que aconteceria ao sair do livro); a sessão da bancada não grava nada.
+  const Screen prevScreen = screen_;
+  const bool prevOpen = reader_.isOpen();
+  const uint32_t prevOffset = reader_.offset();
+  if (prevOpen) {
+    strncpy(s_prevPath, reader_.path(), sizeof s_prevPath - 1);
+    s_prevPath[sizeof s_prevPath - 1] = '\0';
+  }
+  reader_.close();
+  const char* restorePath = prevOpen ? s_prevPath : nullptr;
+
+  Serial.printf("BENCH inicio caminho=\"%s\" n=%lu deslocamento=%lu\n", c.path, (unsigned long)c.pages,
+                (unsigned long)c.offset);
+  const uint32_t t0 = micros();
+  const Status ost = openBook(c.path, true, c.offset, millis(), false, ui::ReaderScreen::OpenMode::Bench);
+  const uint32_t wallUs = micros() - t0;
+  if (ost != Status::Ok || !reader_.isOpen()) {
+    Serial.printf("BENCH erro=abrir status=%u motivo=\"%s\"\n", unsigned(ost),
+                  reader_.lastError() ? reader_.lastError() : "?");
+    restoreAfterBench(prevScreen, restorePath, prevOffset);
+    return;
+  }
+  const ui::OpenTimes& o = reader_.lastOpenTimes();
+  char a[12], b[12], d[12], e[12], f[12], g[12], h[12], i[12], j[12], k[12], l[12];
+  Serial.printf(
+      "BENCHOPEN wall_ms=%s total_ms=%s id_ms=%s prog_ms=%s detect_ms=%s guard_ms=%s layout_ms=%s text_ms=%s "
+      "draw_ms=%s send_ms=%s last_ms=%s\n",
+      ms(wallUs, a, sizeof a), ms(o.totalUs, b, sizeof b), ms(o.idUs, d, sizeof d), ms(o.progUs, e, sizeof e),
+      ms(o.detectUs, f, sizeof f), ms(o.guardUs, g, sizeof g), ms(o.first.layoutUs, h, sizeof h),
+      ms(o.first.textUs, i, sizeof i), ms(o.first.drawUs, j, sizeof j), ms(o.first.sendUs, k, sizeof k),
+      ms(o.lastUs, l, sizeof l));
+
+  const bool back = c.kind == diag::CmdKind::BenchBack;
+  for (int pass = 0; pass < (back ? 2 : 1); ++pass) {
+    const bool forward = pass == 0;
+    s_hist.reset();
+    uint32_t done = 0;
+    for (uint32_t n = 0; n < c.pages; ++n) {
+      ui::TurnTimes t;
+      const Status st = reader_.benchTurn(forward, t);
+      if (st == Status::End) {
+        Serial.printf("BENCH aviso=%s apos=%lu\n", forward ? "fim_do_livro" : "inicio_do_livro", (unsigned long)done);
+        break;
+      }
+      if (st != Status::Ok) {
+        Serial.printf("BENCH erro=virada status=%u apos=%lu\n", unsigned(st), (unsigned long)done);
+        navigate(ui::Nav::CardError, millis());  // falha de cartão: a tela de erro (com remontagem) vale mais
+        return;
+      }
+      s_hist.add(t);
+      ++done;
+      delay(1);  // fora da medição: cede a CPU e deixa a serial escoar
+    }
+    printSummary(forward ? "BENCH" : "BENCHB", s_hist, o.totalUs, done, readingFont_);
+  }
+  reader_.close();  // sessão da bancada: nada a gravar
+  restoreAfterBench(prevScreen, restorePath, prevOffset);
+}
+
+// Volta à tela (e ao livro, na mesma posição) de antes da bancada, sem gravar progresso nem last.txt.
+void App::restoreAfterBench(Screen prevScreen, const char* prevPath, uint32_t prevOffset) {
+  bool reopened = false;
+  if (prevPath) {
+    reopened = openBook(prevPath, true, prevOffset, millis(), false, ui::ReaderScreen::OpenMode::Restore) == Status::Ok;
+    if (!reopened) Serial.printf("BENCH aviso=nao_reabriu caminho=\"%s\"\n", prevPath);
+  }
+  switch (prevScreen) {
+    case Screen::Reader:
+      if (!reopened) goLibrary();
+      break;
+    case Screen::Library:
+      library_.draw();
+      screen_ = Screen::Library;
+      break;
+    case Screen::Diagnostic:
+      diag_.enter(reader_.isOpen());
+      screen_ = Screen::Diagnostic;
+      break;
+    case Screen::Message:
+      message_.draw();
+      screen_ = Screen::Message;
+      break;
+    default:
+      goLibrary();
+      break;
+  }
+  Serial.printf("BENCH fim restaurado=%s livro=%d\n", reopened || !prevPath ? "sim" : "parcial",
+                int(reader_.isOpen()));
+}
+
+}  // namespace cyd::app

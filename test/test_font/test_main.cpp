@@ -64,7 +64,9 @@ std::vector<uint8_t> makeVlw(const std::vector<G>& gs, int32_t ascent = 10, int3
   for (const G& g : gs) {
     put32(v, g.cp); put32(v, g.h); put32(v, g.w); put32(v, g.adv); put32(v, g.dY); put32(v, g.dX); put32(v, 0);
   }
-  return v;  // sem bitmaps: o VlwMetrics não os lê
+  // Bitmaps (w x h bytes por glifo, como a LovyanGFX os endereça): o conteúdo não importa, o tamanho sim.
+  for (const G& g : gs) v.resize(v.size() + size_t(uint8_t(g.w)) * size_t(uint16_t(g.h)), 0);
+  return v;
 }
 
 alignas(4) uint8_t gTable[400 * sizeof(GlyphEntry)];
@@ -152,6 +154,32 @@ void test_truncated_glyph_table_is_corrupt() {
   TEST_ASSERT_EQUAL(static_cast<int>(Status::Corrupt), static_cast<int>(m.load(f, gTable, sizeof gTable)));
 }
 
+void test_truncated_bitmaps_are_corrupt() {
+  // A LovyanGFX lê os bitmaps em 24 + 28*glifos + soma(w*h) sem conferir o tamanho: um arquivo truncado
+  // na RAM vira leitura fora do buffer. O VlwMetrics recusa antes.
+  std::vector<uint8_t> v = readFixture(kFixture);
+  const size_t full = v.size();
+  VlwMetrics m;
+  for (size_t cut : {size_t(1), size_t(100), full - (24 + 28 * 325)}) {
+    std::vector<uint8_t> t(v.begin(), v.end() - static_cast<std::ptrdiff_t>(cut));
+    BytesFile f(t);
+    TEST_ASSERT_EQUAL(static_cast<int>(Status::Corrupt), static_cast<int>(m.load(f, gTable, sizeof gTable)));
+    TEST_ASSERT_EQUAL_UINT32(0, m.glyphCount());
+  }
+}
+
+void test_bitmap_size_uses_loader_field_widths() {
+  // Largura truncada a 8 bits e altura a 16 bits, como VLWfont::loadFont: w = 0x105 -> 5.
+  std::vector<uint8_t> v = makeVlw({{'a', 3, 0x105, 9, 3, 0}});
+  TEST_ASSERT_EQUAL_size_t(24 + 28 + 15, v.size());
+  BytesFile ok(v);
+  VlwMetrics m;
+  TEST_ASSERT_EQUAL(static_cast<int>(Status::Ok), static_cast<int>(m.load(ok, gTable, sizeof gTable)));
+  v.pop_back();
+  BytesFile shortF(v);
+  TEST_ASSERT_EQUAL(static_cast<int>(Status::Corrupt), static_cast<int>(m.load(shortF, gTable, sizeof gTable)));
+}
+
 void test_zero_glyphs_and_unsorted_table_are_corrupt() {
   VlwMetrics m;
   BytesFile empty(makeVlw({}));
@@ -191,6 +219,8 @@ int main() {
   RUN_TEST(test_binary_search_finds_first_middle_last);
   RUN_TEST(test_truncated_header_is_corrupt);
   RUN_TEST(test_truncated_glyph_table_is_corrupt);
+  RUN_TEST(test_truncated_bitmaps_are_corrupt);
+  RUN_TEST(test_bitmap_size_uses_loader_field_widths);
   RUN_TEST(test_zero_glyphs_and_unsorted_table_are_corrupt);
   RUN_TEST(test_small_table_is_no_memory);
   RUN_TEST(test_read_error_is_io_error);

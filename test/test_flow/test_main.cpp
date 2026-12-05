@@ -19,6 +19,7 @@ class BytesFile : public store::File {
  public:
   explicit BytesFile(std::vector<uint8_t> d, bool failAfterFirst = false) : d_(std::move(d)), failLater_(failAfterFirst) {}
   int32_t read(uint8_t* dst, size_t n) override {
+    ++readCalls;
     if (failLater_ && reads_++ >= 1) return -1;
     size_t left = d_.size() - pos_;
     size_t k = n < left ? n : left;
@@ -35,6 +36,7 @@ class BytesFile : public store::File {
   uint32_t position() const override { return static_cast<uint32_t>(pos_); }
   uint32_t size() const override { return static_cast<uint32_t>(d_.size()); }
   bool flush() override { return true; }
+  int readCalls = 0;
 
  private:
   std::vector<uint8_t> d_;
@@ -374,6 +376,27 @@ void test_detect_paragraph_mode() {
                     static_cast<int>(detectParagraphMode(reinterpret_cast<const uint8_t*>(s.data()), s.size())));
 }
 
+// Abertura do livro (issue #3): a janela pode vir preenchida com o começo do arquivo (os 4 KB já lidos
+// para o BookId e a detecção); o fluxo não relê o cartão e entrega os mesmos itens.
+void test_preloaded_window_skips_first_read() {
+  const std::string text = "\xEF\xBB\xBF" "Primeiro par\xC3\xA1grafo.\nSegundo, mais longo que a janela.\n";
+  for (size_t pre : {size_t(16), size_t(64)}) {
+    std::vector<uint8_t> d = bytes(text);
+    BytesFile ref(d), file(d);
+    uint8_t w1[64], w2[64];
+    TxtFlow a(ref, Encoding::Utf8, kLine, w1, sizeof w1);
+    std::memcpy(w2, d.data(), pre);
+    TxtFlow b(file, Encoding::Utf8, kLine, w2, sizeof w2, pre);
+    TEST_ASSERT_EQUAL_INT(0, file.readCalls);  // o BOM foi conferido na janela pronta
+    const auto ia = drain(a), ib = drain(b);
+    TEST_ASSERT_EQUAL_size_t(ia.size(), ib.size());
+    for (size_t i = 0; i < ia.size(); ++i) {
+      TEST_ASSERT_EQUAL_UINT32(ia[i].cp, ib[i].cp);
+      TEST_ASSERT_EQUAL_UINT32(ia[i].offset, ib[i].offset);
+    }
+  }
+}
+
 void test_seek_past_end_and_io_error() {
   Fx fx("abc", kLine);
   TEST_ASSERT_EQUAL(static_cast<int>(Status::End), static_cast<int>(fx.flow.seek(10)));
@@ -414,5 +437,6 @@ int main() {
   RUN_TEST(test_invalid_utf8_fixture_matches_oracle);
   RUN_TEST(test_detect_paragraph_mode);
   RUN_TEST(test_seek_past_end_and_io_error);
+  RUN_TEST(test_preloaded_window_skips_first_read);
   return UNITY_END();
 }

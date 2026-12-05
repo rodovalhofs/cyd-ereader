@@ -10,6 +10,8 @@
 #include "hal/HeapProbe.h"
 #include "hal/PowerHal.h"
 #include "hal/SdFileSystem.h"
+#include "fw_version.h"
+#include "ui/ReadingFont.h"
 #include "ui/Strings.h"
 #include "ui/UiFont.h"
 #include "ui/Widgets.h"
@@ -123,7 +125,7 @@ void DiagnosticScreen::drawPage() {
   switch (page_) {
     case 0: {
       const uint32_t s = millis() / 1000;
-      r.row(str::kLblFirmware, "%s", CYD_FW_VERSION);
+      r.row(str::kLblFirmware, "%s", CYD_FW_BUILD);
       r.row(str::kLblReset, "%s", hal::PowerHal::resetReasonName());
       r.row(str::kLblUptime, "%02lu:%02lu:%02lu", (unsigned long)(s / 3600), (unsigned long)(s / 60 % 60),
             (unsigned long)(s % 60));
@@ -131,6 +133,10 @@ void DiagnosticScreen::drawPage() {
             ESP_ARDUINO_VERSION_PATCH);
       r.row("ESP-IDF", "%s", esp_get_idf_version());
       r.row(str::kLblRestarts, "%lu", (unsigned long)hal::PowerHal::abnormalResetCount());
+      const ReadingFont& f = ctx_.readingFont;
+      if (!f.loaded()) r.row(str::kLblReadingFont, "%s", str::kFontNone);
+      else if (f.inRam()) r.row(str::kLblReadingFont, "ram %lu KB", (unsigned long)((f.ramBytes() + 512) / 1024));
+      else r.row(str::kLblReadingFont, "sd");
       break;
     }
     case 1: {

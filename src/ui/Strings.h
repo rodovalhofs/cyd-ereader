@@ -53,6 +53,7 @@ constexpr const char* kProblemText = "O último livro aberto foi marcado como pr
 // Calibração (RF-02)
 constexpr const char* kCalTitle = "Calibração do toque";
 constexpr const char* kCalHint = "Toque com precisão no centro de cada alvo, nos quatro cantos.";
+constexpr const char* kCalStart = "Toque na tela para começar.";
 constexpr const char* kCalHoldHint = "Mantenha o toque na tela ao ligar para recalibrar.";
 
 // Diagnóstico (RF-11, §16.7)
@@ -67,6 +68,8 @@ constexpr const char* kSecEnergy = "Energia";
 constexpr const char* kSecAutoTurn = "Virada automática";
 
 constexpr const char* kLblFirmware = "Firmware";
+constexpr const char* kLblReadingFont = "Fonte de leitura";
+constexpr const char* kFontNone = "nenhuma";
 constexpr const char* kLblReset = "Último reset";
 constexpr const char* kLblUptime = "Ligado há";
 constexpr const char* kLblCore = "Core Arduino";

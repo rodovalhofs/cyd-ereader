@@ -7,7 +7,9 @@
 #include "hal/CydDisplay.h"
 #include "hal/NvsStore.h"
 #include "hal/SdFileSystem.h"
+#include "layout/PageText.h"
 #include "library/FolderListing.h"
+#include "perf_flags.h"
 #include "reader/TapZone.h"
 #include "store/AtomicWrite.h"
 #include "store/BookFiles.h"
@@ -20,7 +22,15 @@
 namespace cyd::ui {
 namespace {
 
+constexpr bool kLegacy = kPerfLegacy;  // build A/B da issue #3: caminho da fase 1 (perf_flags.h)
+
 alignas(4) uint8_t s_flowBuf[ReaderScreen::kFlowBufBytes];
+// O BookId sai do começo do arquivo lido neste buffer: menor que o prefixo do hash mudaria o BookId (e o
+// progresso salvo se perderia).
+static_assert(ReaderScreen::kFlowBufBytes >= store::kBookIdPrefixBytes, "s_flowBuf menor que o prefixo do BookId");
+#if !CYD_PERF_LEGACY
+layout::PageText s_pageText;  // cache de texto da página atual (~3,3 KB estáticos; arquitetura §5.1)
+#endif
 constexpr size_t kSampleBytes = 16384;  // amostra para codificação e modo de parágrafo (§10)
 constexpr const char* kLastBookPath = "/.cyd/last.txt";
 
@@ -57,9 +67,15 @@ void ReaderScreen::buildParams() {
 uint32_t ReaderScreen::offset() const { return session_ ? session_->position().offset : 0; }
 
 Status ReaderScreen::open(const char* path, bool useOffset, uint32_t offset, const char** errMsg,
-                          bool refuseProblem) {
+                          bool refuseProblem, OpenMode mode) {
   close();
   err_ = nullptr;
+  bench_ = mode == OpenMode::Bench;
+  openTimes_ = OpenTimes{};
+#if !CYD_PERF_LEGACY
+  s_pageText.invalidate();  // outro livro pode ter uma página com os mesmos deslocamentos
+#endif
+  const uint32_t tOpen = micros();
   auto fail = [&](Status st, const char* msg) {
     err_ = msg;
     if (errMsg) *errMsg = msg;
@@ -75,24 +91,47 @@ Status ReaderScreen::open(const char* path, bool useOffset, uint32_t offset, con
   if (library::formatFromName(path) != library::BookFormat::Txt) return fail(Status::Unsupported, str::kErrUnsupported);
   if (strlen(path) >= sizeof path_) return fail(Status::Unsupported, str::kErrOpenFile);
 
+  uint32_t t0 = micros();
   file_ = ctx_.sd.open(path, store::OpenMode::Read);
   if (!file_) return fail(ctx_.sd.exists(path) ? Status::IoError : Status::NotFound, str::kErrOpenFile);
   const uint32_t size = file_->size();
   if (size == 0) return fail(Status::Empty, str::kErrEmptyFile);
 
-  Status st = store::computeBookId(*file_, id_);
+  // Começo do arquivo (4 KB) lido UMA vez no buffer do fluxo (ainda livre): serve ao BookId, à detecção
+  // de codificação/parágrafo e vira a 1ª janela do TxtFlow (issue #3).
+  size_t prefix = 0;
+  Status st = Status::Ok;
+  if (kLegacy) {
+    st = store::computeBookId(*file_, id_);
+  } else {
+    const size_t want = size < sizeof s_flowBuf ? size : sizeof s_flowBuf;
+    bool ioErr = !file_->seek(0);
+    while (!ioErr && prefix < want) {
+      const int32_t r = file_->read(s_flowBuf + prefix, want - prefix);
+      if (r < 0) ioErr = true;
+      if (r <= 0) break;
+      prefix += size_t(r);
+    }
+    if (ioErr) st = Status::IoError;
+    else id_ = store::bookIdFromPrefix(s_flowBuf, prefix, size);
+  }
   if (st != Status::Ok) return fail(st, str::kErrReadSd);
+  openTimes_.idUs = micros() - t0;
 
   // Progresso salvo (posição e marca de livro problemático, RNF-08).
+  t0 = micros();
   store::BookProgress prog{};
   const bool haveProg = store::loadProgress(ctx_.sd, id_, prog) == Status::Ok;
   problem_ = haveProg && prog.problem;
   if (problem_ && refuseProblem) return fail(Status::Unsupported, str::kProblemText);
 
   store::BookMeta meta{};
-  if (store::loadMeta(ctx_.sd, id_, meta) != Status::Ok ||
-      meta.paragraphMode > uint8_t(flow::ParagraphMode::LinePerParagraph)) {
+  const bool haveMeta = store::loadMeta(ctx_.sd, id_, meta) == Status::Ok &&
+                        meta.paragraphMode <= uint8_t(flow::ParagraphMode::LinePerParagraph);
+  openTimes_.progUs = micros() - t0;
+  if (!haveMeta) {
     // Sem meta.txt: detecta na amostra e grava (troca segura).
+    t0 = micros();
     uint8_t* sample = static_cast<uint8_t*>(malloc(kSampleBytes));
     size_t cap = kSampleBytes;
     if (!sample) {
@@ -100,7 +139,13 @@ Status ReaderScreen::open(const char* path, bool useOffset, uint32_t offset, con
       cap = sizeof s_flowBuf;
     }
     size_t n = 0;
-    bool ioErr = !file_->seek(0);
+    if (sample != s_flowBuf && prefix > 0) {
+      memcpy(sample, s_flowBuf, prefix);  // o começo já lido não volta ao cartão
+      n = prefix;
+    } else if (sample == s_flowBuf) {
+      n = prefix;
+    }
+    bool ioErr = n < cap && n < size && !file_->seek(n);
     while (!ioErr && n < cap) {
       const int32_t r = file_->read(sample + n, cap - n);
       if (r < 0) ioErr = true;
@@ -114,69 +159,143 @@ Status ReaderScreen::open(const char* path, bool useOffset, uint32_t offset, con
     if (sample != s_flowBuf) free(sample);
     if (ioErr) return fail(Status::IoError, str::kErrReadSd);
     if (store::saveMeta(ctx_.sd, id_, meta) != Status::Ok) log_w("meta.txt nao gravado");
+    openTimes_.detectUs = micros() - t0;
   }
+  // s_flowBuf continua com o começo do arquivo: a amostra sem malloc só usa o próprio prefixo (prefix é
+  // min(tamanho, 4 KB) = toda a capacidade do buffer ou o arquivo inteiro).
+  const size_t preloaded = kLegacy ? 0 : prefix;
 
   uint32_t startAt = useOffset ? offset : (haveProg ? prog.offset : 0);
   if (startAt >= size) startAt = 0;
 
-  flow_.emplace(*file_, meta.encoding, flow::ParagraphMode(meta.paragraphMode), s_flowBuf, sizeof s_flowBuf);
+  flow_.emplace(*file_, meta.encoding, flow::ParagraphMode(meta.paragraphMode), s_flowBuf, sizeof s_flowBuf,
+                preloaded);
   buildParams();
   session_.emplace(*flow_, ctx_.readingFont.metrics(), params_, hyph_);
 
+  t0 = micros();
   ctx_.nvs.setBootGuard(id_);  // RNF-08: se travar daqui em diante, o próximo boot não reabre este livro
-  const uint32_t t0 = micros();
+  openTimes_.guardUs = micros() - t0;
+  TurnTimes& ft = openTimes_.first;
+  t0 = micros();
   st = session_->openAt(startAt);
   if (st != Status::Ok && st != Status::Empty && st != Status::IoError && startAt != 0) st = session_->openAt(0);
-  const uint32_t layoutUs = micros() - t0;
+  ft.layoutUs = micros() - t0;
   if (st == Status::Empty) return fail(st, str::kErrEmptyFile);
   if (st == Status::IoError) return fail(st, str::kErrReadSd);
   if (st != Status::Ok) return fail(st, str::kErrOpenFile);
 
   strcpy(path_, path);
-  store::writeAtomically(ctx_.sd, kLastBookPath, reinterpret_cast<const uint8_t*>(path_), strlen(path_));
   saver_ = reader::ProgressSaver();
+  turnGate_.reset();
   menuOpen_ = false;
-  renderCurrent(layoutUs);
-  saver_.onPageShown(session_->position(), session_->permille(), millis());
+  const bool writeLast = mode == OpenMode::Normal;  // bancada e restauração não mexem no last.txt
+  if (kLegacy && writeLast) saveLastBook();  // fase 1: gravava antes da 1ª página
+  st = renderCurrent(ft);
+  if (st != Status::Ok) {
+    path_[0] = '\0';
+    return fail(st, str::kErrReadSd);
+  }
+  if (!bench_) {
+    saver_.onPageShown(session_->position(), session_->permille(), millis());
+    if (mode == OpenMode::Restore) saver_.markSaved();  // a posição é a que acabou de ser gravada
+  }
+  if (!kLegacy && writeLast) saveLastBook();  // depois da 1ª página: o usuário não espera por isso
+  openTimes_.totalUs = micros() - tOpen;
   log_i("aberto '%s' enc=%u par=%u off=%lu", path_, unsigned(meta.encoding), unsigned(meta.paragraphMode),
         (unsigned long)session_->position().offset);
   return Status::Ok;
 }
 
+// last.txt (abrir o último livro no boot): só grava se mudou — reabrir o mesmo livro não escreve no cartão.
+void ReaderScreen::saveLastBook() {
+  const uint32_t t0 = micros();
+  const size_t len = strlen(path_);
+  bool same = false;
+  if (!kLegacy) {
+    char cur[kPathMax];
+    size_t n = 0;
+    same = store::readWithRecovery(ctx_.sd, kLastBookPath, reinterpret_cast<uint8_t*>(cur), sizeof cur, n) ==
+               Status::Ok &&
+           n == len && memcmp(cur, path_, len) == 0;
+  }
+  if (!same) store::writeAtomically(ctx_.sd, kLastBookPath, reinterpret_cast<const uint8_t*>(path_), len);
+  openTimes_.lastUs = micros() - t0;
+}
+
 void ReaderScreen::close() {
   if (!session_) return;
-  flushProgress();
+  flushProgress();  // no-op na bancada (o saver nunca fica sujo)
   ctx_.nvs.clearBootGuard();
   session_.reset();
   flow_.reset();
   file_.reset();
+#if !CYD_PERF_LEGACY
+  s_pageText.invalidate();
+#endif
   menuOpen_ = false;
+  bench_ = false;
   path_[0] = '\0';
 }
 
-void ReaderScreen::renderCurrent(uint32_t layoutUs) {
-  const RenderTimes t = renderer_.render(session_->page(), *flow_, params_, session_->permille());
-  ctx_.metrics.layoutMs.add(usToMs(layoutUs));
+Status ReaderScreen::renderCurrent(TurnTimes& t) {
+  const layout::Page& page = session_->page();
+  const layout::PageText* text = nullptr;
+#if !CYD_PERF_LEGACY
+  // Página decodificada uma vez; as 8 faixas saem do cache (redraw reaproveita se a página é a mesma).
+  if (!s_pageText.matches(page)) {
+    const uint32_t t0 = micros();
+    const Status st = layout::buildPageText(*flow_, ctx_.readingFont.metrics(), params_, page, s_pageText);
+    t.textUs = micros() - t0;
+    if (st != Status::Ok) {
+      // Erro de E/S: desenha o que der direto do fluxo (a tela não fica com o quadro anterior) e reporta.
+      s_pageText.invalidate();
+      renderer_.render(page, nullptr, *flow_, params_, session_->permille());
+      return st;
+    }
+  }
+  text = &s_pageText;
+#endif
+  const RenderTimes r = renderer_.render(page, text, *flow_, params_, session_->permille());
+  t.drawUs = r.drawUs;
+  t.sendUs = r.sendUs;
+  ctx_.metrics.layoutMs.add(usToMs(t.layoutUs + t.textUs));  // t_layout inclui montar o cache da página
   ctx_.metrics.drawMs.add(usToMs(t.drawUs));
   ctx_.metrics.sendMs.add(usToMs(t.sendUs));
+  return Status::Ok;
 }
 
-void ReaderScreen::redraw() {
-  if (!session_) return;
+Status ReaderScreen::redraw() {
+  if (!session_) return Status::NotFound;
   menuOpen_ = false;
-  renderCurrent(0);
+  TurnTimes t;
+  const Status st = renderCurrent(t);
+  if (st != Status::Ok) err_ = str::kErrReadSd;
+  return st;
+}
+
+Status ReaderScreen::step(bool forward, TurnTimes& t) {
+  t = TurnTimes{};
+  const uint32_t t0 = micros();
+  const Status st = forward ? session_->next() : session_->prev();
+  t.layoutUs = micros() - t0;
+  if (st != Status::Ok) return st;  // End (1ª/última página: nada muda) ou erro
+  return renderCurrent(t);
 }
 
 Status ReaderScreen::turn(bool forward, uint32_t tapMs) {
-  const uint32_t t0 = micros();
-  const Status st = forward ? session_->next() : session_->prev();
-  const uint32_t layoutUs = micros() - t0;
-  if (st == Status::End) return st;  // 1ª/última página: nada muda
+  TurnTimes t;
+  const Status st = step(forward, t);
   if (st != Status::Ok) return st;
-  renderCurrent(layoutUs);
   ctx_.metrics.turn.add(millis() - tapMs);
-  saver_.onPageShown(session_->position(), session_->permille(), millis());
+  if (!bench_) saver_.onPageShown(session_->position(), session_->permille(), millis());
   return Status::Ok;
+}
+
+Status ReaderScreen::benchTurn(bool forward, TurnTimes& out) {
+  if (!session_) return Status::NotFound;
+  // A bancada tem as próprias estatísticas (não mistura com o M-02 do toque) e não grava o progresso.
+  return step(forward, out);
 }
 
 Nav ReaderScreen::onTap(int16_t x, int16_t y, uint32_t tapMs) {
@@ -188,6 +307,8 @@ Nav ReaderScreen::onTap(int16_t x, int16_t y, uint32_t tapMs) {
     drawMenu();
     return Nav::None;
   }
+  // Repique que passou pela confirmação da soltura vira um 2º tap logo depois: descartado (issue #3).
+  if (!turnGate_.admit(tapMs)) return Nav::None;
   const Status st = turn(zone == reader::TapZone::Next, tapMs);
   if (st == Status::Ok || st == Status::End) return Nav::None;
   err_ = str::kErrReadSd;
@@ -219,7 +340,9 @@ Nav ReaderScreen::menuTap(int16_t x, int16_t y) {
     menuOpen_ = false;
     return Nav::Sleep;
   }
-  if (kMenuBtns[kMiContinue].contains(x, y) || !kMenuBox.contains(x, y)) redraw();
+  if (kMenuBtns[kMiContinue].contains(x, y) || !kMenuBox.contains(x, y)) {
+    if (redraw() != Status::Ok) return Nav::CardError;
+  }
   return Nav::None;
 }
 
@@ -236,24 +359,26 @@ void ReaderScreen::saveProgressNow() {
 }
 
 void ReaderScreen::tick(uint32_t nowMs) {
-  if (session_ && saver_.due(nowMs)) saveProgressNow();
+  if (session_ && !bench_ && saver_.due(nowMs)) saveProgressNow();
 }
 
 void ReaderScreen::flushProgress() {
-  if (session_ && saver_.dirty()) saveProgressNow();
+  if (session_ && !bench_ && saver_.dirty()) saveProgressNow();
 }
 
 Status ReaderScreen::autoTurnStep() {
   if (!session_) return Status::NotFound;
-  const uint32_t t0 = micros();
-  Status st = session_->next();
-  if (st == Status::End) st = session_->openAt(0);  // fim do livro: volta ao início (§16.7 item 8)
-  const uint32_t layoutUs = micros() - t0;
+  TurnTimes t;
+  Status st = step(true, t);
+  if (st == Status::End) {  // fim do livro: volta ao início (§16.7 item 8)
+    const uint32_t t0 = micros();
+    st = session_->openAt(0);
+    t.layoutUs = micros() - t0;
+    if (st == Status::Ok) st = renderCurrent(t);
+  }
   if (st != Status::Ok) return st;
-  const uint32_t r0 = millis();
-  renderCurrent(layoutUs);
-  ctx_.metrics.turn.add(usToMs(layoutUs) + (millis() - r0));
-  saver_.onPageShown(session_->position(), session_->permille(), millis());
+  ctx_.metrics.turn.add(usToMs(t.totalUs()));
+  if (!bench_) saver_.onPageShown(session_->position(), session_->permille(), millis());
   return Status::Ok;
 }
 

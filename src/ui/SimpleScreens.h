@@ -23,11 +23,15 @@ class NoCardScreen {
 class MessageScreen {
  public:
   explicit MessageScreen(UiContext& ctx) : ctx_(ctx) {}
+  // title/text precisam viver até o próximo show (literais de ui/Strings.h).
   void show(const char* title, const char* text, Nav onOk);
+  void draw();  // redesenha a última mensagem (volta da bancada serial)
   Nav onTap(int16_t x, int16_t y);
 
  private:
   UiContext& ctx_;
+  const char* title_ = nullptr;
+  const char* text_ = nullptr;
   Nav onOk_ = Nav::Library;
 };
 
