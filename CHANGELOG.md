@@ -1,80 +1,91 @@
 # Changelog
 
-Mudanças relevantes do firmware do cyd-ereader. O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
-e as versões seguem o versionamento semântico. A política do projeto está em
-[`docs/versionamento.md`](docs/versionamento.md). Datas em dd/mm/aaaa.
+All notable changes to the cyd-ereader firmware are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
+[Semantic Versioning](https://semver.org/). Dates are dd/mm/yyyy.
 
-## [0.2.0] — versão atual do branch `feat/3-desempenho` (não lançada)
+## [Unreleased]
 
-Fase 2a: desempenho (issue #3). Medido na placa com a bancada serial, `cyd2usb_legacy` (caminho da fase 1)
-contra `cyd2usb`: **virada p95 de 2.072 ms para 26 ms** e **abertura de 1.828 ms para 57 ms**.
+### Changed
 
-### Adicionado
+- Project page: English README with a Portuguese translation, contribution guide, issue templates and
+  automatic GitHub Releases with ready-to-flash binaries.
 
-- Console serial de diagnóstico: `bench <caminho> <n> [deslocamento]`, `benchb`, `heap`, `irq`, `sleep` e
-  `help`, com saída em linhas `CHAVE k=v` (docs/teste-hardware.md §14).
-- Ambiente `cyd2usb_legacy` (`CYD_PERF_LEGACY=1`) para a comparação A/B com o caminho de desempenho da fase 1.
-- Atualização de firmware pela serial, sem os botões BOOT/RST (`PING`, `OTA <bytes> <md5>`, `REBOOT`), com
-  o script `tools/ota/serial_ota.py`. O `flash` recusa imagens sem o OTA (`--force` ignora).
-- Validação da imagem OTA nova no 1º laço completo: com o rollback do bootloader ligado no Arduino-ESP32
-  3.3.12, uma imagem que trava antes disso volta à anterior no próximo reset.
-- Versionamento semântico: versão única em `platformio.ini` (`[cyd] version`), `tools/version.py` (valida
-  o SemVer e gera `CYD_FW_BUILD` com `+g<hash>[.dirty]`), versão + build no boot, no `PONG` e no
-  diagnóstico. Também este CHANGELOG e `docs/versionamento.md`.
-- Diagnóstico, página "Sistema": modo da fonte de leitura (`ram <KB>`, `sd` ou `nenhuma`).
-- Comandos `irq` (nível do PENIRQ) e `sleep` (o mesmo que "Dormir"), para diagnosticar o sono pela serial.
-  Antes de dormir, a serial mostra a linha `SONO irq=… toque_desperta=… ext0=… ext1=…`.
+## [0.2.0] — 05/12/2026
 
-### Alterado
+Reading performance (issue #3). Measured on the board with the serial benchmark, Dom Casmurro, phase 1
+code path versus the new one: **page turn p95 from 2,072 ms to 26 ms** and **book opening from 1,828 ms
+to 50 ms**.
 
-- A fonte de leitura é copiada inteira para a RAM (50–68 KB) e os glifos não são mais lidos do SD a cada
-  desenho. Sem bloco contíguo para a cópia, a fonte é lida do SD, como antes.
-- Cache de texto da página (`layout::PageText`): a página é decodificada uma vez e as 8 faixas são
-  desenhadas desse cache.
-- Abertura: o começo do arquivo é lido uma vez e serve ao BookId, à detecção de codificação e à 1ª janela
-  do fluxo. O `last.txt` só é gravado se mudou, e só depois da 1ª página.
-- Toque: com o dedo na tela, o laço consulta a cada 2 ms. A soltura é confirmada após 10 ms, e duas
-  viradas por toque ficam a pelo menos 120 ms uma da outra (`reader::TapGate`/`TurnInterval`).
-- Calibração do toque: começa com um toque na tela depois das instruções. Até lá, a serial (PING/OTA)
-  continua sendo atendida.
-- Remontagem do cartão: a fonte que já está na RAM é mantida, sem ser realocada, e só é recarregada se o
-  arquivo mudou.
-- Bancada: os percentis passam a cobrir todas as `n` viradas (histograma) e `n` vai até 65.535. Ao
-  terminar, a bancada volta à tela e ao livro anteriores.
+### Added
 
-### Corrigido
+- Serial diagnostics console: `bench <path> <n> [offset]`, `benchb`, `heap`, `irq`, `sleep` and `help`,
+  with `KEY k=v` output lines.
+- `cyd2usb_legacy` build environment (`CYD_PERF_LEGACY=1`) to compare against the phase 1 code path.
+- Firmware updates over USB serial, without the BOOT/RST buttons (`PING`, `OTA <bytes> <md5>`, `REBOOT`),
+  with the `tools/ota/serial_ota.py` script. `flash` refuses images without serial update support
+  (`--force` overrides).
+- The new image is confirmed after the first full loop: with bootloader rollback enabled, an image that
+  hangs before that falls back to the previous one on the next reset.
+- Semantic versioning: a single version in `platformio.ini` (`[cyd] version`), validated by
+  `tools/version.py`, which also adds the build metadata `+g<hash>[.dirty]`. The version is shown on boot,
+  in the `PONG` reply and in the diagnostics screen.
+- Diagnostics, "System" page: reading font mode (`ram <KB>`, `sd` or `none`).
+- `irq` and `sleep` console commands to diagnose sleep over serial. Before sleeping, the serial port
+  prints `SONO irq=… toque_desperta=… ext0=… ext1=…`.
 
-- "Dormir" apagava a tela, mas o toque não acordava a placa: os pinos do SPI do toque (CS 33, CLK 25,
-  DIN 32) flutuavam no sono profundo e podiam desligar o PENIRQ do XPT2046. Agora eles ficam retidos
-  (CS alto, CLK e DIN baixos) e são soltos no boot. O firmware também espera o PENIRQ subir antes de
-  decidir se o toque pode acordar a placa. **Validar na placa** (docs/teste-hardware.md §10.5).
-- Leitura fora do buffer com um VLW truncado na RAM: o `VlwMetrics` passa a recusar um arquivo menor que
-  24 + 28·glifos + Σ(w·h) (Corrupt), e a leitura dos glifos é limitada ao tamanho da cópia.
-- A bancada sobrescrevia o progresso real e o `last.txt`. Agora não grava nada do estado de leitura.
-- Os percentis da bancada cobriam só as últimas 64 viradas, embora a linha mostrasse `n=N`.
-- Risco de virada dupla com a confirmação de soltura de 6 ms (ver "Alterado").
-- O OTA ficava inalcançável durante a calibração bloqueante, e a espera pelo toque solto não tinha teto.
-- Display em falha: a placa continua atendendo PING/OTA enquanto houver tráfego na serial, antes de
-  dormir.
-- OTA: o `\n` de um cabeçalho terminado em `\r\n` não vira mais o 1º byte da imagem, e o tempo de
-  inatividade recomeça depois de uma tentativa de OTA.
-- Fonte na RAM sem memória para as tabelas: a cópia é liberada e o firmware tenta pelo SD.
-- Erro de E/S ao redesenhar a página (voltar do menu ou do diagnóstico, ou iniciar a virada automática)
-  agora leva à tela de erro do cartão.
+### Changed
+
+- The reading font is copied to RAM as a whole (50–68 KB); glyphs are no longer read from the SD card on
+  every draw. Without a large enough free block, the font is read from the SD card as before.
+- Page text cache: each page is decoded once and the 8 screen bands are drawn from that cache.
+- Opening a book: the start of the file is read once and reused for the book ID, the encoding detection
+  and the first text window. `last.txt` is only written when it changes, after the first page.
+- Touch: while a finger is on the screen, the loop polls every 2 ms. A release is confirmed after 10 ms,
+  and two page turns from touches are at least 120 ms apart.
+- Touch calibration starts with a tap after the instructions; serial updates keep working meanwhile.
+- Remounting the card keeps the font already in RAM and reloads it only if the file changed.
+- Benchmark percentiles cover all `n` page turns (histogram), `n` goes up to 65,535, and the benchmark
+  returns to the previous screen and book when it ends.
+
+### Fixed
+
+- "Sleep" turned the screen off but a touch did not wake the board: the touch SPI pins (CS 33, CLK 25,
+  DIN 32) floated during deep sleep and could disable the XPT2046 PENIRQ. They are now held (CS high, CLK
+  and DIN low) and released on boot, and the firmware waits for PENIRQ before deciding whether touch can
+  wake the board.
+- Out-of-bounds read with a truncated font file in RAM: the font loader now rejects files smaller than
+  their glyph tables declare, and glyph reads are bounded by the copy size.
+- The benchmark overwrote the real reading progress and `last.txt`; it no longer writes reading state.
+- Benchmark percentiles covered only the last 64 page turns.
+- Risk of a double page turn with the previous 6 ms release confirmation.
+- Serial updates were unreachable during the blocking touch calibration, and waiting for the finger to
+  lift had no timeout.
+- With a failed display, the board keeps answering serial updates while there is serial traffic before
+  sleeping.
+- Serial update: the `\n` of a header ending in `\r\n` no longer becomes the first image byte, and the idle
+  timer restarts after an update attempt.
+- Font in RAM without memory for its tables: the copy is released and the firmware falls back to the SD
+  card.
+- An I/O error while redrawing the page now leads to the card error screen.
 
 ## [0.1.0] — 05/12/2026
 
-Fase 1: arquitetura e fundação.
+Foundation.
 
-### Adicionado
+### Added
 
-- Tela (perfis ST7789 e ILI9341) e desenho em faixas. Toque XPT2046 com calibração na NVS e teste de
-  precisão.
-- microSD em FAT32 e biblioteca por pastas, com coleções (subpastas) de até 4 níveis.
-- Leitura de TXT em UTF-8 e CP1252, com paginação, percentual e retomada da posição. O progresso é
-  gravado com troca segura.
-- Diagnóstico (sistema, tela, toque/SD, heap, tempos, energia), virada automática de 2.000 páginas e
-  guarda de boot contra livro problemático.
-- Energia: escurecer, apagar, dormir e acordar pelo toque ou pelo BOOT.
-- Testes nativos (Unity) da lógica pura, corpus de TXT e EPUB, fontes VLW geradas por
-  `tools/fontgen`, ADRs 0001–0012 e o checklist de testes na placa.
+- Display (ST7789 and ILI9341 profiles) with band rendering; XPT2046 touch with calibration stored in NVS
+  and an accuracy test.
+- FAT32 microSD and a folder-based library with collections (subfolders) up to 4 levels deep.
+- TXT reading in UTF-8 and Windows-1252, with pagination, percentage and position resume; progress is
+  saved with an atomic swap.
+- Diagnostics (system, display, touch/SD, heap, timings, power), a 2,000-page automatic page-turn test and
+  a boot guard against problematic books.
+- Power: dim, screen off, sleep, and wake by touch or by the BOOT button.
+- Native unit tests (Unity) for the pure logic, TXT and EPUB test corpus, and VLW fonts generated by
+  `tools/fontgen`.
+
+[Unreleased]: https://github.com/rodovalhofs/cyd-ereader/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/rodovalhofs/cyd-ereader/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/rodovalhofs/cyd-ereader/releases/tag/v0.1.0

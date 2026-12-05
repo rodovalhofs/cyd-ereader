@@ -1,150 +1,107 @@
 # cyd-ereader
 
-![versão](https://img.shields.io/badge/vers%C3%A3o-0.2.0-blue)
+**A Kindle-like e-book reader for the ESP32 "Cheap Yellow Display" (ESP32-2432S028).**
 
-Leitor de e-books para a placa **CYD ESP32-2432S028** (versão CYD2USB, com duas portas USB). Lê TXT e EPUB
-direto do microSD, navega em catálogos OPDS pelo Wi-Fi e tem um conversor para o PC. Firmware em C++ com
-PlatformIO e Arduino-ESP32.
+[![CI](https://github.com/rodovalhofs/cyd-ereader/actions/workflows/ci.yml/badge.svg)](https://github.com/rodovalhofs/cyd-ereader/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/rodovalhofs/cyd-ereader?include_prereleases&sort=semver)](https://github.com/rodovalhofs/cyd-ereader/releases)
+[![License: GPL-3.0](https://img.shields.io/github/license/rodovalhofs/cyd-ereader)](LICENSE)
+![Platform: ESP32](https://img.shields.io/badge/platform-ESP32-informational)
 
-## Status
+**English** | [Português](README.pt-BR.md)
 
-**Versão 0.2.0** (fase 2a, desempenho; versão atual do branch, ainda não lançada). A 0.1.0 entregou a
-fundação: tela, toque, microSD, biblioteca por pastas, leitura de TXT, diagnóstico e energia básica. A 0.2.0
-traz a virada de página e a abertura rápidas, a bancada serial, o OTA pela serial e o versionamento. O
-EPUB ainda não começou.
+> [!WARNING]
+> **Work in progress (pre-1.0).** TXT reading is usable today. EPUB, Wi-Fi catalogs and themes are on
+> the way: see the [roadmap](#roadmap).
 
-- Histórico de mudanças: [`CHANGELOG.md`](CHANGELOG.md).
-- Política de versões (SemVer, fases → versões, tags): [`docs/versionamento.md`](docs/versionamento.md).
-  A versão fica num lugar só, `[cyd] version` no `platformio.ini`, e aparece no boot, no `PING` e no
-  diagnóstico, com o hash do git (`0.2.0+g1a2b3c4`).
+cyd-ereader turns a cheap ESP32 board with a 2.8" touchscreen into a dedicated reading device. Your
+library lives on the microSD card, pages turn instantly, and the device remembers where you stopped in
+every book.
 
-## Funcionalidades
+## Features
 
-Planejadas por fase. Os requisitos completos estão em [`docs/requisitos.md`](docs/requisitos.md).
+- **Fast reading.** A page turns in about 25 ms and a book opens in about 50 ms, measured on the board.
+- **Your library on the microSD.** Subfolders become collections, and the device resumes every book
+  where you left off.
+- **TXT in UTF-8 and Windows-1252**, detected automatically.
+- **Comfortable typography.** Literata for reading and Noto Sans for menus, both with full Portuguese
+  accents.
+- **Battery friendly.** The screen dims and the device sleeps automatically; a touch wakes it up.
+- **Updates over USB** without pressing BOOT/RST, once the firmware is installed.
+- **PC converter** (coming with 0.6.0): prepares EPUB and TXT files for the device in batch.
 
-| Fase | Entrega |
+## What you need
+
+| Item | Notes |
 |---|---|
-| 1. Fundação | Tela e cores, toque calibrado, microSD, biblioteca com coleções (subpastas), leitura de TXT em UTF-8 e CP1252, percentual, retomada de posição, diagnóstico, dormir e acordar |
-| 2. EPUB | Leitura de EPUB 2 e 3 sem DRM, capítulos, sumário, cache de paginação, capas |
-| 3. Wi-Fi e OPDS | Configuração de Wi-Fi, catálogos OPDS (Project Gutenberg em PT-BR por padrão), busca e download para o microSD |
-| 4. Conversor no PC | Processamento em lote de EPUB e TXT no Windows 11, com relatório |
-| 5. Refinamento | Fonte e tamanho, margens, temas, brilho, marcadores, barra de status, indicador de bateria, economia automática |
-| 6. Entrega 1.0 | Binário pronto para gravação, manual do usuário em PT-BR, tela "Sobre" |
+| **ESP32-2432S028 "CYD2USB"** | The version with **two USB ports** (micro-USB and USB-C), 240 × 320 screen, resistive touch |
+| **microSD card** | FAT32, up to 32 GB |
+| **USB cable with data lines** | A USB-C ↔ USB-C cable does not work on this board; use USB-A ↔ USB-C or micro-USB |
 
-Fora da 1.0: DRM, OPDS 2.0, catálogos com login, PDF, MOBI, imagens dentro do texto e Bluetooth.
+## Install
 
-## Hardware
+1. Download `cyd-ereader-<version>.bin` from the [latest release](https://github.com/rodovalhofs/cyd-ereader/releases).
+2. Flash it at offset `0x0`:
 
-- **Placa:** CYD2USB (ESP32-WROOM-32, 4 MB de flash, **sem PSRAM**), tela de 240 × 320 (ST7789 ou ILI9341),
-  toque resistivo XPT2046, microSD e Wi-Fi 2,4 GHz.
-- **Alimentação:** USB para gravar e depurar. Para uso portátil, a montagem de bateria de lítio é externa,
-  sem modificar a placa. Veja [`docs/hardware/bateria.md`](docs/hardware/bateria.md).
+   ```sh
+   pip install esptool
+   esptool --chip esp32 --port COM5 write-flash 0x0 cyd-ereader-0.2.0.bin
+   ```
 
-## Como compilar e gravar
+   On Linux and macOS the port looks like `/dev/ttyUSB0`. If the tool cannot connect, hold **BOOT**, tap
+   **RST**, release **BOOT** and try again.
+3. Prepare the microSD card:
 
-Pré-requisitos: Windows 11, Python 3.12 e PlatformIO Core. Os comandos usam `python -m platformio` a partir
-da raiz do repositório.
+   ```
+   /.cyd/fonts/   ← the .vlw files from data/fonts/
+   /books/        ← your books (subfolders become collections)
+   ```
 
-```
-python -m platformio run -e cyd2usb                  # compila
-python -m platformio run -e cyd2usb -t upload        # grava na placa
-python -m platformio device monitor -b 115200        # monitor serial
-```
+4. Insert the card and power the board on. On first boot, the device asks you to calibrate the touch.
 
-- Se houver mais de uma porta COM, acrescente `-p COMx` (por exemplo, `-p COM5`).
-- Use cabo USB com dados. Um cabo USB-C↔USB-C não funciona no CYD2USB.
+> A browser-based installer (one click, no tools to install) and a page to send books over USB are
+> planned: see the [roadmap](#roadmap).
 
-> Ambientes do `platformio.ini`: `cyd2usb` (firmware, monitor a 115200), `cyd2usb_legacy` (caminho de
-> desempenho da fase 1, para a comparação A/B) e `native` (testes no PC). Depois que a placa tiver um
-> firmware com OTA, grave pela serial sem os botões: `python tools/ota/serial_ota.py --port COM5 flash
-> .pio/build/cyd2usb/firmware.bin` (docs/teste-hardware.md §0.3.1). As
-> versões fixadas estão no ADR-0001 e em `docs/arquitetura.md` §16.3.
+## Roadmap
 
-## Testes
+- [x] **0.1.0**: foundation (screen, touch, microSD, library with collections, TXT reading, sleep)
+- [x] **0.2.0**: performance (page turn from ~1.9 s to ~25 ms), USB updates
+- [ ] **0.3.0**: settings, 5 font sizes, brightness (manual and automatic), 7 themes, light/sepia/dark
+  reading colors, sleep and power-off
+- [ ] **0.4.0**: EPUB 2 and 3 (no DRM), table of contents, Portuguese hyphenation
+- [ ] **0.5.0**: Wi-Fi, OPDS catalogs (Project Gutenberg and others), send books from your phone over
+  Wi-Fi
+- [ ] **0.6.0**: PC converter
+- [ ] **0.7.0**: bookmarks, status bar with clock and battery, library sorting
+- [ ] **1.0.0**: browser installer, user guide, ready-to-flash binaries
 
-**Testes nativos (no PC, sem placa):**
+Not planned for 1.0: DRM, PDF, MOBI, images inside the text, OPDS 2.0 and catalogs with login.
 
-```
-python -m platformio test -e native
-```
+## Building from source
 
-A lógica pura de `lib/` roda no PC com Unity. O ambiente `native` precisa de um GCC no PATH. O ADR-0011
-indica o MSYS2 em `C:\msys64\mingw64\bin`.
+The firmware uses [PlatformIO](https://platformio.org/), the Arduino-ESP32 framework and
+[LovyanGFX](https://github.com/lovyan03/LovyanGFX).
 
-Os scripts `tools/test-native.ps1` (PowerShell) e `tools/test-native.sh` (Git Bash) põem o MSYS2 no PATH e
-rodam o comando acima, repassando argumentos (por exemplo, `-f test_text` para uma só suíte).
-
-**Testes na placa:** checklist manual em [`docs/teste-hardware.md`](docs/teste-hardware.md), com o
-diagnóstico do aparelho.
-
-**Corpus de teste:** os TXT de teste são gerados por script:
-
-```
-python -I tools/fixtures/gen_txt_corpus.py
+```sh
+pio run -e cyd2usb                 # build
+pio run -e cyd2usb -t upload       # flash over USB
+pio test -e native                 # unit tests on your computer (needs GCC)
 ```
 
-Os arquivos ficam em `test/fixtures/txt/`. Veja [`test/fixtures/README.md`](test/fixtures/README.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the development workflow.
 
-**Fontes de leitura (VLW):** os arquivos `data/fonts/literata-17.vlw` e `literata-20.vlw` já estão versionados.
-Para regenerar (ou gerar a fonte de teste de `test/fixtures/unit/font/`):
+## Versioning
 
-```
-python tools/fontgen/fontgen.py
-```
+Releases follow [Semantic Versioning](https://semver.org/). The version is shown on boot and in the
+diagnostics screen. Changes are listed in the [CHANGELOG](CHANGELOG.md).
 
-Não use `-I` aqui: o `freetype-py` fica no site-packages do usuário. Veja
-[`tools/fontgen/README.md`](tools/fontgen/README.md).
+## License
 
-## Preparar o microSD
+cyd-ereader is free software under the [GNU GPL v3.0](LICENSE).
 
-1. Formate o cartão em FAT32 (até 32 GB).
-2. Crie a pasta `/books/` e copie os TXT (subpastas viram coleções).
-3. Crie `/.cyd/fonts/` e copie para lá os arquivos de `data/fonts/*` (`literata-17.vlw`, `literata-20.vlw`
-   e `OFL.txt`). A fonte padrão de leitura é `literata-20.vlw`. Sem fonte no cartão, o firmware segue sem
-   fonte de leitura.
-4. Ejete com segurança, insira na placa e grave o firmware (seção anterior). O restante de `/.cyd/` é
-   criado pelo firmware.
+**Credits:**
+- Fonts: [Literata](https://github.com/googlefonts/literata) and
+  [Noto Sans](https://github.com/notofonts/latin-greek-cyrillic), SIL Open Font License 1.1 (see
+  [`data/fonts/OFL.txt`](data/fonts/OFL.txt)).
+- Graphics: [LovyanGFX](https://github.com/lovyan03/LovyanGFX), FreeBSD license.
 
-## Cartão microSD
-
-Formato **FAT32**, até 32 GB. Os livros ficam em `/books/`. Cada subpasta vira uma **coleção** na biblioteca.
-O firmware guarda os próprios dados em `/.cyd/`.
-
-```
-/books/
-  livro.txt
-  Contos/                  (coleção)
-    outro.txt
-    Subcoleção/            (coleção dentro de coleção, até 4 níveis)
-      mais.txt
-  .oculto/                 (pastas e arquivos que começam com "." são ignorados)
-/.cyd/                     (criada pelo firmware; não edite)
-  settings.txt
-  fonts/                   (fontes de leitura, geradas por tools/fontgen)
-  books/<BookId>/          (progresso e caches por livro)
-```
-
-O firmware cria `/.cyd/` sozinho, mas as fontes de leitura precisam ser copiadas para `/.cyd/fonts/`.
-
-## Documentação
-
-| Documento | Conteúdo |
-|---|---|
-| [`docs/requisitos.md`](docs/requisitos.md) | O que o produto faz, requisitos funcionais, não funcionais e metas |
-| [`docs/arquitetura.md`](docs/arquitetura.md) | Módulos, memória, armazenamento, energia e especificação da Fase 1 |
-| [`docs/adr/`](docs/adr/) | Decisões de arquitetura (ADR-0001 a ADR-0012) |
-| [`docs/roadmap.md`](docs/roadmap.md) | Fases e critérios de aceite |
-| [`docs/teste-hardware.md`](docs/teste-hardware.md) | Checklist de validação na placa |
-| [`docs/hardware/bateria.md`](docs/hardware/bateria.md) | Montagem da bateria de lítio |
-| [`docs/pesquisa/fase1-pesquisa-tecnica.md`](docs/pesquisa/fase1-pesquisa-tecnica.md) | Pesquisa técnica da Fase 1, com as fontes |
-| [`docs/versionamento.md`](docs/versionamento.md) | Política de versões (SemVer), mapa de fases para versões e tags |
-| [`CHANGELOG.md`](CHANGELOG.md) | Mudanças por versão |
-| [`CONTEXT.md`](CONTEXT.md) | Glossário do projeto (livro, coleção, posição, faixa etc.) |
-
-## Licença
-
-Código sob **GPL-3.0** (arquivo [`LICENSE`](LICENSE)).
-
-As fontes OFL (SIL Open Font License 1.1) são de terceiros: a Literata, usada na leitura, fica no microSD, e
-a Noto Sans, usada na interface, fica embutida no firmware. Os arquivos de licença OFL acompanham as fontes,
-e os avisos de terceiros ficam no repositório, conforme o RNF-10 de `docs/requisitos.md`.
+This project is not affiliated with Amazon, Kindle or the board manufacturers.
