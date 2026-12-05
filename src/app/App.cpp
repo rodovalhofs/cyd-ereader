@@ -633,7 +633,8 @@ void App::tick() {
     confirmImageOnce();
     return;
   }
-  if (reader_.isOpen()) reader_.tick(now);
+  // idle: tela de leitura sem dedo na tela -> o leitor pode calcular as páginas anteriores antes da hora.
+  if (reader_.isOpen()) reader_.tick(now, screen_ == Screen::Reader && !tapGate_.down() && !inj_.down);
   ldrTick(now);
   const power::PowerState st = policy_.tick(now);
   if (st != powerState_) {

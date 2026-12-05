@@ -39,11 +39,19 @@ class PageRenderer {
                 const layout::Params& params, uint16_t permille, uint8_t k, lgfx::LGFX_Sprite& spr);
   // Cores da página (leitura.cores; nunca imagem de tema). Padrão: claro (o da 0.2.0).
   void setColors(const theme::ReadingPalette& c) { colors_ = c; }
+  // Desenho rápido de glifos (font::blitAlpha8) quando a fonte está mapeada em memória (flash/RAM). false:
+  // sempre pelo drawChar da LovyanGFX (comparação A/B; o build CYD_PERF_LEGACY=1 nunca usa o rápido).
+  void setFastGlyphs(bool on) { fastGlyphs_ = on; }
+  bool fastGlyphs() const { return fastGlyphs_; }
 
  private:
   hal::CydDisplay& display_;
   ReadingFont& font_;
   theme::ReadingPalette colors_{0xFFFF, 0x0000, 0x7BEF};
+  bool fastGlyphs_ = true;
+  uint16_t lut_[256] = {};  // cores pré-misturadas de colors_.fg sobre colors_.bg (bytes trocados)
+  uint16_t lutFg_ = 0, lutBg_ = 0;
+  bool lutValid_ = false;
 };
 
 }  // namespace cyd::ui

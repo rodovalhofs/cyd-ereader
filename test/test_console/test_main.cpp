@@ -140,6 +140,13 @@ static void test_shot_ldr_and_font_commands() {
   TEST_ASSERT_EQUAL(static_cast<int>(FontMem::Flash), static_cast<int>(c.fontMem));
   TEST_ASSERT_FALSE(parseCommand("fonte sd", c));
   TEST_ASSERT_FALSE(parseCommand("fonte", c));
+  TEST_ASSERT_TRUE(parseCommand("glifos lgfx", c));
+  TEST_ASSERT_EQUAL(static_cast<int>(CmdKind::Glyphs), static_cast<int>(c.kind));
+  TEST_ASSERT_FALSE(c.fastGlyphs);
+  TEST_ASSERT_TRUE(parseCommand("glifos rapido", c));
+  TEST_ASSERT_TRUE(c.fastGlyphs);
+  TEST_ASSERT_FALSE(parseCommand("glifos", c));
+  TEST_ASSERT_FALSE(parseCommand("glifos turbo", c));
 }
 
 static void test_put_command() {

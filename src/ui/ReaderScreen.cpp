@@ -263,6 +263,7 @@ void ReaderScreen::close() {
 }
 
 Status ReaderScreen::renderCurrent(TurnTimes& t) {
+  lastShownMs_ = millis();
   renderer_.setColors(readingColors(ctx_.settings));
   const layout::Page& page = session_->page();
   const layout::PageText* text = nullptr;
@@ -537,8 +538,22 @@ void ReaderScreen::saveProgressNow() {
   }
 }
 
-void ReaderScreen::tick(uint32_t nowMs) {
-  if (session_ && !bench_ && saver_.due(nowMs)) saveProgressNow();
+void ReaderScreen::tick(uint32_t nowMs, bool idle) {
+  if (!session_ || bench_) return;
+  if (saver_.due(nowMs)) {
+    saveProgressNow();
+    return;  // uma tarefa de cartão por laço
+  }
+  if (!idle || menuOpen_ || nowMs - lastShownMs_ < kBackPrefetchDelayMs) return;
+  if (session_->historySize() >= kBackPrefetchPages) return;
+  const uint32_t t0 = micros();
+  const Status st = session_->extendBack();
+  if (st == Status::Ok) {
+    log_i("pre-calculo: pagina anterior em %lu us (historico=%u)", (unsigned long)(micros() - t0),
+          unsigned(session_->historySize()));
+  } else if (st != Status::End) {
+    lastShownMs_ = nowMs;  // erro de E/S: tenta de novo mais tarde (o próximo next/prev reporta)
+  }
 }
 
 void ReaderScreen::flushProgress() {

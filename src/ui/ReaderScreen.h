@@ -64,7 +64,12 @@ class ReaderScreen {
   Status redraw();
   // tapMs = instante em que o toque foi solto (tempo de virada).
   Nav onTap(int16_t x, int16_t y, uint32_t tapMs);
-  void tick(uint32_t nowMs);  // grava o progresso quando o ProgressSaver mandar
+  // Grava o progresso quando o ProgressSaver mandar. idle (tela de leitura, sem toque): com a página parada
+  // há kBackPrefetchDelayMs, calcula UMA página anterior por chamada (ReaderSession::extendBack) até haver
+  // kBackPrefetchPages no histórico — voltar logo depois de abrir o livro não paga o pageBackward.
+  void tick(uint32_t nowMs, bool idle = false);
+  static constexpr uint32_t kBackPrefetchDelayMs = 300;
+  static constexpr uint16_t kBackPrefetchPages = 2;  // voltar 1 ou 2 páginas; repõe 1 por pausa
   void flushProgress();
 
   // Virada automática: avança uma página (no fim, volta ao início). IoError se o cartão falhar.
@@ -82,6 +87,9 @@ class ReaderScreen {
   // justificar, recuo ou a fonte carregada); senão só redesenha (as cores podem ter mudado).
   Status applySettings();
   bool menuOpen() const { return menuOpen_; }
+  // A/B do desenho de glifos (comando "glifos"): rápido (padrão) ou drawChar da LovyanGFX.
+  void setFastGlyphs(bool on) { renderer_.setFastGlyphs(on); }
+  bool fastGlyphs() const { return renderer_.fastGlyphs(); }
 
   const char* path() const { return path_; }
   store::BookId bookId() const { return id_; }
@@ -114,6 +122,7 @@ class ReaderScreen {
   store::BookId id_ = 0;
   char path_[kPathMax] = {0};
   bool menuOpen_ = false;
+  uint32_t lastShownMs_ = 0;  // última página desenhada (o pré-cálculo espera a página "parar")
   bool problem_ = false;  // problema=1 no progress.txt: preservado em cada gravação (RNF-08)
   bool bench_ = false;    // sessão aberta pela bancada: nada do estado de leitura é gravado
   reader::ResizeAnchor anchor_;  // repaginação: A+, A+, A- volta à mesma página (esquecida na virada)

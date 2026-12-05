@@ -186,6 +186,14 @@ bool parseCommand(const char* line, Command& out) {
     else return false;
     return true;
   }
+  if (is("glifos")) {
+    out.kind = CmdKind::Glyphs;
+    const size_t m = size_t(e - w);
+    if (m == 6 && std::memcmp(w, "rapido", 6) == 0) out.fastGlyphs = true;
+    else if (m == 4 && std::memcmp(w, "lgfx", 4) == 0) out.fastGlyphs = false;
+    else return false;
+    return true;
+  }
   if (is("bench") || is("benchb")) {
     out.kind = is("bench") ? CmdKind::Bench : CmdKind::BenchBack;
     if (parseBench(w, e, out)) return true;

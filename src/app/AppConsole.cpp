@@ -64,13 +64,14 @@ struct PhaseHist {
 };
 PhaseHist s_hist;
 
-void printSummary(const char* tag, const PhaseHist& s, uint32_t openUs, uint32_t done, const ui::ReadingFont& font) {
+void printSummary(const char* tag, const PhaseHist& s, uint32_t openUs, uint32_t done, const ui::ReadingFont& font,
+                  bool fastGlyphs) {
   char a[12], b[12], c[12], d[12], e[12], f[12], g[12], h[12], i[12], j[12], k[12], l[12];
   const hal::HeapSnapshot hs = hal::HeapProbe::now();
   Serial.printf(
       "%s open_ms=%s layout_ms=%s draw_ms=%s send_ms=%s turn_p50=%s turn_p95=%s turn_max=%s heap_free=%lu "
       "heap_big=%lu layout_p95=%s text_p95=%s draw_p95=%s send_p95=%s text_ms=%s n=%lu mode=%s font=%s "
-      "font_ram=%lu\n",
+      "font_ram=%lu glifos=%s\n",
       tag, ms(openUs, a, sizeof a), ms(s.layout.percentileUs(50), b, sizeof b),
       ms(s.draw.percentileUs(50), c, sizeof c), ms(s.send.percentileUs(50), d, sizeof d),
       ms(s.turn.percentileUs(50), e, sizeof e), ms(s.turn.percentileUs(95), f, sizeof f),
@@ -78,7 +79,8 @@ void printSummary(const char* tag, const PhaseHist& s, uint32_t openUs, uint32_t
       ms(s.layout.percentileUs(95), h, sizeof h), ms(s.text.percentileUs(95), i, sizeof i),
       ms(s.draw.percentileUs(95), j, sizeof j), ms(s.send.percentileUs(95), k, sizeof k),
       ms(s.text.percentileUs(50), l, sizeof l), (unsigned long)done, kPerfLegacy ? "legado" : "cache",
-      font.loaded() ? font.sourceName() : "nenhuma", (unsigned long)font.ramBytes());
+      font.loaded() ? font.sourceName() : "nenhuma", (unsigned long)font.ramBytes(),
+      fastGlyphs && font.mappedData() && !kPerfLegacy ? "rapido" : "lgfx");
 }
 
 char s_prevPath[ui::ReaderScreen::kPathMax];  // livro aberto antes da bancada (fora da pilha do laço)
@@ -123,7 +125,8 @@ void App::serialTick(SerialScope scope) {
     }
     const bool limited = c.kind == diag::CmdKind::Bench || c.kind == diag::CmdKind::BenchBack ||
                          c.kind == diag::CmdKind::Sleep || c.kind == diag::CmdKind::Tap ||
-                         c.kind == diag::CmdKind::Put || c.kind == diag::CmdKind::Font;
+                         c.kind == diag::CmdKind::Put || c.kind == diag::CmdKind::Font ||
+                         c.kind == diag::CmdKind::Glyphs;
     if (scope == SerialScope::NoReader && limited) {
       Serial.println("ERRO ocupado (calibracao do toque): so PING | OTA | REBOOT | help | heap | irq | shot | ldr");
       continue;
@@ -140,7 +143,8 @@ void App::runCommand(const diag::Command& c) {
     case diag::CmdKind::Help:
       Serial.println(
           "comandos: bench <caminho> <n> [deslocamento] | benchb <caminho> <n> [deslocamento] | heap | irq | sleep "
-          "| tap <x> <y> | shot | put <caminho> <bytes> <md5> | ldr | fonte <flash|ram> | help");
+          "| tap <x> <y> | shot | put <caminho> <bytes> <md5> | ldr | fonte <flash|ram> | glifos <rapido|lgfx> "
+          "| help");
       Serial.println("  bench: abre o livro (deslocamento 0 = inicio) e vira n paginas (n <= 65535); benchb volta n");
       Serial.println("  a bancada nao grava progresso nem last.txt e volta a tela anterior no fim");
       Serial.println("  irq: nivel do GPIO36 (PENIRQ do toque); sleep: o mesmo que \"Dormir\" no menu");
@@ -148,6 +152,7 @@ void App::runCommand(const diag::Command& c) {
       Serial.println("  shot: captura a tela (SHOT BEGIN/linhas/END crc32; tools/ota/shot.py monta o PNG)");
       Serial.println("  put <caminho> <bytes> <md5>: grava arquivo no cartao (PUT READY/ACK/OK; serial_ota.py put)");
       Serial.println("  ldr: sensor de luz (GPIO34) e brilho automatico; fonte <flash|ram>: memoria da fonte (A/B)");
+      Serial.println("  glifos <rapido|lgfx>: desenho dos glifos da pagina (A/B; volta a rapido no boot)");
       Serial.println("  OTA: PING | OTA <bytes> <md5> | REBOOT (tools/ota/serial_ota.py)");
       return;
     case diag::CmdKind::Tap:
@@ -164,6 +169,13 @@ void App::runCommand(const diag::Command& c) {
       return;
     case diag::CmdKind::Font:
       setFontMemory(c.fontMem == diag::FontMem::Ram);
+      return;
+    case diag::CmdKind::Glyphs:
+      reader_.setFastGlyphs(c.fastGlyphs);
+      if (reader_.isOpen() && screen_ == Screen::Reader && reader_.redraw() != Status::Ok) {
+        navigate(ui::Nav::CardError, millis());
+      }
+      Serial.printf("GLIFOS ok modo=%s\n", c.fastGlyphs ? "rapido" : "lgfx");
       return;
     case diag::CmdKind::Heap:
       printHeap();
@@ -269,7 +281,7 @@ void App::runBench(const diag::Command& c) {
       ++done;
       delay(1);  // fora da medição: cede a CPU e deixa a serial escoar
     }
-    printSummary(forward ? "BENCH" : "BENCHB", s_hist, o.totalUs, done, readingFont_);
+    printSummary(forward ? "BENCH" : "BENCHB", s_hist, o.totalUs, done, readingFont_, reader_.fastGlyphs());
   }
   reader_.close();  // sessão da bancada: nada a gravar
   restoreAfterBench(prevScreen, restorePath, prevOffset);

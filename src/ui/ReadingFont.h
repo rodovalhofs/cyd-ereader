@@ -64,6 +64,11 @@ class ReadingFont {
   bool inRam() const { return ram_ != nullptr; }
   bool needsCard() const { return source_ == Source::Sd; }  // lê glifos do cartão a cada desenho
   uint32_t ramBytes() const { return inRam() ? ramLen_ : 0; }
+  // VLW inteiro endereçável (flash mapeada ou cópia na RAM): permite o desenho rápido de glifos
+  // (font::blitAlpha8). nullptr no modo SD (glifo a glifo do cartão).
+  const uint8_t* mappedData() const { return loaded_ ? mapped_ : nullptr; }
+  uint32_t mappedLen() const { return loaded_ ? mappedLen_ : 0; }
+  const lgfx::VLWfont& vlw() const { return vlw_; }
 
  private:
   Status loadTable(store::File& f);
@@ -76,6 +81,8 @@ class ReadingFont {
   BoundedPointerWrapper ramWrap_;
   uint8_t* ram_ = nullptr;
   uint32_t ramLen_ = 0;
+  const uint8_t* mapped_ = nullptr;  // = ram_ ou o VLW embutido na flash
+  uint32_t mappedLen_ = 0;
   lgfx::VLWfont vlw_;
   font::VlwMetrics metrics_;
   uint8_t* table_ = nullptr;

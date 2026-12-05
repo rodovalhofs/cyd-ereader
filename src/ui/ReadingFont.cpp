@@ -171,6 +171,8 @@ Status ReadingFont::loadEmbedded(const uint8_t* data, uint32_t len, const char* 
   path_[sizeof path_ - 1] = '\0';
   loaded_ = true;
   source_ = ram ? Source::Ram : Source::Flash;
+  mapped_ = ram ? ram_ : data;
+  mappedLen_ = len;
   log_i("fonte: %s em %s (%lu B, %lu ms)", path_, ram ? "RAM" : "flash", (unsigned long)len,
         (unsigned long)(millis() - t0));
   return Status::Ok;
@@ -206,6 +208,10 @@ Status ReadingFont::load(store::FileSystem& fs, const char* path) {
   path_[sizeof path_ - 1] = '\0';
   loaded_ = true;
   source_ = ram ? Source::Ram : Source::Sd;
+  if (ram) {
+    mapped_ = ram_;
+    mappedLen_ = ramLen_;
+  }
   log_i("fonte: %s em %s (%lu B, %lu ms)", path_, ram ? "RAM" : "SD", (unsigned long)(ram ? ramLen_ : 0),
         (unsigned long)(millis() - t0));
   return Status::Ok;
@@ -219,6 +225,8 @@ void ReadingFont::unload() {
   free(ram_);
   ram_ = nullptr;
   ramLen_ = 0;
+  mapped_ = nullptr;
+  mappedLen_ = 0;
   free(table_);
   table_ = nullptr;
   loaded_ = false;

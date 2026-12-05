@@ -177,13 +177,13 @@ static void test_back_to_start_of_book_then_forward_returns_to_same_page() {
 }
 
 static void test_long_walk_beyond_history_keeps_continuity() {
-  // Mais viradas que o anel (16): depois que o histórico acaba, a volta continua exata na emenda.
-  const std::string text = bookText(6, 4000);
+  // Mais viradas que o anel (512): depois que o histórico acaba, a volta continua exata na emenda.
+  const std::string text = bookText(6, 60000);
   FakeFlow f(text);
   const auto p = readerParams();
   ReaderSession rs(f, kFont, p, kNoHyph);
-  ASSERT_STATUS(Status::Ok, rs.openAt(static_cast<Offset>(text.size() / 3)));
-  const int n = 25;
+  ASSERT_STATUS(Status::Ok, rs.openAt(static_cast<Offset>(text.size() / 8)));
+  const int n = ReaderSession::kHistory + 9;
   std::vector<Offset> starts{rs.position().offset};
   for (int i = 0; i < n; ++i) {
     ASSERT_STATUS(Status::Ok, rs.next());
@@ -195,6 +195,85 @@ static void test_long_walk_beyond_history_keeps_continuity() {
     TEST_ASSERT_EQUAL_UINT32(cur, rs.page().end);
     if (n - i <= ReaderSession::kHistory) TEST_ASSERT_EQUAL_UINT32(starts[static_cast<size_t>(i)], rs.position().offset);
   }
+}
+
+static void test_offset_ring_push_pop_bottom_and_overflow() {
+  cyd::reader::OffsetRing<4> r;
+  TEST_ASSERT_EQUAL_UINT16(0, r.size());
+  for (Offset v = 1; v <= 6; ++v) r.push(v);  // cheio: 1 e 2 descartados
+  TEST_ASSERT_TRUE(r.full());
+  TEST_ASSERT_EQUAL_UINT32(6, r.top());
+  TEST_ASSERT_EQUAL_UINT32(3, r.bottom());
+  TEST_ASSERT_FALSE(r.pushBottom(99));  // cheio: não cabe embaixo
+  r.pop();
+  r.pop();
+  TEST_ASSERT_EQUAL_UINT32(4, r.top());
+  TEST_ASSERT_TRUE(r.pushBottom(2));
+  TEST_ASSERT_TRUE(r.pushBottom(1));
+  TEST_ASSERT_EQUAL_UINT16(4, r.size());
+  const Offset expect[] = {4, 3, 2, 1};
+  for (Offset e : expect) {
+    TEST_ASSERT_EQUAL_UINT32(e, r.top());
+    r.pop();
+  }
+  TEST_ASSERT_EQUAL_UINT16(0, r.size());
+  r.pop();  // vazio: não quebra
+  TEST_ASSERT_EQUAL_UINT16(0, r.size());
+}
+
+static void test_extend_back_matches_page_backward_after_open() {
+  // Aberto no meio (sem histórico): as páginas pré-calculadas por extendBack são exatamente as que o
+  // prev() por pageBackward daria, e o prev() passa a usá-las.
+  const std::string text = bookText(11, 3000);
+  FakeFlow f(text);
+  const auto p = readerParams();
+  ReaderSession ref(f, kFont, p, kNoHyph);
+  ASSERT_STATUS(Status::Ok, ref.openAt(static_cast<Offset>(text.size() / 2)));
+  std::vector<Offset> expected;
+  for (int i = 0; i < 8; ++i) {
+    ASSERT_STATUS(Status::Ok, ref.prev());
+    expected.push_back(ref.position().offset);
+  }
+  ReaderSession rs(f, kFont, p, kNoHyph);
+  ASSERT_STATUS(Status::Ok, rs.openAt(static_cast<Offset>(text.size() / 2)));
+  const Offset opened = rs.position().offset;
+  for (int i = 0; i < 8; ++i) ASSERT_STATUS(Status::Ok, rs.extendBack());
+  TEST_ASSERT_EQUAL_UINT16(8, rs.historySize());
+  TEST_ASSERT_EQUAL_UINT32(opened, rs.position().offset);  // a página na tela não muda
+  for (int i = 0; i < 8; ++i) {
+    const Offset cur = rs.position().offset;
+    ASSERT_STATUS(Status::Ok, rs.prev());
+    TEST_ASSERT_EQUAL_UINT32(cur, rs.page().end);
+    TEST_ASSERT_EQUAL_UINT32(expected[static_cast<size_t>(i)], rs.position().offset);
+  }
+  TEST_ASSERT_EQUAL_UINT16(0, rs.historySize());
+  // Avançar de novo refaz as mesmas páginas até a de abertura.
+  for (int i = 6; i >= 0; --i) {
+    ASSERT_STATUS(Status::Ok, rs.next());
+    TEST_ASSERT_EQUAL_UINT32(expected[static_cast<size_t>(i)], rs.position().offset);
+  }
+  ASSERT_STATUS(Status::Ok, rs.next());
+  TEST_ASSERT_EQUAL_UINT32(opened, rs.position().offset);
+}
+
+static void test_extend_back_stops_at_book_start_and_mixes_with_history() {
+  const std::string text = bookText(12, 900);
+  FakeFlow f(text);
+  const auto p = readerParams();
+  ReaderSession rs(f, kFont, p, kNoHyph);
+  ASSERT_STATUS(Status::Ok, rs.openAt(0));
+  ASSERT_STATUS(Status::End, rs.extendBack());  // 1ª página: nada antes
+  for (int i = 0; i < 3; ++i) ASSERT_STATUS(Status::Ok, rs.next());
+  ASSERT_STATUS(Status::Ok, rs.openAt(rs.position().offset));  // reabre: histórico zerado
+  int added = 0;
+  while (rs.extendBack() == Status::Ok) ++added;
+  TEST_ASSERT_TRUE(added >= 1 && added <= 4);
+  TEST_ASSERT_EQUAL_UINT16(static_cast<uint16_t>(added), rs.historySize());
+  ASSERT_STATUS(Status::End, rs.extendBack());
+  for (int i = 0; i < added; ++i) ASSERT_STATUS(Status::Ok, rs.prev());
+  TEST_ASSERT_EQUAL_UINT32(0, rs.position().offset);
+  TEST_ASSERT_TRUE(rs.page().atStart);
+  ASSERT_STATUS(Status::End, rs.prev());
 }
 
 static void test_open_at_mid_line_adjusts_back_to_line_start() {
@@ -518,6 +597,9 @@ int main(int, char**) {
   RUN_TEST(test_back_10_forward_10_after_open_mid_file_without_history);
   RUN_TEST(test_back_to_start_of_book_then_forward_returns_to_same_page);
   RUN_TEST(test_long_walk_beyond_history_keeps_continuity);
+  RUN_TEST(test_offset_ring_push_pop_bottom_and_overflow);
+  RUN_TEST(test_extend_back_matches_page_backward_after_open);
+  RUN_TEST(test_extend_back_stops_at_book_start_and_mixes_with_history);
   RUN_TEST(test_open_at_mid_line_adjusts_back_to_line_start);
   RUN_TEST(test_open_resets_history);
   RUN_TEST(test_io_error_keeps_current_page);

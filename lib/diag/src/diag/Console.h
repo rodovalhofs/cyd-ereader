@@ -21,7 +21,7 @@ class LineReader {
   bool lastCr_ = false;
 };
 
-enum class CmdKind : uint8_t { None, Help, Heap, Irq, Sleep, Bench, BenchBack, Tap, Shot, Put, Ldr, Font, Unknown };
+enum class CmdKind : uint8_t { None, Help, Heap, Irq, Sleep, Bench, BenchBack, Tap, Shot, Put, Ldr, Font, Glyphs, Unknown };
 
 // Memória da fonte de leitura (comando "fonte"): flash = lida direto da flash (padrão 0.3.0); ram = cópia na RAM
 // (o caminho da 0.2.0, para a comparação A/B com a bancada).
@@ -38,6 +38,7 @@ struct Command {
   uint32_t bytes = 0;    // put: tamanho do arquivo (1..kPutMax)
   char md5[33] = {0};    // put: MD5 em hexadecimal minúsculo (32 dígitos)
   FontMem fontMem = FontMem::Flash;  // fonte
+  bool fastGlyphs = true;            // glifos rapido|lgfx
   static constexpr uint32_t kPutMax = 16u * 1024u * 1024u;
   static constexpr uint32_t kScreenW = 240, kScreenH = 320;  // limites do tap (retrato)
 };
@@ -49,6 +50,7 @@ struct Command {
 //   tap <x> <y>                           toque injetado (0 <= x < 240, 0 <= y < 320)
 //   put <caminho> <bytes> <md5>           grava um arquivo no cartão (o binário vem depois, em blocos)
 //   fonte <flash|ram>                     memória da fonte de leitura (A/B da bancada)
+//   glifos <rapido|lgfx>                  desenho dos glifos da página (A/B da bancada; não é gravado)
 // O caminho pode ter espaços (os números são lidos do fim da linha) ou vir entre aspas.
 // false em erro de sintaxe (kind = Unknown para comando desconhecido). Linha vazia -> true, kind None.
 bool parseCommand(const char* line, Command& out);

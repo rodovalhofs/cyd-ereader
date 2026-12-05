@@ -5,6 +5,7 @@
 #include <fstream>
 #include <vector>
 
+#include "font/GlyphBlit.h"
 #include "font/VlwMetrics.h"
 #include "store/FileSystem.h"
 
@@ -75,6 +76,65 @@ const char* kFixture = "test/fixtures/unit/font/teste-16.vlw";
 
 void setUp() {}
 void tearDown() {}
+
+// ---- GlyphBlit (desenho rápido da página de leitura) ----
+
+void test_vlw_glyph_header_reads_big_endian_fields() {
+  const auto v = makeVlw({{'A', 12, 9, 10, 11, -1}, {'B', 7, 5, 6, 7, 2}});
+  cyd::font::VlwGlyph g{};
+  TEST_ASSERT_TRUE(cyd::font::vlwGlyphHeader(v.data(), uint32_t(v.size()), 1, g));
+  TEST_ASSERT_EQUAL_UINT32('B', g.cp);
+  TEST_ASSERT_EQUAL_INT32(7, g.height);
+  TEST_ASSERT_EQUAL_INT32(5, g.width);
+  TEST_ASSERT_EQUAL_INT32(6, g.advance);
+  TEST_ASSERT_EQUAL_INT32(7, g.dY);
+  TEST_ASSERT_EQUAL_INT32(2, g.dX);
+  TEST_ASSERT_TRUE(cyd::font::vlwGlyphHeader(v.data(), uint32_t(v.size()), 0, g));
+  TEST_ASSERT_EQUAL_INT32(-1, g.dX);
+  TEST_ASSERT_FALSE(cyd::font::vlwGlyphHeader(v.data(), 24 + 28 + 10, 1, g));  // tabela cortada
+}
+
+void test_blend_lut_matches_lovyangfx_formula() {
+  uint16_t lut[256];
+  // Preto sobre branco (claro) e o inverso (escuro), sem troca de bytes.
+  cyd::font::buildBlendLut565(0x0000, 0xFFFF, lut, false);
+  TEST_ASSERT_EQUAL_HEX16(0x0000, lut[255]);
+  TEST_ASSERT_EQUAL_HEX16(0xFFFF, lut[0]);  // p = 1: (0 + 255 * 256) >> 8 = 255
+  // alfa 128: p = 129, canal = 255 * 128 >> 8 = 127 -> r5 15, g6 31, b5 15
+  TEST_ASSERT_EQUAL_HEX16(uint16_t((15 << 11) | (31 << 5) | 15), lut[128]);
+  cyd::font::buildBlendLut565(0xFFFF, 0x0000, lut, false);
+  TEST_ASSERT_EQUAL_HEX16(0xFFFF, lut[255]);
+  for (int a = 1; a < 255; ++a) TEST_ASSERT_TRUE((lut[a] >> 11) >= (lut[a - 1] >> 11));  // monotônico
+  // Troca de bytes (sprite de 16 bits da LovyanGFX).
+  uint16_t sw[256];
+  cyd::font::buildBlendLut565(0x1234, 0xABCD, sw, true);
+  cyd::font::buildBlendLut565(0x1234, 0xABCD, lut, false);
+  for (int a = 0; a < 256; ++a) TEST_ASSERT_EQUAL_HEX16(uint16_t((lut[a] >> 8) | (lut[a] << 8)), sw[a]);
+}
+
+void test_blit_alpha8_clips_and_skips_zero_alpha() {
+  uint16_t lut[256];
+  for (int i = 0; i < 256; ++i) lut[i] = uint16_t(1000 + i);
+  const uint8_t a[2 * 3] = {0, 10, 255,  //
+                            20, 0, 30};
+  uint16_t dst[4 * 3];
+  for (auto& p : dst) p = 7;
+  cyd::font::blitAlpha8(dst, 4, 3, 1, 1, a, 3, 2, lut);
+  const uint16_t expect[4 * 3] = {7, 7, 7, 7,  //
+                                  7, 7, 1010, 1255,  //
+                                  7, 1020, 7, 1030};
+  TEST_ASSERT_EQUAL_HEX16_ARRAY(expect, dst, 12);
+  // Recorte: canto fora pela esquerda/topo e pela direita/baixo.
+  for (auto& p : dst) p = 7;
+  cyd::font::blitAlpha8(dst, 4, 3, -2, -1, a, 3, 2, lut);  // só a coluna 2 da linha 1 cai em (0, 0)
+  TEST_ASSERT_EQUAL_HEX16(1030, dst[0]);
+  for (int i = 1; i < 12; ++i) TEST_ASSERT_EQUAL_HEX16(7, dst[i]);
+  for (auto& p : dst) p = 7;
+  cyd::font::blitAlpha8(dst, 4, 3, 3, 2, a, 3, 2, lut);  // só (0, 0) do glifo, que tem alfa 0
+  for (int i = 0; i < 12; ++i) TEST_ASSERT_EQUAL_HEX16(7, dst[i]);
+  cyd::font::blitAlpha8(dst, 4, 3, 10, 10, a, 3, 2, lut);  // inteiro fora: nada
+  for (int i = 0; i < 12; ++i) TEST_ASSERT_EQUAL_HEX16(7, dst[i]);
+}
 
 void test_fixture_glyph_count_and_advances() {
   BytesFile f(readFixture(kFixture));
@@ -213,6 +273,9 @@ void test_line_metrics_follow_loader_rule() {
 
 int main() {
   UNITY_BEGIN();
+  RUN_TEST(test_vlw_glyph_header_reads_big_endian_fields);
+  RUN_TEST(test_blend_lut_matches_lovyangfx_formula);
+  RUN_TEST(test_blit_alpha8_clips_and_skips_zero_alpha);
   RUN_TEST(test_fixture_glyph_count_and_advances);
   RUN_TEST(test_fixture_missing_glyph_uses_substitute);
   RUN_TEST(test_substitute_prefers_fffd_then_question_then_space);
