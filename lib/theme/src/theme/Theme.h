@@ -1,6 +1,6 @@
 // Temas da interface (fase 2b): paleta + estilo da moldura desenhada por código, os 7 temas embutidos, o
 // parser do theme.txt e as regras das imagens opcionais do SD (/.cyd/themes/<tema>/). Puro (sem Arduino):
-// o desenho fica em src/ui (Widgets/Theme). Formato documentado em docs/temas.md.
+// o desenho fica em src/ui (Widgets/Theme). Formato documentado em docs/themes.md.
 //
 // Regras: a página de leitura NUNCA usa imagem de tema (só as cores de leitura); os temas imitam o estilo
 // de sistemas conhecidos (cores, barras de título, botões, gradientes, cantos) sem logotipos nem marcas.
@@ -73,7 +73,7 @@ bool parseColor(const char* s, uint16_t& out);
 // Mistura linear de duas cores RGB565 (t em 0..255: 0 = a, 255 = b).
 uint16_t mix565(uint16_t a, uint16_t b, uint8_t t);
 
-// Aplica um theme.txt (chave=valor, ver docs/temas.md) sobre `io`. Chaves desconhecidas e valores inválidos
+// Aplica um theme.txt (chave=valor, ver docs/themes.md) sobre `io`. Chaves desconhecidas e valores inválidos
 // são ignorados (vale o que já estava). "base=<id>" (se vier, recomeça de um tema embutido) precisa ser a
 // 1ª chave com efeito. Devolve Ok, ou Corrupt se nada no texto foi reconhecido.
 Status applyThemeTxt(const char* text, size_t len, ThemeSpec& io);

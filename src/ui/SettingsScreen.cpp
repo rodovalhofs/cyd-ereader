@@ -408,8 +408,9 @@ Nav SettingsScreen::tapAppearance(int16_t x, int16_t y) {
       strlcpy(ctx_.settings.theme, t.id, sizeof ctx_.settings.theme);
       dirty();
       ctx_.changes |= chg::kSave;
-      loadTheme(ctx_.sd.mounted() ? &ctx_.sd : nullptr, ctx_.settings.theme);  // + theme.txt e imagens
     }
+    // Sempre recarrega (mesmo tema): relê o theme.txt e as imagens trocadas no cartão.
+    loadTheme(ctx_.sd.mounted() ? &ctx_.sd : nullptr, ctx_.settings.theme);
     go(Section::Root);
     return Nav::None;
   }

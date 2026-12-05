@@ -37,7 +37,8 @@ python tools/ota/serial_ota.py --port COM5 flash .pio/build/cyd2usb/firmware.bin
 | `lib/` | Hardware-independent modules (text, layout, reader, library, storage…), unit-tested on the PC |
 | `test/` | Unity test suites and fixtures |
 | `tools/` | Font generator, test corpus generators, serial updater |
-| `data/fonts/` | Reading fonts (`.vlw`) to copy to the microSD card |
+| `docs/` | Public documentation (for example, [theme customization](docs/themes.md)) |
+| `data/fonts/` | Font license and `.vlw` files for the optional microSD override and the `cyd2usb_legacy` build (the reading fonts are built into the firmware since 0.3.0) |
 
 ## Pull requests
 
