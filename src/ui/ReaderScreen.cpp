@@ -265,6 +265,19 @@ Status ReaderScreen::renderCurrent(TurnTimes& t) {
   return Status::Ok;
 }
 
+void ReaderScreen::drawCaptureBand(uint8_t k) {
+  if (!session_) return;
+  const layout::Page& page = session_->page();
+  const layout::PageText* text = nullptr;
+#if !CYD_PERF_LEGACY
+  if (s_pageText.matches(page)) text = &s_pageText;
+#endif
+  // A faixa da página vai para o sprite da faixa 0 (o mesmo buffer da captura); o menu, desenhado por
+  // gfx() (sprite virtual da captura), cai por cima, recortado na mesma faixa.
+  renderer_.drawBand(page, text, *flow_, params_, session_->permille(), k, ctx_.display.bandSprite(0));
+  if (menuOpen_) drawMenu();
+}
+
 Status ReaderScreen::redraw() {
   if (!session_) return Status::NotFound;
   menuOpen_ = false;

@@ -420,9 +420,18 @@ void App::handleTap(int16_t x, int16_t y, uint32_t tapMs) {
 }
 
 void App::pollTouch(uint32_t nowMs) {
-  const bool pressed = touch_.pressed();
+  bool pressed = touch_.pressed();
   int16_t x = 0, y = 0;
-  const bool valid = pressed && touch_.read(x, y);
+  bool valid = pressed && touch_.read(x, y);
+  if (inj_.down) {  // toque injetado (comando "tap"): o dedo "fica" no ponto até downUntilMs
+    if (int32_t(nowMs - inj_.downUntilMs) < 0) {
+      pressed = valid = true;
+      x = inj_.x;
+      y = inj_.y;
+    } else {
+      inj_.down = false;
+    }
+  }
   if (valid) {
     lastX_ = x;
     lastY_ = y;
@@ -443,6 +452,10 @@ void App::pollTouch(uint32_t nowMs) {
       swallow_ = false;
       // O tempo de virada conta do 1º instante solto (inclui a confirmação da soltura).
       if (!swallowed) handleTap(lastX_, lastY_, tapGate_.releaseMs());
+      if (inj_.pending) {
+        inj_.pending = false;
+        Serial.printf("TAP fim x=%d y=%d engolido=%d tela=%s\n", lastX_, lastY_, int(swallowed), screenName());
+      }
       return;
     }
   }

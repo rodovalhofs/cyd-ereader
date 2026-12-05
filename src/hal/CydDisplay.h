@@ -50,7 +50,18 @@ class CydDisplay {
   void beginFrame();  // mantém a transação SPI aberta durante uma página (o barramento é exclusivo)
   void endFrame();
 
-  lgfx::LGFX_Device& gfx() { return lcd_; }
+  // Superfície de desenho das telas: o painel, ou o sprite da captura durante um "shot" (beginCapture).
+  lgfx::LovyanGFX& gfx() { return capturing_ ? static_cast<lgfx::LovyanGFX&>(cap_) : static_cast<lgfx::LovyanGFX&>(lcd_); }
+  lgfx::LGFX_Device& device() { return lcd_; }  // toque, calibração (sempre o painel)
+
+  // Captura da tela (comando "shot"): durante beginCapture(k)/endCapture(), gfx() desenha num sprite virtual
+  // de 240x320 cujo buffer é a faixa 0 deslocada de k faixas para trás, com recorte nas linhas
+  // [40k, 40k + 40): redesenhar a tela inteira preenche só a faixa 0 com a faixa k, sem tocar no painel.
+  // captureBand() = os 240x40 pixels, RGB565 big-endian (ordem do painel). Precisa de bandCount() > 0.
+  void beginCapture(uint8_t k);
+  void endCapture();
+  bool capturing() const { return capturing_; }
+  const uint8_t* captureBand() const { return reinterpret_cast<const uint8_t*>(bands_[0]); }
 
   void setBacklight(uint8_t pct);  // 0..100
   uint8_t backlight() const { return backlightPct_; }
@@ -66,6 +77,8 @@ class CydDisplay {
 
   CydLgfx lcd_;
   lgfx::LGFX_Sprite sprites_[2];
+  lgfx::LGFX_Sprite cap_;
+  bool capturing_ = false;
   uint16_t* bands_[2] = {nullptr, nullptr};
   uint8_t bandCount_ = 0;
   PanelProfile profile_ = PanelProfile::St7789;

@@ -32,6 +32,20 @@ const char* trimEnd(const char* b, const char* e) {
   return e;
 }
 
+// Caminho em [b, e), possivelmente entre aspas.
+bool parsePath(const char* b, const char* e, Command& out) {
+  if (b < e && *b == '"') {
+    ++b;
+    if (e - b < 1 || e[-1] != '"') return false;
+    --e;
+  }
+  const size_t len = size_t(e - b);
+  if (len == 0 || len >= sizeof out.path) return false;
+  std::memcpy(out.path, b, len);
+  out.path[len] = '\0';
+  return true;
+}
+
 bool parseBench(const char* b, const char* e, Command& out) {
   // Números do fim: n [deslocamento].
   uint32_t nums[2];
@@ -48,17 +62,53 @@ bool parseBench(const char* b, const char* e, Command& out) {
   out.pages = count == 2 ? nums[1] : nums[0];
   out.offset = count == 2 ? nums[0] : 0;
   if (out.pages == 0 || out.pages > Command::kMaxPages) return false;
-  // Caminho: [b, e), possivelmente entre aspas.
-  if (b < e && *b == '"') {
-    ++b;
-    if (e - b < 1 || e[-1] != '"') return false;
-    --e;
+  return parsePath(b, e, out);
+}
+
+bool isHex(char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'); }
+
+// put <caminho> <bytes> <md5>: o MD5 e o tamanho saem do fim da linha; o resto é o caminho (absoluto).
+bool parsePut(const char* b, const char* e, Command& out) {
+  e = trimEnd(b, e);
+  const char* t = lastTokenStart(b, e);
+  if (t == b || e - t != 32) return false;
+  for (const char* p = t; p < e; ++p) {
+    if (!isHex(*p)) return false;
+    out.md5[p - t] = (*p >= 'A' && *p <= 'F') ? char(*p - 'A' + 'a') : *p;
   }
-  const size_t len = size_t(e - b);
-  if (len == 0 || len >= sizeof out.path) return false;
-  std::memcpy(out.path, b, len);
-  out.path[len] = '\0';
+  out.md5[32] = '\0';
+  e = trimEnd(b, t);
+  t = lastTokenStart(b, e);
+  if (t == b || !parseU32(t, e, out.bytes)) return false;
+  if (out.bytes == 0 || out.bytes > Command::kPutMax) return false;
+  e = trimEnd(b, t);
+  if (!parsePath(b, e, out)) return false;
+  if (out.path[0] != '/') return false;
+  // Sem ".." (nada fora do cartão montado) e sem barra no fim (precisa ser um arquivo).
+  for (const char* p = out.path; *p; ++p)
+    if (p[0] == '.' && p[1] == '.' && (p == out.path || p[-1] == '/') && (p[2] == '/' || p[2] == '\0')) return false;
+  return out.path[std::strlen(out.path) - 1] != '/';
+}
+
+// Inteiro decimal sem sinal em [b, e) < lim.
+bool parseCoord(const char* b, const char* e, uint32_t lim, int16_t& out) {
+  uint32_t v;
+  if (!parseU32(b, e, v) || v >= lim) return false;
+  out = int16_t(v);
   return true;
+}
+
+// tap <x> <y>
+bool parseTap(const char* b, const char* e, Command& out) {
+  e = trimEnd(b, e);
+  const char* xe = b;
+  while (xe < e && !isSpace(*xe)) ++xe;
+  const char* yb = xe;
+  while (yb < e && isSpace(*yb)) ++yb;
+  const char* ye = yb;
+  while (ye < e && !isSpace(*ye)) ++ye;
+  if (ye != e) return false;  // sobrou texto
+  return parseCoord(b, xe, Command::kScreenW, out.x) && parseCoord(yb, ye, Command::kScreenH, out.y);
 }
 
 }  // namespace
@@ -108,6 +158,32 @@ bool parseCommand(const char* line, Command& out) {
   }
   if (is("sleep")) {
     out.kind = CmdKind::Sleep;
+    return true;
+  }
+  if (is("shot")) {
+    out.kind = CmdKind::Shot;
+    return w == e;
+  }
+  if (is("ldr")) {
+    out.kind = CmdKind::Ldr;
+    return w == e;
+  }
+  if (is("tap")) {
+    out.kind = CmdKind::Tap;
+    return parseTap(w, e, out);
+  }
+  if (is("put")) {
+    out.kind = CmdKind::Put;
+    if (parsePut(w, e, out)) return true;
+    out.path[0] = '\0';
+    return false;
+  }
+  if (is("fonte")) {
+    out.kind = CmdKind::Font;
+    const size_t m = size_t(e - w);
+    if (m == 5 && std::memcmp(w, "flash", 5) == 0) out.fontMem = FontMem::Flash;
+    else if (m == 3 && std::memcmp(w, "ram", 3) == 0) out.fontMem = FontMem::Ram;
+    else return false;
     return true;
   }
   if (is("bench") || is("benchb")) {

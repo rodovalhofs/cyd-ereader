@@ -12,7 +12,7 @@ bool CydTouch::begin(NvsStore& nvs) {
   pinMode(board::kTouchIrq, INPUT);  // só entrada; pull-up externo R3 (ADR-0010)
   uint16_t cal[NvsStore::kTouchCalWords];
   calibrated_ = nvs.loadTouchCal(cal);
-  if (calibrated_) display_.gfx().setTouchCalibrate(cal);
+  if (calibrated_) display_.device().setTouchCalibrate(cal);
   return calibrated_;
 }
 
@@ -20,7 +20,7 @@ bool CydTouch::pressed() const { return digitalRead(board::kTouchIrq) == LOW; }
 
 bool CydTouch::read(int16_t& x, int16_t& y) {
   lgfx::touch_point_t tp;
-  if (display_.gfx().getTouch(&tp, 1) == 0) return false;
+  if (display_.device().getTouch(&tp, 1) == 0) return false;
   if (tp.x < 0 || tp.y < 0 || tp.x >= CydDisplay::kW || tp.y >= CydDisplay::kH) return false;
   x = tp.x;
   y = tp.y;
@@ -29,7 +29,7 @@ bool CydTouch::read(int16_t& x, int16_t& y) {
 
 bool CydTouch::calibrate(NvsStore& nvs, uint32_t fg565, uint32_t bg565) {
   uint16_t cal[NvsStore::kTouchCalWords];
-  auto& g = display_.gfx();
+  auto& g = display_.device();
   g.calibrateTouch(cal, lgfx::rgb565_t(uint16_t(fg565)), lgfx::rgb565_t(uint16_t(bg565)), 15);
   calibrated_ = true;
   return nvs.saveTouchCal(cal);
@@ -40,13 +40,13 @@ void CydTouch::prepareForDeepSleep() {
   // habilitado). Uma leitura bruta garante esse estado mesmo se o toque nunca foi lido neste boot.
   // (Conferir no datasheet do XPT2046 — ADR-0010.)
   lgfx::touch_point_t tp;
-  auto cfg = display_.gfx().touch()->config();
+  auto cfg = display_.device().touch()->config();
   // Com pin_int configurado a leitura é pulada quando não há toque; força a transação desligando-o.
   auto forced = cfg;
   forced.pin_int = -1;
-  display_.gfx().touch()->config(forced);
-  display_.gfx().getTouchRaw(&tp, 1);
-  display_.gfx().touch()->config(cfg);
+  display_.device().touch()->config(forced);
+  display_.device().getTouchRaw(&tp, 1);
+  display_.device().touch()->config(cfg);
 
   // Bug do "Dormir" sem despertar pelo toque: no sono profundo os pinos do SPI por software do toque
   // soltam (flutuam). Com o CS flutuando baixo, ruído no CLK grava comandos-lixo no XPT2046 (ex.: PD=11,

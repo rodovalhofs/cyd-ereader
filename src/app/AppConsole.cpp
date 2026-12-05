@@ -2,15 +2,23 @@
 //   bench  <caminho> <n> [deslocamento]  abre o livro e vira n páginas para a frente
 //   benchb <caminho> <n> [deslocamento]  idem e depois n para trás
 //   heap | irq | sleep | help
+//   tap <x> <y>                          toque injetado, pelo mesmo caminho do toque real
+//   shot                                 captura da tela (linhas SHOT; tools/ota/shot.py monta o PNG)
+//   put <caminho> <bytes> <md5>          grava um arquivo no cartão (blocos com ACK, como o OTA)
+//   ldr                                  leitura do sensor de luz e brilho automático
+//   fonte <flash|ram>                    memória da fonte de leitura (A/B da bancada)
 // Saída em linhas "CHAVE k=v ..." fáceis de copiar (docs/teste-hardware.md). A bancada roda no laço, bloqueando
 // até terminar (toques nesse intervalo são ignorados), não grava nada do estado de leitura (progresso,
 // last.txt) e, no fim, volta à tela e ao livro que estavam antes.
 #include <Arduino.h>
+#include <MD5Builder.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "app/App.h"
 #include "diag/LatencyHistogram.h"
+#include "diag/ShotCodec.h"
 #include "perf_flags.h"
 
 namespace cyd::app {
@@ -112,9 +120,10 @@ void App::serialTick(SerialScope scope) {
       continue;
     }
     const bool limited = c.kind == diag::CmdKind::Bench || c.kind == diag::CmdKind::BenchBack ||
-                         c.kind == diag::CmdKind::Sleep;
+                         c.kind == diag::CmdKind::Sleep || c.kind == diag::CmdKind::Tap ||
+                         c.kind == diag::CmdKind::Put || c.kind == diag::CmdKind::Font;
     if (scope == SerialScope::NoReader && limited) {
-      Serial.println("ERRO ocupado (calibracao do toque): so PING | OTA | REBOOT | help | heap | irq");
+      Serial.println("ERRO ocupado (calibracao do toque): so PING | OTA | REBOOT | help | heap | irq | shot | ldr");
       continue;
     }
     runCommand(c);
@@ -129,11 +138,30 @@ void App::runCommand(const diag::Command& c) {
     case diag::CmdKind::Help:
       Serial.println(
           "comandos: bench <caminho> <n> [deslocamento] | benchb <caminho> <n> [deslocamento] | heap | irq | sleep "
-          "| help");
+          "| tap <x> <y> | shot | put <caminho> <bytes> <md5> | ldr | fonte <flash|ram> | help");
       Serial.println("  bench: abre o livro (deslocamento 0 = inicio) e vira n paginas (n <= 65535); benchb volta n");
       Serial.println("  a bancada nao grava progresso nem last.txt e volta a tela anterior no fim");
       Serial.println("  irq: nivel do GPIO36 (PENIRQ do toque); sleep: o mesmo que \"Dormir\" no menu");
+      Serial.println("  tap <x> <y>: toque injetado em coordenadas de tela (0-239, 0-319); responde TAP ok e TAP fim");
+      Serial.println("  shot: captura a tela (SHOT BEGIN/linhas/END crc32; tools/ota/shot.py monta o PNG)");
+      Serial.println("  put <caminho> <bytes> <md5>: grava arquivo no cartao (PUT READY/ACK/OK; serial_ota.py put)");
+      Serial.println("  ldr: sensor de luz (GPIO34) e brilho automatico; fonte <flash|ram>: memoria da fonte (A/B)");
       Serial.println("  OTA: PING | OTA <bytes> <md5> | REBOOT (tools/ota/serial_ota.py)");
+      return;
+    case diag::CmdKind::Tap:
+      injectTap(c.x, c.y);
+      return;
+    case diag::CmdKind::Shot:
+      runShot();
+      return;
+    case diag::CmdKind::Put:
+      runPut(c);
+      return;
+    case diag::CmdKind::Ldr:
+      printLdr();
+      return;
+    case diag::CmdKind::Font:
+      setFontMemory(c.fontMem == diag::FontMem::Ram);
       return;
     case diag::CmdKind::Heap:
       printHeap();
@@ -272,6 +300,188 @@ void App::restoreAfterBench(Screen prevScreen, const char* prevPath, uint32_t pr
   }
   Serial.printf("BENCH fim restaurado=%s livro=%d\n", reopened || !prevPath ? "sim" : "parcial",
                 int(reader_.isOpen()));
+}
+
+const char* App::screenName() const {
+  switch (screen_) {
+    case Screen::None: return "nenhuma";
+    case Screen::NoCard: return "sem_cartao";
+    case Screen::Library: return "biblioteca";
+    case Screen::Reader: return "leitura";
+    case Screen::Diagnostic: return "diagnostico";
+    case Screen::Message: return "mensagem";
+    case Screen::AutoTurn: return "virada_automatica";
+  }
+  return "?";
+}
+
+// ---- tap: toque injetado ---------------------------------------------------------------------------
+// O dedo "fica" no ponto por kInjectDownMs e depois "solta": o pollTouch vê pressed + ponto válido, o
+// TapGate emite Press (política de energia, toque que só acorda a tela) e, após a confirmação da soltura,
+// Tap (handleTap da tela atual) — exatamente o caminho do toque real, só sem o SPI do XPT2046.
+void App::injectTap(int16_t x, int16_t y) {
+  constexpr uint32_t kInjectDownMs = 40;
+  if (screen_ == Screen::None) {
+    Serial.println("TAP erro=sem_tela");
+    return;
+  }
+  if (inj_.down || inj_.pending) {
+    Serial.println("TAP erro=ocupado (toque anterior em andamento)");
+    return;
+  }
+  if (tapGate_.down()) tapGate_.cancel();  // um toque real pela metade não se mistura com o injetado
+  inj_.x = x;
+  inj_.y = y;
+  inj_.down = true;
+  inj_.pending = true;
+  inj_.downUntilMs = millis() + kInjectDownMs;
+  Serial.printf("TAP ok x=%d y=%d tela=%s\n", x, y, screenName());
+}
+
+// ---- shot: captura da tela -------------------------------------------------------------------------
+// Redesenha a tela atual em 8 faixas de 240x40 no buffer da faixa 0 (CydDisplay::beginCapture) e transmite
+// cada linha comprimida (diag::ShotCodec). O painel não é tocado; o MISO da ST7789 não é usado.
+void App::drawForCapture(uint8_t band) {
+  auto& g = display_.gfx();
+  switch (screen_) {
+    case Screen::Reader:
+    case Screen::AutoTurn: reader_.drawCaptureBand(band); break;
+    case Screen::Library: library_.draw(); break;
+    case Screen::Diagnostic: diag_.draw(); break;
+    case Screen::Message: message_.draw(); break;
+    case Screen::NoCard: noCard_.draw(); break;
+    case Screen::None: g.fillScreen(TFT_BLACK); break;
+  }
+}
+
+void App::runShot() {
+  if (display_.bandCount() == 0) {
+    Serial.println("SHOT erro=display");
+    return;
+  }
+  constexpr uint16_t kW = hal::CydDisplay::kW, kH = hal::CydDisplay::kH, kBand = hal::CydDisplay::kBandH;
+  static uint8_t s_rle[diag::rleWorstCase(kW)];
+  static char s_b64[diag::base64Len(sizeof s_rle) + 1];
+  const uint32_t t0 = millis();
+  Serial.printf("SHOT BEGIN w=%u h=%u fmt=rgb565be-rle tela=%s\n", unsigned(kW), unsigned(kH), screenName());
+  uint32_t crc = 0;
+  for (uint8_t k = 0; k < kH / kBand; ++k) {
+    display_.beginCapture(k);
+    drawForCapture(k);
+    display_.endCapture();
+    const uint8_t* band = display_.captureBand();
+    for (uint16_t r = 0; r < kBand; ++r) {
+      const uint8_t* px = band + size_t(r) * kW * 2;
+      crc = diag::crc32Update(crc, px, size_t(kW) * 2);
+      const size_t n = diag::rleEncodeRow(px, kW, s_rle, sizeof s_rle);
+      diag::base64Encode(s_rle, n, s_b64, sizeof s_b64);
+      Serial.printf("SHOT %u %s\n", unsigned(k * kBand + r), s_b64);
+    }
+  }
+  Serial.printf("SHOT END crc32=%08lx linhas=%u ms=%lu\n", (unsigned long)crc, unsigned(kH),
+                (unsigned long)(millis() - t0));
+  noteSerialActivity(SerialScope::Full);  // a transmissão leva ~10 s: a tela não escurece no meio do teste
+}
+
+// ---- put: gravar um arquivo no cartão --------------------------------------------------------------
+// Protocolo (mesmo esquema do OTA, src/app/SerialOta.h):
+//   PC -> "put <caminho> <bytes> <md5>"   placa -> "PUT READY" | "PUT FAIL <motivo>"
+//   PC -> blocos de até 2.048 B; após cada bloco "PUT ACK <total>"
+//   fim -> "PUT OK <bytes>" | "PUT FAIL <motivo>"
+// Grava em <caminho>.part e só troca pelo destino se o MD5 bater (o destino antigo continua até lá).
+void App::runPut(const diag::Command& c) {
+  constexpr size_t kChunk = SerialOta::kChunk;
+  constexpr uint32_t kTimeoutMs = 10000;
+  if (!sd_.mounted()) {
+    Serial.println("PUT FAIL sem_cartao");
+    return;
+  }
+  if (reader_.isOpen() && strcmp(reader_.path(), c.path) == 0) {
+    Serial.println("PUT FAIL livro_aberto");
+    return;
+  }
+  char part[diag::Command::kPathMax + 8];
+  snprintf(part, sizeof part, "%s.part", c.path);
+  char dir[diag::Command::kPathMax];
+  strlcpy(dir, c.path, sizeof dir);
+  char* slash = strrchr(dir, '/');
+  if (slash && slash != dir) {
+    *slash = '\0';
+    if (!sd_.mkdirs(dir)) {
+      Serial.println("PUT FAIL mkdir");
+      return;
+    }
+  }
+  std::unique_ptr<store::File> f = sd_.open(part, store::OpenMode::WriteTruncate);
+  uint8_t* buf = static_cast<uint8_t*>(malloc(kChunk));
+  if (!f || !buf) {
+    free(buf);
+    Serial.printf("PUT FAIL %s\n", f ? "sem_memoria" : "abrir");
+    return;
+  }
+  // Cabeçalho terminado em CR: o LF do CRLF ainda vem e não é o 1º byte do arquivo (como no OTA).
+  if (serialIn_.endedWithCr()) {
+    const uint32_t t0 = millis();
+    while (Serial.available() <= 0 && millis() - t0 < 50) delay(1);
+    if (Serial.available() > 0 && Serial.peek() == '\n') Serial.read();
+  }
+  MD5Builder md5;
+  md5.begin();
+  Serial.println("PUT READY");
+  uint32_t total = 0;
+  const char* fail = nullptr;
+  while (total < c.bytes && !fail) {
+    const size_t want = (c.bytes - total) < kChunk ? (c.bytes - total) : kChunk;
+    size_t got = 0;
+    uint32_t last = millis();
+    while (got < want) {
+      const int n = Serial.read(buf + got, want - got);
+      if (n > 0) {
+        got += size_t(n);
+        last = millis();
+      } else if (millis() - last > kTimeoutMs) {
+        fail = "timeout";
+        break;
+      } else {
+        delay(1);
+      }
+    }
+    if (fail) break;
+    if (f->write(buf, got) != int32_t(got)) {
+      fail = "escrita";
+      break;
+    }
+    md5.add(buf, got);
+    total += uint32_t(got);
+    Serial.printf("PUT ACK %lu\n", (unsigned long)total);
+  }
+  free(buf);
+  if (!fail && !f->flush()) fail = "flush";
+  f.reset();  // fecha antes de renomear
+  if (!fail) {
+    md5.calculate();
+    if (strcmp(md5.toString().c_str(), c.md5) != 0) fail = "md5";
+  }
+  if (!fail) {
+    if (sd_.exists(c.path) && !sd_.remove(c.path)) fail = "remover_antigo";
+    else if (!sd_.rename(part, c.path)) fail = "renomear";
+  }
+  if (fail) {
+    sd_.remove(part);
+    Serial.printf("PUT FAIL %s em %lu\n", fail, (unsigned long)total);
+  } else {
+    Serial.printf("PUT OK %lu\n", (unsigned long)total);
+  }
+  noteSerialActivity(SerialScope::Full);
+}
+
+void App::printLdr() {
+  Serial.printf("LDR bruto=%u brilho=%u\n", unsigned(power_.readLdrRaw()), unsigned(display_.backlight()));
+}
+
+void App::setFontMemory(bool ram) {
+  (void)ram;
+  Serial.println("FONTE erro=nao_disponivel");
 }
 
 }  // namespace cyd::app

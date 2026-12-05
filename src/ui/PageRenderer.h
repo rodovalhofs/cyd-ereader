@@ -29,8 +29,13 @@ class PageRenderer {
   PageRenderer(hal::CydDisplay& display, ReadingFont& font) : display_(display), font_(font) {}
   // text = cache da página (nullptr ou de outra página -> lê do fluxo). A FlowSource pode ser
   // reposicionada; quem chama não deve depender da posição dela.
+  // maxY: só as faixas que começam acima de maxY são desenhadas e enviadas (menu de leitura aberto na parte de
+  // baixo: a página aparece em cima sem apagar o menu).
   RenderTimes render(const layout::Page& page, const layout::PageText* text, flow::FlowSource& flow,
-                     const layout::Params& params, uint16_t permille);
+                     const layout::Params& params, uint16_t permille, uint16_t maxY = 0xFFFF);
+  // Desenha só a faixa k (y0 = 40k) no sprite dado, sem enviar (captura de tela pelo comando "shot").
+  void drawBand(const layout::Page& page, const layout::PageText* text, flow::FlowSource& flow,
+                const layout::Params& params, uint16_t permille, uint8_t k, lgfx::LGFX_Sprite& spr);
 
  private:
   hal::CydDisplay& display_;

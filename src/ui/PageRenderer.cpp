@@ -27,37 +27,44 @@ class SpriteSink : public layout::GlyphSink {
 
 }  // namespace
 
+void PageRenderer::drawBand(const layout::Page& page, const layout::PageText* text, flow::FlowSource& flow,
+                            const layout::Params& p, uint16_t permille, uint8_t k, lgfx::LGFX_Sprite& spr) {
+  const uint16_t bandH = hal::CydDisplay::kBandH;
+  const uint16_t y0 = uint16_t(k * bandH);
+  const int32_t footerTop = int32_t(p.height) - p.footerHeight;
+  spr.fillScreen(color::kBg);
+  spr.setFont(font_.gfxFont());
+  spr.setTextSize(1);
+  spr.setTextColor(color::kFg, color::kBg);
+  SpriteSink sink(spr);
+  // Erro de E/S só é possível relendo do fluxo (sem cache): a faixa sai com o que deu para desenhar e o
+  // próximo next()/prev() reporta o erro ao leitor.
+  layout::drawBand(page, text, flow, font_.metrics(), p, int16_t(y0), bandH, sink);
+  if (p.footerHeight > 0 && footerTop < int32_t(y0) + bandH && int32_t(p.height) > int32_t(y0)) {
+    char footer[8];
+    snprintf(footer, sizeof footer, str::kPercentFmt, unsigned(reader::footerPercent(permille, page.atEnd)));
+    spr.setFont(uiFont());
+    spr.setTextColor(color::kMuted, color::kBg);
+    spr.setTextDatum(lgfx::textdatum_t::top_center);
+    const int32_t fy = footerTop + (int32_t(p.footerHeight) - uiLineHeight()) / 2 - y0;
+    spr.drawString(footer, hal::CydDisplay::kW / 2, fy);
+    spr.setTextDatum(lgfx::textdatum_t::top_left);
+  }
+}
+
 RenderTimes PageRenderer::render(const layout::Page& page, const layout::PageText* text, flow::FlowSource& flow,
-                                 const layout::Params& p, uint16_t permille) {
+                                 const layout::Params& p, uint16_t permille, uint16_t maxY) {
   RenderTimes t;
   if (display_.bandCount() == 0) return t;  // display não iniciou (o App já parou em erro): nada a desenhar
   const uint16_t bandH = hal::CydDisplay::kBandH;
   const uint16_t screenH = hal::CydDisplay::kH;
-  const int32_t footerTop = int32_t(p.height) - p.footerHeight;
-  char footer[8];
-  snprintf(footer, sizeof footer, str::kPercentFmt, unsigned(reader::footerPercent(permille, page.atEnd)));
 
   display_.beginFrame();
-  for (uint16_t y0 = 0, k = 0; y0 < screenH; y0 += bandH, ++k) {
+  for (uint16_t y0 = 0, k = 0; y0 < screenH && y0 < maxY; y0 += bandH, ++k) {
     uint32_t t0 = micros();
     const uint8_t bi = uint8_t(k % display_.bandCount());
     lgfx::LGFX_Sprite& spr = display_.bandSprite(bi);
-    spr.fillScreen(color::kBg);
-    spr.setFont(font_.gfxFont());
-    spr.setTextSize(1);
-    spr.setTextColor(color::kFg, color::kBg);
-    SpriteSink sink(spr);
-    // Erro de E/S só é possível relendo do fluxo (sem cache): a faixa sai com o que deu para desenhar e o
-    // próximo next()/prev() reporta o erro ao leitor.
-    layout::drawBand(page, text, flow, font_.metrics(), p, int16_t(y0), bandH, sink);
-    if (p.footerHeight > 0 && footerTop < int32_t(y0) + bandH && int32_t(p.height) > int32_t(y0)) {
-      spr.setFont(uiFont());
-      spr.setTextColor(color::kMuted, color::kBg);
-      spr.setTextDatum(lgfx::textdatum_t::top_center);
-      const int32_t fy = footerTop + (int32_t(p.footerHeight) - uiLineHeight()) / 2 - y0;
-      spr.drawString(footer, hal::CydDisplay::kW / 2, fy);
-      spr.setTextDatum(lgfx::textdatum_t::top_left);
-    }
+    drawBand(page, text, flow, p, permille, uint8_t(k), spr);
     const uint32_t t1 = micros();
     t.drawUs += t1 - t0;
     display_.pushBand(y0, bi);

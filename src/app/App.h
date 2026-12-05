@@ -64,6 +64,16 @@ class App {
   void noteSerialActivity(SerialScope scope);
   void runCommand(const diag::Command& c);
   void runBench(const diag::Command& c);
+  // Teste remoto (docs/teste-hardware.md §15): tap injeta um toque que passa pelo mesmo caminho do toque
+  // real (TapGate -> política de energia -> tela); shot redesenha a tela em faixas e a transmite; put grava
+  // um arquivo no cartão com o protocolo em blocos e ACK do OTA.
+  void injectTap(int16_t x, int16_t y);
+  void runShot();
+  void drawForCapture(uint8_t band);
+  void runPut(const diag::Command& c);
+  void printLdr();
+  void setFontMemory(bool ram);
+  const char* screenName() const;
   void restoreAfterBench(Screen prevScreen, const char* prevPath, uint32_t prevOffset);
   void printHeap();
   void printIrq();
@@ -114,6 +124,13 @@ class App {
   reader::TapGate tapGate_;
   bool swallow_ = false;  // toque que só acordou a tela (RF-48) ou parou a virada automática
   int16_t lastX_ = 0, lastY_ = 0;
+  // Toque injetado pelo comando "tap": dedo "apoiado" até downUntilMs, depois solto (o TapGate confirma).
+  struct InjectedTap {
+    bool down = false;     // simulando o dedo na tela
+    bool pending = false;  // ainda não virou Tap (avisa "TAP fim" quando virar)
+    int16_t x = 0, y = 0;
+    uint32_t downUntilMs = 0;
+  } inj_;
 
   // Virada automática (M-09).
   uint32_t lastAutoMs_ = 0;

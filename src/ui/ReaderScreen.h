@@ -70,6 +70,8 @@ class ReaderScreen {
   // Bancada: uma virada sem toque, com a divisão dos tempos. End na 1ª/última página (nada muda).
   Status benchTurn(bool forward, TurnTimes& out);
   const OpenTimes& lastOpenTimes() const { return openTimes_; }
+  // Captura (comando "shot"): desenha a faixa k da página atual (e o menu, se aberto) no buffer da captura.
+  void drawCaptureBand(uint8_t k);
 
   const char* path() const { return path_; }
   store::BookId bookId() const { return id_; }

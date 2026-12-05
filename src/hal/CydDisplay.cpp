@@ -179,6 +179,23 @@ uint8_t CydDisplay::rotation() const { return const_cast<CydLgfx&>(lcd_).getRota
 
 void CydDisplay::waitDma() { lcd_.waitDMA(); }
 
+void CydDisplay::beginCapture(uint8_t k) {
+  lcd_.waitDMA();  // a faixa 0 pode estar indo para o painel
+  // Ponteiro "virtual" do sprite de 240x320: a linha 40k cai no início da faixa 0. Só as linhas do recorte
+  // são escritas, todas dentro dos 19.200 B da faixa (o resto do buffer virtual nunca é tocado).
+  const uintptr_t base = reinterpret_cast<uintptr_t>(bands_[0]) - uintptr_t(k) * kBandBytes;
+  cap_.setColorDepth(16);
+  cap_.setBuffer(reinterpret_cast<void*>(base), kW, kH, 16);
+  cap_.setClipRect(0, int32_t(k) * kBandH, kW, kBandH);
+  cap_.fillScreen(TFT_BLACK);  // recortado: limpa só a faixa
+  capturing_ = true;
+}
+
+void CydDisplay::endCapture() {
+  capturing_ = false;
+  cap_.clearClipRect();
+}
+
 void CydDisplay::beginFrame() {
   if (!frameOpen_) {
     lcd_.startWrite();
