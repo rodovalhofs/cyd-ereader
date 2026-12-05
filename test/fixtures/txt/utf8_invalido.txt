@@ -1,0 +1,12 @@
+Arquivo com sequÃªncias UTF-8 invÃ¡lidas (RF-05). Cada linha descreve o defeito.
+1) continuacao solta: [€] [¿]
+2) inicio de 2 bytes sem continuacao: cora[Ã]o
+3) overlong de '/' (C0 AF): [À¯]
+4) overlong de NUL (C0 80): [À€]
+5) surrogate codificado (ED A0 80): [í €]
+6) bytes proibidos F5, FE, FF: [õ] [ş] [ÿ]
+7) 4 bytes truncado (F0 9F 98): [ğŸ˜]
+8) acima de U+10FFFF (F4 90 80 80): [ô€€]
+9) 3 bytes truncado no meio de palavra: aâ€Ã§Ã£o
+10) texto vÃ¡lido depois dos erros: aÃ§Ã£o, coraÃ§Ã£o, â€œaspasâ€, ÅÃ³dÅº.
+11) sequencia truncada no fim do arquivo (sem quebra de linha): fimâ€

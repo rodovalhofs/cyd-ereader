@@ -1,0 +1,381 @@
+// test_reader — §16.5 item 6: ReaderSession (RF-07, RF-10), ProgressSaver (RF-08), classifyTap.
+#include <unity.h>
+#include <string>
+#include <vector>
+#include "../fixtures/unit/layout/FakeFlow.h"
+#include "layout/Hyphenator.h"
+#include "layout/Layout.h"
+#include "reader/ProgressSaver.h"
+#include "reader/ReaderSession.h"
+#include "reader/TapZone.h"
+
+using cyd::Status;
+using cyd::flow::Offset;
+using cyd::reader::Position;
+using cyd::reader::ProgressSaver;
+using cyd::reader::ReaderSession;
+using cyd::reader::TapZone;
+using testfake::FakeFlow;
+using testfake::PropMetrics;
+
+void setUp() {}
+void tearDown() {}
+
+static PropMetrics kFont;
+static cyd::layout::NoHyphenation kNoHyph;
+
+static cyd::layout::Params readerParams() {
+  cyd::layout::Params p{};
+  p.width = 240;
+  p.height = 320;
+  p.marginL = p.marginR = 10;
+  p.marginT = 10;
+  p.marginB = 6;
+  p.footerHeight = 18;
+  p.lineSpacingPct = 120;
+  p.indentPx = 16;
+  p.paragraphGapPx = 6;  // altura das janelas depende da 1ª linha: exercita a assimetria ida/volta
+  p.justify = false;
+  return p;
+}
+
+static std::string bookText(uint32_t seed, uint32_t words) {
+  testfake::Rng r(seed);
+  return testfake::randomText(r, words);
+}
+
+#define ASSERT_STATUS(expected, actual) TEST_ASSERT_EQUAL(static_cast<int>(expected), static_cast<int>(actual))
+
+// ---------- ReaderSession ----------
+
+static void test_empty_file_is_empty() {
+  FakeFlow f("");
+  const auto p = readerParams();
+  ReaderSession rs(f, kFont, p, kNoHyph);
+  ASSERT_STATUS(Status::Empty, rs.openAt(0));
+  ASSERT_STATUS(Status::Empty, rs.next());
+  ASSERT_STATUS(Status::Empty, rs.prev());
+}
+
+static void test_permille_zero_on_first_page_and_1000_on_last() {
+  FakeFlow f(bookText(1, 1500));
+  const auto p = readerParams();
+  ReaderSession rs(f, kFont, p, kNoHyph);
+  ASSERT_STATUS(Status::Ok, rs.openAt(0));
+  TEST_ASSERT_EQUAL_UINT16(0, rs.permille());
+  TEST_ASSERT_TRUE(rs.page().atStart);
+  ASSERT_STATUS(Status::End, rs.prev());  // 1ª página: prev não muda nada
+  TEST_ASSERT_EQUAL_UINT32(0, rs.position().offset);
+  int pages = 1;
+  uint16_t last = 0;
+  while (rs.next() == Status::Ok) {
+    ++pages;
+    if (!rs.page().atEnd) {
+      TEST_ASSERT_TRUE(rs.permille() < 1000);
+      TEST_ASSERT_TRUE(rs.permille() >= last);  // cresce com o deslocamento
+      last = rs.permille();
+    }
+  }
+  TEST_ASSERT_TRUE(pages > 20);
+  TEST_ASSERT_TRUE(rs.page().atEnd);
+  TEST_ASSERT_EQUAL_UINT16(1000, rs.permille());
+  TEST_ASSERT_EQUAL_UINT32(f.size(), rs.page().end);
+  // next na última página: End e a página não muda.
+  const Offset lastStart = rs.position().offset;
+  ASSERT_STATUS(Status::End, rs.next());
+  TEST_ASSERT_EQUAL_UINT32(lastStart, rs.position().offset);
+  TEST_ASSERT_EQUAL_UINT16(1000, rs.permille());
+}
+
+// Avança n, volta n; os inícios na volta são os mesmos da ida (RF-07).
+static void forwardThenBack(ReaderSession& rs, int n) {
+  std::vector<Offset> starts{rs.position().offset};
+  for (int i = 0; i < n; ++i) {
+    ASSERT_STATUS(Status::Ok, rs.next());
+    starts.push_back(rs.position().offset);
+  }
+  for (int i = n - 1; i >= 0; --i) {
+    ASSERT_STATUS(Status::Ok, rs.prev());
+    TEST_ASSERT_EQUAL_UINT32(starts[static_cast<size_t>(i)], rs.position().offset);
+    TEST_ASSERT_EQUAL_UINT32(starts[static_cast<size_t>(i) + 1], rs.page().end);
+  }
+}
+
+static void test_forward_10_back_10_same_start() {
+  FakeFlow f(bookText(2, 2000));
+  const auto p = readerParams();
+  ReaderSession rs(f, kFont, p, kNoHyph);
+  ASSERT_STATUS(Status::Ok, rs.openAt(0));
+  forwardThenBack(rs, 10);
+  TEST_ASSERT_EQUAL_UINT32(0, rs.position().offset);
+}
+
+static void test_forward_10_back_10_after_open_mid_file_without_history() {
+  const std::string text = bookText(3, 3000);
+  FakeFlow f(text);
+  const auto p = readerParams();
+  ReaderSession rs(f, kFont, p, kNoHyph);
+  ASSERT_STATUS(Status::Ok, rs.openAt(static_cast<Offset>(text.size() / 2)));
+  const Offset opened = rs.position().offset;
+  forwardThenBack(rs, 10);
+  TEST_ASSERT_EQUAL_UINT32(opened, rs.position().offset);
+}
+
+static void test_back_10_forward_10_after_open_mid_file_without_history() {
+  // Sem histórico: prev usa pageBackward; a volta é contínua (a página anterior termina onde a atual
+  // começa) e avançar de novo repete exatamente as mesmas páginas.
+  const std::string text = bookText(4, 3000);
+  FakeFlow f(text);
+  const auto p = readerParams();
+  ReaderSession rs(f, kFont, p, kNoHyph);
+  ASSERT_STATUS(Status::Ok, rs.openAt(static_cast<Offset>(text.size() / 2)));
+  std::vector<Offset> starts{rs.position().offset};
+  for (int i = 0; i < 10; ++i) {
+    const Offset cur = rs.position().offset;
+    ASSERT_STATUS(Status::Ok, rs.prev());
+    TEST_ASSERT_EQUAL_UINT32(cur, rs.page().end);
+    starts.push_back(rs.position().offset);
+  }
+  for (int i = 9; i >= 0; --i) {
+    ASSERT_STATUS(Status::Ok, rs.next());
+    TEST_ASSERT_EQUAL_UINT32(starts[static_cast<size_t>(i)], rs.position().offset);
+  }
+}
+
+static void test_back_to_start_of_book_then_forward_returns_to_same_page() {
+  // Aberto na 3ª linha: a página anterior é curta ([0, início)) e avançar volta à mesma página.
+  const std::string text = bookText(5, 800);
+  FakeFlow f(text);
+  const auto p = readerParams();
+  Offset third = 0;
+  {
+    cyd::layout::Line l{};
+    Offset cur = 0;
+    bool fob = true;
+    for (int i = 0; i < 3; ++i) {
+      ASSERT_STATUS(Status::Ok, cyd::layout::nextLine(f, kFont, p, kNoHyph, cur, fob, l));
+      cur = l.end;
+      fob = l.lastOfBlock;
+    }
+    third = l.start;
+  }
+  ReaderSession rs(f, kFont, p, kNoHyph);
+  ASSERT_STATUS(Status::Ok, rs.openAt(third));
+  TEST_ASSERT_EQUAL_UINT32(third, rs.position().offset);
+  TEST_ASSERT_TRUE(rs.permille() > 0);
+  ASSERT_STATUS(Status::Ok, rs.prev());
+  TEST_ASSERT_EQUAL_UINT32(0, rs.position().offset);
+  TEST_ASSERT_EQUAL_UINT8(2, rs.page().count);
+  TEST_ASSERT_EQUAL_UINT16(0, rs.permille());
+  ASSERT_STATUS(Status::End, rs.prev());
+  ASSERT_STATUS(Status::Ok, rs.next());
+  TEST_ASSERT_EQUAL_UINT32(third, rs.position().offset);
+}
+
+static void test_long_walk_beyond_history_keeps_continuity() {
+  // Mais viradas que o anel (16): depois que o histórico acaba, a volta continua exata na emenda.
+  const std::string text = bookText(6, 4000);
+  FakeFlow f(text);
+  const auto p = readerParams();
+  ReaderSession rs(f, kFont, p, kNoHyph);
+  ASSERT_STATUS(Status::Ok, rs.openAt(static_cast<Offset>(text.size() / 3)));
+  const int n = 25;
+  std::vector<Offset> starts{rs.position().offset};
+  for (int i = 0; i < n; ++i) {
+    ASSERT_STATUS(Status::Ok, rs.next());
+    starts.push_back(rs.position().offset);
+  }
+  for (int i = n - 1; i >= 0; --i) {
+    const Offset cur = rs.position().offset;
+    ASSERT_STATUS(Status::Ok, rs.prev());
+    TEST_ASSERT_EQUAL_UINT32(cur, rs.page().end);
+    if (n - i <= ReaderSession::kHistory) TEST_ASSERT_EQUAL_UINT32(starts[static_cast<size_t>(i)], rs.position().offset);
+  }
+}
+
+static void test_open_at_mid_line_adjusts_back_to_line_start() {
+  const std::string text = bookText(7, 600);
+  FakeFlow f(text);
+  const auto p = readerParams();
+  ReaderSession rs(f, kFont, p, kNoHyph);
+  for (Offset pos : {Offset(1), Offset(57), Offset(text.size() / 2), Offset(text.size() - 1)}) {
+    ASSERT_STATUS(Status::Ok, rs.openAt(pos));
+    const auto& pg = rs.page();
+    // A 1ª linha da página contém pos: começa nele ou antes (ou, se pos cair em espaço/linha em branco
+    // sem item, logo depois, só com espaço em branco no meio).
+    TEST_ASSERT_TRUE(pos < pg.lines[0].end);
+    if (pg.start > pos) {
+      for (Offset q = pos; q < pg.start; ++q) TEST_ASSERT_TRUE(text[q] == ' ' || text[q] == '\n');
+    }
+    Offset ls = 0;
+    ASSERT_STATUS(Status::Ok, cyd::layout::lineStartContaining(f, kFont, p, kNoHyph, pos, ls));
+    TEST_ASSERT_EQUAL_UINT32(ls, rs.position().offset);
+    TEST_ASSERT_EQUAL_UINT16(0, rs.position().chapter);
+  }
+}
+
+static void test_open_resets_history() {
+  const std::string text = bookText(8, 2000);
+  FakeFlow f(text);
+  const auto p = readerParams();
+  ReaderSession rs(f, kFont, p, kNoHyph);
+  ASSERT_STATUS(Status::Ok, rs.openAt(0));
+  for (int i = 0; i < 5; ++i) ASSERT_STATUS(Status::Ok, rs.next());
+  ASSERT_STATUS(Status::Ok, rs.openAt(static_cast<Offset>(text.size() / 2)));
+  const Offset cur = rs.position().offset;
+  ASSERT_STATUS(Status::Ok, rs.prev());  // não pode usar o histórico do começo do livro
+  TEST_ASSERT_EQUAL_UINT32(cur, rs.page().end);
+}
+
+static void test_io_error_keeps_current_page() {
+  const std::string text = bookText(9, 1500);
+  FakeFlow f(text);
+  const auto p = readerParams();
+  ReaderSession rs(f, kFont, p, kNoHyph);
+  ASSERT_STATUS(Status::Ok, rs.openAt(0));
+  const Offset start = rs.position().offset;
+  const Offset end = rs.page().end;
+  f.failFrom(end + 1);
+  ASSERT_STATUS(Status::IoError, rs.next());
+  TEST_ASSERT_EQUAL_UINT32(start, rs.position().offset);
+  TEST_ASSERT_EQUAL_UINT32(end, rs.page().end);
+}
+
+static void test_property_random_walk_is_continuous_and_reversible() {
+  // Passeio aleatório (semente fixa) por vários livros e geometrias: toda virada é contínua
+  // (prev termina onde a atual começava; next começa onde a atual terminava) e uma virada desfeita
+  // logo em seguida volta exatamente à mesma página.
+  testfake::Rng r(42u);
+  for (int book = 0; book < 12; ++book) {
+    const std::string text = bookText(100 + static_cast<uint32_t>(book), 300 + r.below(1500));
+    FakeFlow f(text, book % 2 ? FakeFlow::Mode::Raw : FakeFlow::Mode::TxtLike);
+    auto p = readerParams();
+    p.paragraphGapPx = static_cast<uint16_t>(r.below(4) * 5);
+    p.lineSpacingPct = static_cast<uint8_t>(100 + r.below(3) * 20);
+    p.height = static_cast<uint16_t>(120 + r.below(220));
+    ReaderSession rs(f, kFont, p, kNoHyph);
+    ASSERT_STATUS(Status::Ok, rs.openAt(r.below(static_cast<uint32_t>(text.size()))));
+    for (int step = 0; step < 200; ++step) {
+      const bool forward = r.below(2) == 0;
+      const Offset s0 = rs.position().offset, e0 = rs.page().end;
+      const Status st = forward ? rs.next() : rs.prev();
+      if (st == Status::End) {
+        TEST_ASSERT_TRUE(forward ? rs.page().atEnd : rs.page().atStart);
+        TEST_ASSERT_EQUAL_UINT32(s0, rs.position().offset);
+        continue;
+      }
+      ASSERT_STATUS(Status::Ok, st);
+      if (forward) TEST_ASSERT_EQUAL_UINT32(e0, rs.position().offset);
+      else TEST_ASSERT_EQUAL_UINT32(s0, rs.page().end);
+      if (r.below(4) == 0) {  // desfaz
+        ASSERT_STATUS(Status::Ok, forward ? rs.prev() : rs.next());
+        TEST_ASSERT_EQUAL_UINT32(s0, rs.position().offset);
+        TEST_ASSERT_EQUAL_UINT32(e0, rs.page().end);
+      }
+      TEST_ASSERT_TRUE(rs.permille() <= 1000);
+      if (rs.page().atEnd && !rs.page().atStart) TEST_ASSERT_EQUAL_UINT16(1000, rs.permille());
+      if (rs.page().atStart) TEST_ASSERT_EQUAL_UINT16(0, rs.permille());
+    }
+  }
+}
+
+// ---------- percentual do rodapé ----------
+
+// RF-10: 100% só na última página; antes dela, arredonda para baixo e no máximo 99%.
+static void test_footer_percent_reaches_100_only_at_end() {
+  TEST_ASSERT_EQUAL_UINT8(0, cyd::reader::footerPercent(0, false));
+  TEST_ASSERT_EQUAL_UINT8(0, cyd::reader::footerPercent(9, false));
+  TEST_ASSERT_EQUAL_UINT8(42, cyd::reader::footerPercent(425, false));
+  TEST_ASSERT_EQUAL_UINT8(99, cyd::reader::footerPercent(995, false));  // (995+5)/10 daria 100
+  TEST_ASSERT_EQUAL_UINT8(99, cyd::reader::footerPercent(999, false));
+  TEST_ASSERT_EQUAL_UINT8(99, cyd::reader::footerPercent(1000, false));
+  TEST_ASSERT_EQUAL_UINT8(100, cyd::reader::footerPercent(1000, true));
+  TEST_ASSERT_EQUAL_UINT8(100, cyd::reader::footerPercent(0, true));  // livro de uma página só
+}
+
+// ---------- ProgressSaver ----------
+
+// RF-08: gravado ATÉ 3 s depois da virada. O prazo padrão é 2,5 s para sobrar ~0,5 s à própria gravação
+// (troca segura: .tmp + releitura + 2 renomeações) dentro dos 3 s.
+static void test_progress_saver_waits_2500ms_with_simulated_clock() {
+  ProgressSaver ps;
+  TEST_ASSERT_FALSE(ps.dirty());
+  TEST_ASSERT_FALSE(ps.due(100000));
+  ps.onPageShown(Position{0, 500}, 12, 1000);
+  TEST_ASSERT_TRUE(ps.dirty());
+  TEST_ASSERT_FALSE(ps.due(1000));
+  TEST_ASSERT_FALSE(ps.due(3499));
+  TEST_ASSERT_TRUE(ps.due(3500));
+  TEST_ASSERT_EQUAL_UINT32(500, ps.pending().offset);
+  TEST_ASSERT_EQUAL_UINT16(12, ps.pendingPermille());
+  ps.markSaved();
+  TEST_ASSERT_FALSE(ps.dirty());
+  TEST_ASSERT_FALSE(ps.due(10000));
+  // A mesma posição exibida de novo (ex.: redesenho) não gera nova gravação.
+  ps.onPageShown(Position{0, 500}, 12, 11000);
+  TEST_ASSERT_FALSE(ps.due(20000));
+}
+
+static void test_progress_saver_rearms_when_position_changes() {
+  ProgressSaver ps;
+  ps.onPageShown(Position{0, 100}, 1, 0);
+  ps.onPageShown(Position{0, 200}, 2, 2000);  // virou de novo antes do prazo: rearma
+  TEST_ASSERT_FALSE(ps.due(2500));
+  TEST_ASSERT_FALSE(ps.due(4499));
+  TEST_ASSERT_TRUE(ps.due(4500));
+  TEST_ASSERT_EQUAL_UINT32(200, ps.pending().offset);
+  ps.onPageShown(Position{0, 200}, 2, 4000);  // mesma posição: não rearma
+  TEST_ASSERT_TRUE(ps.due(4500));
+  // Volta a uma posição já gravada depois de mudar: precisa gravar de novo.
+  ps.markSaved();
+  ps.onPageShown(Position{0, 100}, 1, 6000);
+  TEST_ASSERT_TRUE(ps.dirty());
+  TEST_ASSERT_TRUE(ps.due(9000));
+}
+
+static void test_progress_saver_survives_millis_wraparound() {
+  ProgressSaver ps(3000);
+  ps.onPageShown(Position{0, 1}, 0, 0xFFFFFF00u);  // 256 ms antes de millis() dar a volta
+  TEST_ASSERT_FALSE(ps.due(0xFFFFFFFFu));
+  TEST_ASSERT_FALSE(ps.due(0x00000AB7u));  // 256 + 2743 = 2999 ms
+  TEST_ASSERT_TRUE(ps.due(0x00000AB8u));   // 3000 ms
+}
+
+// ---------- classifyTap ----------
+
+static void test_classify_tap_horizontal_thirds() {
+  using cyd::reader::classifyTap;
+  TEST_ASSERT_EQUAL(static_cast<int>(TapZone::Prev), static_cast<int>(classifyTap(0, 0, 240, 320)));
+  TEST_ASSERT_EQUAL(static_cast<int>(TapZone::Prev), static_cast<int>(classifyTap(79, 300, 240, 320)));
+  TEST_ASSERT_EQUAL(static_cast<int>(TapZone::Menu), static_cast<int>(classifyTap(80, 10, 240, 320)));
+  TEST_ASSERT_EQUAL(static_cast<int>(TapZone::Menu), static_cast<int>(classifyTap(159, 160, 240, 320)));
+  TEST_ASSERT_EQUAL(static_cast<int>(TapZone::Next), static_cast<int>(classifyTap(160, 0, 240, 320)));
+  TEST_ASSERT_EQUAL(static_cast<int>(TapZone::Next), static_cast<int>(classifyTap(239, 319, 240, 320)));
+  // Fora da tela (calibração imperfeita): vai para a zona da borda mais próxima.
+  TEST_ASSERT_EQUAL(static_cast<int>(TapZone::Prev), static_cast<int>(classifyTap(-5, 0, 240, 320)));
+  TEST_ASSERT_EQUAL(static_cast<int>(TapZone::Next), static_cast<int>(classifyTap(250, 0, 240, 320)));
+  // Paisagem (F5): os terços acompanham a largura.
+  TEST_ASSERT_EQUAL(static_cast<int>(TapZone::Menu), static_cast<int>(classifyTap(150, 0, 320, 240)));
+  TEST_ASSERT_EQUAL(static_cast<int>(TapZone::Next), static_cast<int>(classifyTap(214, 0, 320, 240)));
+}
+
+int main(int, char**) {
+  UNITY_BEGIN();
+  RUN_TEST(test_empty_file_is_empty);
+  RUN_TEST(test_permille_zero_on_first_page_and_1000_on_last);
+  RUN_TEST(test_forward_10_back_10_same_start);
+  RUN_TEST(test_forward_10_back_10_after_open_mid_file_without_history);
+  RUN_TEST(test_back_10_forward_10_after_open_mid_file_without_history);
+  RUN_TEST(test_back_to_start_of_book_then_forward_returns_to_same_page);
+  RUN_TEST(test_long_walk_beyond_history_keeps_continuity);
+  RUN_TEST(test_open_at_mid_line_adjusts_back_to_line_start);
+  RUN_TEST(test_open_resets_history);
+  RUN_TEST(test_io_error_keeps_current_page);
+  RUN_TEST(test_property_random_walk_is_continuous_and_reversible);
+  RUN_TEST(test_footer_percent_reaches_100_only_at_end);
+  RUN_TEST(test_progress_saver_waits_2500ms_with_simulated_clock);
+  RUN_TEST(test_progress_saver_rearms_when_position_changes);
+  RUN_TEST(test_progress_saver_survives_millis_wraparound);
+  RUN_TEST(test_classify_tap_horizontal_thirds);
+  return UNITY_END();
+}

@@ -1,0 +1,44 @@
+Teste de cobertura de caracteres (RNF-11)
+Formato: código inicial da linha seguido de 16 caracteres separados por espaço.
+U+00A0 (espaço inquebrável) e U+00AD (hífen suave) aparecem como estão, sem substituição.
+
+== Latin-1 Supplement (U+00A0 a U+00FF) ==
+U+00A0:   ¡ ¢ £ ¤ ¥ ¦ § ¨ © ª « ¬ ­ ® ¯
+U+00B0: ° ± ² ³ ´ µ ¶ · ¸ ¹ º » ¼ ½ ¾ ¿
+U+00C0: À Á Â Ã Ä Å Æ Ç È É Ê Ë Ì Í Î Ï
+U+00D0: Ð Ñ Ò Ó Ô Õ Ö × Ø Ù Ú Û Ü Ý Þ ß
+U+00E0: à á â ã ä å æ ç è é ê ë ì í î ï
+U+00F0: ð ñ ò ó ô õ ö ÷ ø ù ú û ü ý þ ÿ
+
+== Latin Extended-A (U+0100 a U+017F) ==
+U+0100: Ā ā Ă ă Ą ą Ć ć Ĉ ĉ Ċ ċ Č č Ď ď
+U+0110: Đ đ Ē ē Ĕ ĕ Ė ė Ę ę Ě ě Ĝ ĝ Ğ ğ
+U+0120: Ġ ġ Ģ ģ Ĥ ĥ Ħ ħ Ĩ ĩ Ī ī Ĭ ĭ Į į
+U+0130: İ ı Ĳ ĳ Ĵ ĵ Ķ ķ ĸ Ĺ ĺ Ļ ļ Ľ ľ Ŀ
+U+0140: ŀ Ł ł Ń ń Ņ ņ Ň ň ŉ Ŋ ŋ Ō ō Ŏ ŏ
+U+0150: Ő ő Œ œ Ŕ ŕ Ŗ ŗ Ř ř Ś ś Ŝ ŝ Ş ş
+U+0160: Š š Ţ ţ Ť ť Ŧ ŧ Ũ ũ Ū ū Ŭ ŭ Ů ů
+U+0170: Ű ű Ų ų Ŵ ŵ Ŷ ŷ Ÿ Ź ź Ż ż Ž ž ſ
+
+== Pontuação tipográfica ==
+U+2013: [–] travessão meia-risca (en dash)
+U+2014: [—] travessão (em dash)
+U+2018: [‘] aspa simples de abertura
+U+2019: [’] aspa simples de fechamento / apóstrofo
+U+201C: [“] aspa dupla de abertura
+U+201D: [”] aspa dupla de fechamento
+U+2026: […] reticências
+U+00AB: [«] aspa angular de abertura («)
+U+00BB: [»] aspa angular de fechamento (»)
+U+00AD: [­] hífen suave (invisível salvo na quebra)
+
+== Frases de uso real ==
+“Aspas duplas”, ‘aspas simples’, d’água, «aspas angulares».
+Intervalo 1990–2000 — travessão de diálogo — e reticências…
+Hífen suave: pa­ra­le­le­pí­pe­do, in­cons­ti­tu­cio­cis­si­ma­men­te.
+Espaço inquebrável: 10 km, R$ 1.234,56, Sr. Silva.
+Português: ação, coração, pão, mãe, avô, avó, você, à, é, ü (lingüiça, grafia antiga), Ç, Ã, Õ.
+Outras línguas latinas: Łódź, Kraków, Dvořák, Škoda, Øresund, Ærø, Ğ, ı, İ, ő, ű, ŉ, ſ, ĳ, Œuvre.
+Símbolos Latin-1: © ® ° ± ² ³ µ ¶ · ¹ º ª ¼ ½ ¾ ¿ ¡ × ÷ § ¢ £ ¤ ¥ ¦ ¨ ¯ ´ ¸ ¬
+
+Fim do teste de caracteres.

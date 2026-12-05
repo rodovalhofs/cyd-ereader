@@ -1,0 +1,5 @@
+{
+  "name": "reader",
+  "version": "0.1.0",
+  "dependencies": [{"name":"core"},{"name":"flow"},{"name":"font"},{"name":"layout"},{"name":"store"}]
+}
