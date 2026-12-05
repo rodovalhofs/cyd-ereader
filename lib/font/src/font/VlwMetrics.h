@@ -17,7 +17,7 @@ struct GlyphEntry {
 class VlwMetrics : public FontMetrics {
  public:
   // `table` = memória do chamador, alinhada a 4 bytes, capacidade tableBytes (>= glifos * sizeof(GlyphEntry)).
-  // Corrupt: cabeçalho truncado/inválido. NoMemory: tableBytes insuficiente. IoError: leitura falhou.
+  // Corrupt: cabeçalho truncado/inválido ou arquivo menor que 24 + 28*glifos + soma(w*h) dos bitmaps. NoMemory: tableBytes insuficiente. IoError: leitura falhou.
   Status load(store::File& vlw, uint8_t* table, size_t tableBytes);
   uint32_t glyphCount() const { return count_; }
 

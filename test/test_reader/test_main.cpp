@@ -7,6 +7,7 @@
 #include "layout/Layout.h"
 #include "reader/ProgressSaver.h"
 #include "reader/ReaderSession.h"
+#include "reader/TapGate.h"
 #include "reader/TapZone.h"
 
 using cyd::Status;
@@ -14,7 +15,9 @@ using cyd::flow::Offset;
 using cyd::reader::Position;
 using cyd::reader::ProgressSaver;
 using cyd::reader::ReaderSession;
+using cyd::reader::TapGate;
 using cyd::reader::TapZone;
+using cyd::reader::TurnInterval;
 using testfake::FakeFlow;
 using testfake::PropMetrics;
 
@@ -359,6 +362,71 @@ static void test_classify_tap_horizontal_thirds() {
   TEST_ASSERT_EQUAL(static_cast<int>(TapZone::Next), static_cast<int>(classifyTap(214, 0, 320, 240)));
 }
 
+
+// --- TapGate / TurnInterval (issue #3: soltura confirmada em 10 ms e 120 ms entre viradas) ---
+// Amostra o PENIRQ a cada 2 ms (ritmo com o dedo na tela) de t0 a t1 (exclusivo); devolve o 1º Tap.
+static bool feedUntilTap(TapGate& g, bool pressed, uint32_t t0, uint32_t t1, uint32_t& tapAt) {
+  for (uint32_t t = t0; t < t1; t += 2) {
+    if (g.sample(pressed, true, t) == TapGate::Event::Tap) {
+      tapAt = t;
+      return true;
+    }
+  }
+  return false;
+}
+
+void test_tap_gate_confirms_release_after_10ms() {
+  TapGate g;
+  TEST_ASSERT_EQUAL(int(TapGate::Event::Press), int(g.sample(true, true, 0)));
+  TEST_ASSERT_EQUAL(int(TapGate::Event::None), int(g.sample(true, true, 2)));
+  uint32_t tapAt = 0;
+  TEST_ASSERT_FALSE(feedUntilTap(g, false, 100, 110, tapAt));  // 100..108 ms: ainda não confirmou
+  TEST_ASSERT_TRUE(feedUntilTap(g, false, 110, 120, tapAt));
+  TEST_ASSERT_EQUAL_UINT32(110, tapAt);
+  TEST_ASSERT_EQUAL_UINT32(100, g.releaseMs());  // o tempo de virada conta do 1º instante solto
+  TEST_ASSERT_FALSE(g.down());
+}
+
+void test_tap_gate_bounce_shorter_than_10ms_is_one_tap() {
+  TapGate g;
+  g.sample(true, true, 0);
+  uint32_t tapAt = 0;
+  TEST_ASSERT_FALSE(feedUntilTap(g, false, 50, 58, tapAt));  // solto 8 ms...
+  TEST_ASSERT_EQUAL(int(TapGate::Event::None), int(g.sample(true, false, 58)));  // ...repique (sem ponto válido)
+  TEST_ASSERT_TRUE(feedUntilTap(g, false, 60, 80, tapAt));
+  TEST_ASSERT_EQUAL_UINT32(70, tapAt);
+  TEST_ASSERT_EQUAL_UINT32(60, g.releaseMs());
+  TEST_ASSERT_FALSE(feedUntilTap(g, false, 80, 200, tapAt));  // um toque = um tap
+}
+
+void test_tap_gate_needs_valid_point_to_start_and_cancel_discards() {
+  TapGate g;
+  TEST_ASSERT_EQUAL(int(TapGate::Event::None), int(g.sample(true, false, 0)));  // PENIRQ sem leitura válida
+  uint32_t tapAt = 0;
+  TEST_ASSERT_FALSE(feedUntilTap(g, false, 2, 40, tapAt));
+  g.sample(true, true, 50);
+  g.cancel();  // bancada/calibração: o toque em andamento não vira tap atrasado
+  TEST_ASSERT_FALSE(feedUntilTap(g, false, 52, 100, tapAt));
+}
+
+void test_turn_interval_drops_second_turn_within_120ms() {
+  TurnInterval iv;
+  TEST_ASSERT_TRUE(iv.admit(1000));
+  TEST_ASSERT_FALSE(iv.admit(1119));  // repique que virou 2º tap: descartado
+  TEST_ASSERT_TRUE(iv.admit(1120));
+  TEST_ASSERT_FALSE(iv.admit(1200));  // conta a partir da última virada aceita
+  TEST_ASSERT_TRUE(iv.admit(1240));
+}
+
+void test_turn_interval_first_turn_and_millis_wraparound() {
+  TurnInterval iv;
+  TEST_ASSERT_TRUE(iv.admit(5));  // primeira virada logo após o boot passa
+  TurnInterval w;
+  TEST_ASSERT_TRUE(w.admit(0xFFFFFFF0u));
+  TEST_ASSERT_FALSE(w.admit(0x00000010u));  // 32 ms depois, com a volta do millis()
+  TEST_ASSERT_TRUE(w.admit(0x00000070u));   // 128 ms depois
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_empty_file_is_empty);
@@ -377,5 +445,10 @@ int main(int, char**) {
   RUN_TEST(test_progress_saver_rearms_when_position_changes);
   RUN_TEST(test_progress_saver_survives_millis_wraparound);
   RUN_TEST(test_classify_tap_horizontal_thirds);
+  RUN_TEST(test_tap_gate_confirms_release_after_10ms);
+  RUN_TEST(test_tap_gate_bounce_shorter_than_10ms_is_one_tap);
+  RUN_TEST(test_tap_gate_needs_valid_point_to_start_and_cancel_discards);
+  RUN_TEST(test_turn_interval_drops_second_turn_within_120ms);
+  RUN_TEST(test_turn_interval_first_turn_and_millis_wraparound);
   return UNITY_END();
 }

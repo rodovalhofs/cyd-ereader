@@ -2,11 +2,15 @@
 #include <Arduino.h>
 
 #include "app/App.h"
+#include "app/SerialOta.h"
 
 namespace {
 cyd::app::App g_app;
 }
 
-void setup() { g_app.setup(); }
+void setup() {
+  cyd::app::SerialOta::prepareSerial();  // buffer de recepção maior, antes do Serial.begin() do App
+  g_app.setup();
+}
 
-void loop() { g_app.tick(); }
+void loop() { g_app.tick(); }  // a serial (OTA + console de diagnóstico) é lida em App::tick

@@ -31,7 +31,10 @@ void drawCalibrationIntro(UiContext& ctx) {
   clearScreen(g);
   drawHeader(g, str::kCalTitle);
   useUiFont(g);
-  drawWrapped(g, str::kCalHint, 30, 130, 180, 1);
+  drawWrapped(g, str::kCalHint, 30, 110, 180, 1);
+  g.setTextColor(color::kMuted, color::kBg);
+  drawWrapped(g, str::kCalStart, 30, 200, 180, 1);
+  useUiFont(g);
 }
 
 void NoCardScreen::draw() {
@@ -49,7 +52,16 @@ void NoCardScreen::draw() {
 Nav NoCardScreen::onTap(int16_t x, int16_t y) { return kRetryBtn.contains(x, y) ? Nav::RetryCard : Nav::None; }
 
 void MessageScreen::show(const char* title, const char* text, Nav onOk) {
+  title_ = title;
+  text_ = text;
   onOk_ = onOk;
+  draw();
+}
+
+void MessageScreen::draw() {
+  if (!title_ || !text_) return;
+  const char* title = title_;
+  const char* text = text_;
   auto& g = ctx_.display.gfx();
   clearScreen(g);
   drawHeader(g, title);

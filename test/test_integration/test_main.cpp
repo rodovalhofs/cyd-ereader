@@ -4,6 +4,7 @@
 #include <unity.h>
 
 #include <cstdint>
+#include <cstdio>
 #include <fstream>
 #include <memory>
 #include <string>
@@ -14,6 +15,7 @@
 #include "font/VlwMetrics.h"
 #include "layout/Hyphenator.h"
 #include "layout/Layout.h"
+#include "layout/PageText.h"
 #include "reader/ReaderSession.h"
 #include "store/MemFileSystem.h"
 #include "text/Encoding.h"
@@ -193,6 +195,100 @@ class FlakyFile : public cyd::store::File {
   std::string d_;
   size_t pos_ = 0;
 };
+
+// --- Bancada de regressão do desenho (issue #3) -------------------------------------------------------
+// FlowSource que conta seek/next (o "custo de fluxo" de cada página) e File que conta leituras (proxy das
+// leituras do SD). Janela de 4 KB como no firmware.
+class CountingFlow : public cyd::flow::FlowSource {
+ public:
+  explicit CountingFlow(cyd::flow::FlowSource& f) : f_(f) {}
+  Offset size() const override { return f_.size(); }
+  Status seek(Offset pos) override {
+    ++seeks;
+    return f_.seek(pos);
+  }
+  cyd::flow::Item next() override {
+    ++nexts;
+    return f_.next();
+  }
+  Status lastError() const override { return f_.lastError(); }
+  Offset blockStartAtOrBefore(Offset pos) override { return f_.blockStartAtOrBefore(pos); }
+  uint32_t seeks = 0, nexts = 0;
+
+ private:
+  cyd::flow::FlowSource& f_;
+};
+
+struct RecSink : GlyphSink {
+  std::vector<uint64_t> g;
+  void glyph(uint16_t cp, int16_t x, int16_t y) override {
+    g.push_back((uint64_t(cp) << 32) | (uint64_t(uint16_t(x)) << 16) | uint16_t(y));
+  }
+};
+
+struct BenchTotals {
+  uint32_t pages = 0, legacySeeks = 0, legacyNexts = 0, legacyFileReads = 0;
+  uint32_t cachedSeeks = 0, cachedNexts = 0, cachedFileReads = 0, maxGlyphs = 0;
+};
+
+// Pagina o livro inteiro (ReaderSession, fonte real) e desenha cada página em 8 faixas de 40 px dos dois
+// jeitos: o antigo (linha relida do fluxo a cada faixa) e o cache (uma passada + faixas da memória).
+BenchTotals benchBook(const char* path, ParagraphMode m, Encoding e, bool justify) {
+  RealFont rf;
+  FlakyFile file(readAll(path));
+  static uint8_t win[4096];
+  cyd::flow::TxtFlow flow(file, e, m, win, sizeof win);
+  CountingFlow cf(flow);
+  Params p = screen();
+  p.marginT = 8;
+  p.marginB = 0;
+  p.footerHeight = 22;
+  p.justify = justify;
+  cyd::reader::ReaderSession rs(cf, rf.metrics, p, gNoHyph);
+  TEST_ASSERT_EQUAL(static_cast<int>(Status::Ok), static_cast<int>(rs.openAt(0)));
+  static PageText text;
+  BenchTotals t;
+  for (;;) {
+    const Page& page = rs.page();
+    RecSink legacy, cached;
+    cf.seeks = cf.nexts = 0;
+    file.reads = 0;
+    for (int16_t y0 = 0; y0 < 320; y0 += 40)
+      TEST_ASSERT_EQUAL(static_cast<int>(Status::Ok),
+                        static_cast<int>(drawBand(page, nullptr, cf, rf.metrics, p, y0, 40, legacy)));
+    t.legacySeeks += cf.seeks;
+    t.legacyNexts += cf.nexts;
+    t.legacyFileReads += file.reads;
+
+    cf.seeks = cf.nexts = 0;
+    file.reads = 0;
+    TEST_ASSERT_EQUAL(static_cast<int>(Status::Ok), static_cast<int>(buildPageText(cf, rf.metrics, p, page, text)));
+    for (int16_t y0 = 0; y0 < 320; y0 += 40)
+      TEST_ASSERT_EQUAL(static_cast<int>(Status::Ok),
+                        static_cast<int>(drawBand(page, &text, cf, rf.metrics, p, y0, 40, cached)));
+    TEST_ASSERT_TRUE_MESSAGE(cf.seeks <= 1, "cache: mais de uma passada pelo fluxo na página");
+    t.cachedSeeks += cf.seeks;
+    t.cachedNexts += cf.nexts;
+    t.cachedFileReads += file.reads;
+    for (uint8_t i = 0; i < page.count; ++i) TEST_ASSERT_TRUE_MESSAGE(text.lines[i].complete, "página não coube no cache");
+    if (text.glyphCount > t.maxGlyphs) t.maxGlyphs = text.glyphCount;
+    TEST_ASSERT_TRUE_MESSAGE(legacy.g == cached.g, "cache desenha diferente do caminho antigo");
+    ++t.pages;
+    const Status st = rs.next();
+    if (st == Status::End) break;
+    TEST_ASSERT_EQUAL(static_cast<int>(Status::Ok), static_cast<int>(st));
+    TEST_ASSERT_TRUE_MESSAGE(t.pages < 10000, "laço sem fim");
+  }
+  char msg[200];
+  snprintf(msg, sizeof msg,
+           "%s: %lu pags | por pag: antigo seeks=%.1f next=%.0f leituras=%.2f | cache seeks=%.1f next=%.0f "
+           "leituras=%.2f | glifos max=%lu",
+           path, (unsigned long)t.pages, double(t.legacySeeks) / t.pages, double(t.legacyNexts) / t.pages,
+           double(t.legacyFileReads) / t.pages, double(t.cachedSeeks) / t.pages, double(t.cachedNexts) / t.pages,
+           double(t.cachedFileReads) / t.pages, (unsigned long)t.maxGlyphs);
+  TEST_MESSAGE(msg);
+  return t;
+}
 }  // namespace
 
 void test_conto_no_line_exceeds_width() {
@@ -272,6 +368,31 @@ void test_io_error_during_open_at_fails_fast() {
   TEST_ASSERT_TRUE_MESSAGE(file.reads <= 4, "openAt continuou lendo depois do erro");
 }
 
+// Issue #3: o desenho a partir do cache faz no máximo UMA passada pelo fluxo por página (o antigo relia
+// cada linha em cada faixa que ela cruza) e desenha exatamente os mesmos glifos nas mesmas posições.
+void test_render_cache_one_flow_pass_per_page_whole_books() {
+  struct Case {
+    const char* path;
+    ParagraphMode m;
+    Encoding e;
+  } cases[] = {
+      {"test/fixtures/txt/pt_conto_utf8.txt", kLine, Encoding::Utf8},
+      {"test/fixtures/txt/pt_conto_cp1252.txt", kLine, Encoding::Cp1252},
+      {"test/fixtures/unit/flow/gutenberg-estilo.txt", kBlank, Encoding::Utf8},
+      {"test/fixtures/unit/flow/sem-quebras-20k.txt", kBlank, Encoding::Utf8},
+      {"test/fixtures/txt/palavras_longas.txt", kLine, Encoding::Utf8},
+  };
+  for (const Case& c : cases) {
+    for (bool justify : {false, true}) {
+      const BenchTotals t = benchBook(c.path, c.m, c.e, justify);
+      TEST_ASSERT_TRUE(t.pages >= 2);
+      TEST_ASSERT_TRUE(t.cachedSeeks <= t.pages);
+      TEST_ASSERT_TRUE(t.legacySeeks > t.cachedSeeks);  // o antigo relê (o problema medido)
+      TEST_ASSERT_TRUE(t.cachedNexts < t.legacyNexts);
+    }
+  }
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_conto_no_line_exceeds_width);
@@ -281,5 +402,6 @@ int main(int, char**) {
   RUN_TEST(test_io_error_during_prev_without_history_fails_fast);
   RUN_TEST(test_io_error_during_prev_with_history_fails_fast);
   RUN_TEST(test_io_error_during_open_at_fails_fast);
+  RUN_TEST(test_render_cache_one_flow_pass_per_page_whole_books);
   return UNITY_END();
 }

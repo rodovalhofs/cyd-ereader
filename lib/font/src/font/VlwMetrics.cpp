@@ -43,6 +43,9 @@ Status VlwMetrics::load(store::File& vlw, uint8_t* table, size_t tableBytes) {
   if (count == 0 || hAscent < 0 || hDescent < 0) return Status::Corrupt;
   if (table == nullptr || reinterpret_cast<uintptr_t>(table) % 4 != 0) return Status::NoMemory;
   if (static_cast<uint64_t>(count) * sizeof(GlyphEntry) > tableBytes) return Status::NoMemory;
+  const uint64_t fileBytes = vlw.size();
+  uint64_t needBytes = kHeaderBytes + static_cast<uint64_t>(count) * kGlyphRecBytes;
+  if (needBytes > fileBytes) return Status::Corrupt;
 
   GlyphEntry* out = reinterpret_cast<GlyphEntry*>(table);
   int64_t maxAsc = hAscent, maxDesc = hDescent;
@@ -58,6 +61,8 @@ Status VlwMetrics::load(store::File& vlw, uint8_t* table, size_t tableBytes) {
       const int32_t height = static_cast<int32_t>(be32(r + 4));
       const int32_t adv = static_cast<int32_t>(be32(r + 12));
       const int32_t dY = static_cast<int32_t>(be32(r + 16));
+      // Bitmap de w x h bytes, com as larguras de campo do VLWfont::loadFont (w em 8 bits, h em 16 bits).
+      needBytes += static_cast<uint64_t>(static_cast<uint8_t>(be32(r + 8))) * static_cast<uint16_t>(be32(r + 4));
       if (i > 0 && cp <= out[i - 1].cp) return Status::Corrupt;  // tabela precisa estar em ordem estrita
       out[i].cp = cp;
       out[i].advance = clamp16(adv);
@@ -69,6 +74,8 @@ Status VlwMetrics::load(store::File& vlw, uint8_t* table, size_t tableBytes) {
       }
     }
   }
+  // A LovyanGFX lê os bitmaps desses deslocamentos sem conferir o tamanho: arquivo truncado = Corrupt aqui.
+  if (needBytes > fileBytes) return Status::Corrupt;
   ascent_ = clamp16(maxAsc);
   descent_ = clamp16(maxDesc);
   table_ = out;

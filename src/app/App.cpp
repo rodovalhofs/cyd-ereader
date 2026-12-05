@@ -3,6 +3,8 @@
 #include <Arduino.h>
 #include <string.h>
 
+#include "fw_version.h"
+#include "perf_flags.h"
 #include "store/AtomicWrite.h"
 #include "store/BookFiles.h"
 #include "ui/Strings.h"
@@ -20,8 +22,15 @@ constexpr const char* kFallbackFont = "literata-20.vlw";  // nome gerado em data
 constexpr uint16_t kBatteryLowMv = 3500;                  // parâmetros provisórios (ADR-0010; ajustar na F5)
 constexpr uint16_t kBatteryCriticalMv = 3300;
 constexpr uint8_t kDimPct = 15;
-constexpr uint32_t kPollMs = 10;
+constexpr uint32_t kPollMs = 10;  // laço ocioso (ADR-0010 §9: sem espera ativa)
+// Com o dedo na tela o laço consulta a cada 2 ms (fase 1: 10 ms); a soltura é confirmada após
+// reader::TapGate::kReleaseConfirmMs (10 ms) nos dois builds, e duas viradas por toque ficam a >= 120 ms
+// (reader::TurnInterval) — issue #3, contra a virada dupla por repique.
+constexpr uint32_t kPollDownMs = kPerfLegacy ? 10 : 2;
 constexpr uint32_t kHoldToCalibrateMs = 1500;
+constexpr uint32_t kCalMinIntroMs = 3000;     // instruções da calibração: serial atendida >= 3 s antes
+constexpr uint32_t kTouchReleaseWaitMs = 5000;  // teto de "esperar soltar" (dedo apoiado não trava o laço)
+constexpr uint32_t kDisplayErrSerialGraceMs = 30000;  // falha do display: adia o sono enquanto houver serial
 constexpr uint32_t kAccidentalWakeMs = 3000;
 
 // s -> ms saturando (Settings já limita a 86.400 s; isto só protege contra estouro do uint32).
@@ -59,7 +68,8 @@ void App::setup() {
   bootStartMs_ = millis();
   Serial.begin(115200);
   heap_.mark("H0");
-  Serial.printf("cyd-ereader %s reset=%s\n", CYD_FW_VERSION, hal::PowerHal::resetReasonName());
+  ota_.setBeforeRestart(&App::beforeRestart, this);
+  Serial.printf("cyd-ereader %s reset=%s\n", CYD_FW_BUILD, hal::PowerHal::resetReasonName());
 
   nvs_.begin();
   power_.begin();
@@ -102,31 +112,42 @@ void App::setup() {
 }
 
 // Sem display não há tela para nada (e as faixas não existem: bandCount 0). Pisca o LED vermelho e registra
-// na serial por 60 s; depois dorme só com o BOOT (que reinicia e tenta de novo), para não gastar a bateria.
+// na serial por 60 s, atendendo PING/OTA/REBOOT (gravar outro firmware); enquanto houver tráfego na serial
+// (última linha há menos de 30 s) continua acordado. Depois dorme só com o BOOT (que reinicia e tenta de
+// novo), para não gastar a bateria. Recuperação remota: docs/teste-hardware.md §0.3.1.
 void App::haltDisplayError() {
   constexpr uint32_t kBlinkMs = 250, kBlinkForMs = 60000;
   log_e("display: falha na LovyanGFX; parado em erro (LED vermelho). BOOT reinicia.");
   pinMode(board::kLedR, OUTPUT);
   const uint8_t on = board::kLedActiveLow ? LOW : HIGH, off = board::kLedActiveLow ? HIGH : LOW;
-  for (uint32_t t = 0; t < kBlinkForMs; t += kBlinkMs) {
+  const uint32_t start = millis();
+  for (uint32_t t = 0;; t += kBlinkMs) {
+    const bool blinkDone = millis() - start >= kBlinkForMs;
+    const bool serialRecent = hadSerial_ && millis() - lastSerialMs_ < kDisplayErrSerialGraceMs;
+    if (blinkDone && !serialRecent) break;
     digitalWrite(board::kLedR, ((t / kBlinkMs) & 1) ? off : on);
     if (t % 5000 == 0) Serial.println("ERRO: display nao iniciou (painel? CYD_PANEL_FORCE?)");
-    delay(kBlinkMs);
+    for (uint32_t w = 0; w < kBlinkMs; w += 10) {
+      serialTick(SerialScope::OtaOnly);
+      delay(10);
+    }
   }
   digitalWrite(board::kLedR, off);
   power_.deepSleep(nullptr, false);
 }
 
 bool App::mountCard() {
-  // Arquivos abertos não podem sobreviver a SD.end()/SD.begin(): fecha a fonte de leitura antes.
-  readingFont_.unload();
+  // Arquivos abertos não podem sobreviver a SD.end()/SD.begin(): no modo SD a fonte é fechada antes. Na RAM
+  // não há arquivo aberto e a fonte fica: realocar ~68 KB a cada remontagem fragmenta o heap e pode cair
+  // em silêncio no modo SD (viradas de ~2 s). loadReadingFont só recarrega se o caminho mudou.
+  if (!readingFont_.inRam()) readingFont_.unload();
   const bool ok = sd_.begin();
   if (!ok) log_w("SD: nao montou");
   return ok;
 }
 
 void App::showNoCard() {
-  readingFont_.unload();
+  if (!readingFont_.inRam()) readingFont_.unload();  // na RAM fica para quando o cartão voltar (ver mountCard)
   noCard_.draw();
   screen_ = Screen::NoCard;
 }
@@ -139,14 +160,12 @@ void App::applySettings() {
 }
 
 void App::loadReadingFont() {
+  // Escolhe o arquivo ANTES de carregar: a fonte das configurações, senão a padrão, senão o 1º .vlw da pasta.
   char path[96];
   snprintf(path, sizeof path, "%s/%s", kFontsDir, settings_.readingFont);
-  Status st = readingFont_.load(sd_, path);
-  if (st == Status::NotFound) {
-    snprintf(path, sizeof path, "%s/%s", kFontsDir, kFallbackFont);
-    st = readingFont_.load(sd_, path);
-  }
-  if (st == Status::NotFound) {
+  if (!sd_.exists(path)) snprintf(path, sizeof path, "%s/%s", kFontsDir, kFallbackFont);
+  if (!sd_.exists(path)) {
+    path[0] = '\0';
     // Último recurso: o primeiro .vlw da pasta.
     struct Ctx {
       char name[64];
@@ -162,11 +181,19 @@ void App::loadReadingFont() {
           return true;
         },
         &c);
-    if (c.name[0]) {
-      snprintf(path, sizeof path, "%s/%s", kFontsDir, c.name);
-      st = readingFont_.load(sd_, path);
-    }
+    if (c.name[0]) snprintf(path, sizeof path, "%s/%s", kFontsDir, c.name);
   }
+  if (!path[0]) {
+    readingFont_.unload();
+    log_w("fonte de leitura: nenhum .vlw em %s", kFontsDir);
+    return;
+  }
+  // Remontagem com a mesma fonte já na RAM: nada a fazer (ver mountCard).
+  if (readingFont_.loaded() && readingFont_.inRam() && strcmp(readingFont_.path(), path) == 0) {
+    log_i("fonte de leitura: %s mantida na RAM", path);
+    return;
+  }
+  const Status st = readingFont_.load(sd_, path);
   if (st == Status::Ok) {
     log_i("fonte de leitura: %s (%lu glifos)", path, (unsigned long)readingFont_.glyphCount());
   } else {
@@ -253,7 +280,8 @@ void App::goLibrary(bool allowRemount) {
   bootDone();
 }
 
-void App::openBook(const char* path, bool useOffset, uint32_t offset, uint32_t tapMs, bool refuseProblem) {
+Status App::openBook(const char* path, bool useOffset, uint32_t offset, uint32_t tapMs, bool refuseProblem,
+                     ui::ReaderScreen::OpenMode mode) {
   // Retorno visual imediato (M-04) enquanto o livro abre.
   auto& g = display_.gfx();
   ui::useUiFont(g, ui::color::kHeaderFg, ui::color::kHeaderBg);
@@ -262,31 +290,54 @@ void App::openBook(const char* path, bool useOffset, uint32_t offset, uint32_t t
   ui::useUiFont(g);
 
   const char* msg = nullptr;
-  const Status st = reader_.open(path, useOffset, offset, &msg, refuseProblem);
+  const Status st = reader_.open(path, useOffset, offset, &msg, refuseProblem, mode);
+  const bool normal = mode == ui::ReaderScreen::OpenMode::Normal;
   if (st == Status::Ok) {
     screen_ = Screen::Reader;
-    metrics_.open.add(millis() - tapMs);
+    if (normal) metrics_.open.add(millis() - tapMs);  // M-01 é do toque, não da bancada
     heap_.mark("H4");
     if (!bootDone_) {
       bootDone_ = true;  // boot que retoma direto na página: o tempo vai até a 1ª página
       metrics_.bootMs = millis() - bootStartMs_;
       Serial.printf("BOOT %lu ms (retomada)\n", (unsigned long)metrics_.bootMs);
     }
-    return;
+    return st;
   }
+  if (!normal) return st;  // a bancada decide o que mostrar
   message_.show(ui::str::kErrTitle, msg ? msg : ui::str::kErrOpenFile,
                 st == Status::IoError ? ui::Nav::RetryCard : ui::Nav::Library);
   screen_ = Screen::Message;
+  return st;
+}
+
+// Espera o toque soltar, atendendo a serial (OTA alcançável), com teto: dedo apoiado não trava o laço.
+void App::waitTouchReleased(uint32_t maxMs) {
+  const uint32_t t0 = millis();
+  while (touch_.pressed() && millis() - t0 < maxMs) {
+    serialTick(SerialScope::NoReader);
+    delay(10);
+  }
 }
 
 void App::runCalibration() {
+  tapGate_.cancel();
+  waitTouchReleased(kTouchReleaseWaitMs);  // o toque que pediu a calibração (botão ou gesto no boot)
   ui::drawCalibrationIntro(ctx_);
   if (display_.backlight() == 0) display_.setBacklight(settings_.brightness);
-  delay(1500);
+  // A rotina da LovyanGFX bloqueia até tocar nos 4 alvos (sem serial). Ela só começa com alguém tocando
+  // na tela; até lá (e por pelo menos 3 s, o tempo de ler as instruções) a serial segue atendida:
+  // PING/OTA/REBOOT e help/heap/irq. Placa sem calibração e sem ninguém por perto continua gravável.
+  const uint32_t t0 = millis();
+  for (;;) {
+    serialTick(SerialScope::NoReader);
+    if (millis() - t0 >= kCalMinIntroMs && touch_.pressed()) break;
+    delay(kPollMs);
+  }
+  waitTouchReleased(kTouchReleaseWaitMs);  // o toque que começou não pode virar o 1º alvo
   touch_.calibrate(nvs_, ui::color::kFg, ui::color::kBg);
   // Espera soltar para o último toque da calibração não virar um "tap".
-  while (touch_.pressed()) delay(10);
-  down_ = false;
+  waitTouchReleased(kTouchReleaseWaitMs);
+  tapGate_.cancel();
 }
 
 void App::navigate(ui::Nav nav, uint32_t tapMs) {
@@ -310,7 +361,10 @@ void App::navigate(ui::Nav nav, uint32_t tapMs) {
       return;
     case ui::Nav::Reader:
       if (reader_.isOpen()) {
-        reader_.redraw();
+        if (reader_.redraw() != Status::Ok) {
+          navigate(ui::Nav::CardError, tapMs);
+          return;
+        }
         screen_ = Screen::Reader;
       } else {
         goLibrary();
@@ -334,7 +388,10 @@ void App::navigate(ui::Nav nav, uint32_t tapMs) {
       metrics_.autoTurnFinished = false;
       Serial.printf("AUTOTURN inicio N=%lu periodo=%lu ms\n", (unsigned long)metrics_.autoTurnsTarget,
                     (unsigned long)ui::DiagnosticScreen::kAutoTurnPeriodMs);
-      reader_.redraw();
+      if (reader_.redraw() != Status::Ok) {
+        navigate(ui::Nav::CardError, tapMs);
+        return;
+      }
       screen_ = Screen::AutoTurn;
       lastAutoMs_ = millis();
       return;
@@ -363,28 +420,31 @@ void App::handleTap(int16_t x, int16_t y, uint32_t tapMs) {
 }
 
 void App::pollTouch(uint32_t nowMs) {
-  if (touch_.pressed()) {
-    int16_t x, y;
-    if (touch_.read(x, y)) {
-      if (!down_) {
-        down_ = true;
-        const power::PowerState before = powerState_;
-        powerState_ = policy_.onActivity(nowMs);
-        if (policy_.consumeWakeTouch()) swallow_ = true;  // o toque só acende a tela (RF-48)
-        if (before != powerState_) applyPower(powerState_);
-        if (screen_ == Screen::AutoTurn) swallow_ = false;  // o tap para a virada automática
-      }
-      lastX_ = x;
-      lastY_ = y;
-      releaseCount_ = 0;
-    }
-    return;
+  const bool pressed = touch_.pressed();
+  int16_t x = 0, y = 0;
+  const bool valid = pressed && touch_.read(x, y);
+  if (valid) {
+    lastX_ = x;
+    lastY_ = y;
   }
-  if (down_ && ++releaseCount_ >= 2) {  // ~20 ms solto: fim do toque
-    down_ = false;
-    const bool swallowed = swallow_;
-    swallow_ = false;
-    if (!swallowed) handleTap(lastX_, lastY_, nowMs);
+  switch (tapGate_.sample(pressed, valid, nowMs)) {
+    case reader::TapGate::Event::None:
+      return;
+    case reader::TapGate::Event::Press: {
+      const power::PowerState before = powerState_;
+      powerState_ = policy_.onActivity(nowMs);
+      if (policy_.consumeWakeTouch()) swallow_ = true;  // o toque só acende a tela (RF-48)
+      if (before != powerState_) applyPower(powerState_);
+      if (screen_ == Screen::AutoTurn) swallow_ = false;  // o tap para a virada automática
+      return;
+    }
+    case reader::TapGate::Event::Tap: {
+      const bool swallowed = swallow_;
+      swallow_ = false;
+      // O tempo de virada conta do 1º instante solto (inclui a confirmação da soltura).
+      if (!swallowed) handleTap(lastX_, lastY_, tapGate_.releaseMs());
+      return;
+    }
   }
 }
 
@@ -436,6 +496,7 @@ void App::autoTurnTick(uint32_t nowMs) {
 }
 
 void App::goToSleep() {
+  confirmImageOnce();  // chegou ao "Dormir": a imagem funciona (rollback do OTA)
   hal::RtcResume r{};
   const bool has = reader_.isOpen();
   if (has) {
@@ -452,16 +513,28 @@ void App::goToSleep() {
   while (touch_.pressed() && millis() - t0 < 5000) delay(10);
   delay(100);
   touch_.prepareForDeepSleep();
+  // A leitura forçada do prepareForDeepSleep pode deixar o PENIRQ baixo por instantes: espera subir antes
+  // de decidir o ext0 (baixo aqui desligaria o despertar pelo toque).
+  const uint32_t t1 = millis();
+  while (touch_.pressed() && millis() - t1 < 50) delay(1);
   readingFont_.unload();
   sd_.end();
   power_.deepSleep(has ? &r : nullptr, !touch_.pressed());
 }
 
+void App::confirmImageOnce() {
+  if (imageConfirmed_) return;
+  imageConfirmed_ = true;
+  SerialOta::confirmRunningImage();
+}
+
 void App::tick() {
   const uint32_t now = millis();
+  serialTick();
   pollTouch(now);
   if (screen_ == Screen::AutoTurn) {
     autoTurnTick(now);
+    confirmImageOnce();
     return;
   }
   if (reader_.isOpen()) reader_.tick(now);
@@ -470,7 +543,8 @@ void App::tick() {
     powerState_ = st;
     applyPower(st);
   }
-  delay(kPollMs);  // sem espera ativa (ADR-0010 §9)
+  confirmImageOnce();  // 1º tick completo: a imagem OTA nova é validada (senão o bootloader volta à anterior)
+  delay(tapGate_.down() ? kPollDownMs : kPollMs);  // sem espera ativa (ADR-0010 §9); mais rápido com o dedo
 }
 
 }  // namespace cyd::app

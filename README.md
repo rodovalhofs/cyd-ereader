@@ -1,13 +1,22 @@
 # cyd-ereader
 
+![versão](https://img.shields.io/badge/vers%C3%A3o-0.2.0-blue)
+
 Leitor de e-books para a placa **CYD ESP32-2432S028** (versão CYD2USB, com duas portas USB). Lê TXT e EPUB
 direto do microSD, navega em catálogos OPDS pelo Wi-Fi e tem um conversor para o PC. Firmware em C++ com
 PlatformIO e Arduino-ESP32.
 
 ## Status
 
-**Fase 1 (fundação) em andamento.** O escopo atual é tela, toque, microSD, biblioteca por pastas e leitura
-de TXT, com diagnóstico e energia básica. A Fase 2 (EPUB) ainda não começou.
+**Versão 0.2.0** (fase 2a, desempenho; versão atual do branch, ainda não lançada). A 0.1.0 entregou a
+fundação: tela, toque, microSD, biblioteca por pastas, leitura de TXT, diagnóstico e energia básica. A 0.2.0
+traz a virada de página e a abertura rápidas, a bancada serial, o OTA pela serial e o versionamento. O
+EPUB ainda não começou.
+
+- Histórico de mudanças: [`CHANGELOG.md`](CHANGELOG.md).
+- Política de versões (SemVer, fases → versões, tags): [`docs/versionamento.md`](docs/versionamento.md).
+  A versão fica num lugar só, `[cyd] version` no `platformio.ini`, e aparece no boot, no `PING` e no
+  diagnóstico, com o hash do git (`0.2.0+g1a2b3c4`).
 
 ## Funcionalidades
 
@@ -45,7 +54,10 @@ python -m platformio device monitor -b 115200        # monitor serial
 - Se houver mais de uma porta COM, acrescente `-p COMx` (por exemplo, `-p COM5`).
 - Use cabo USB com dados. Um cabo USB-C↔USB-C não funciona no CYD2USB.
 
-> Ambientes do `platformio.ini`: `cyd2usb` (firmware, monitor a 115200) e `native` (testes no PC). As
+> Ambientes do `platformio.ini`: `cyd2usb` (firmware, monitor a 115200), `cyd2usb_legacy` (caminho de
+> desempenho da fase 1, para a comparação A/B) e `native` (testes no PC). Depois que a placa tiver um
+> firmware com OTA, grave pela serial sem os botões: `python tools/ota/serial_ota.py --port COM5 flash
+> .pio/build/cyd2usb/firmware.bin` (docs/teste-hardware.md §0.3.1). As
 > versões fixadas estão no ADR-0001 e em `docs/arquitetura.md` §16.3.
 
 ## Testes
@@ -125,6 +137,8 @@ O firmware cria `/.cyd/` sozinho, mas as fontes de leitura precisam ser copiadas
 | [`docs/teste-hardware.md`](docs/teste-hardware.md) | Checklist de validação na placa |
 | [`docs/hardware/bateria.md`](docs/hardware/bateria.md) | Montagem da bateria de lítio |
 | [`docs/pesquisa/fase1-pesquisa-tecnica.md`](docs/pesquisa/fase1-pesquisa-tecnica.md) | Pesquisa técnica da Fase 1, com as fontes |
+| [`docs/versionamento.md`](docs/versionamento.md) | Política de versões (SemVer), mapa de fases para versões e tags |
+| [`CHANGELOG.md`](CHANGELOG.md) | Mudanças por versão |
 | [`CONTEXT.md`](CONTEXT.md) | Glossário do projeto (livro, coleção, posição, faixa etc.) |
 
 ## Licença

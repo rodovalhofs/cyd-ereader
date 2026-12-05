@@ -11,6 +11,7 @@
 #include "layout/Layout.h"
 #include "reader/ProgressSaver.h"
 #include "reader/ReaderSession.h"
+#include "reader/TapGate.h"
 #include "store/BookId.h"
 #include "store/FileSystem.h"
 #include "ui/PageRenderer.h"
@@ -18,10 +19,32 @@
 
 namespace cyd::ui {
 
+// Divisão de uma virada (µs): layout (ReaderSession), cache de texto da página, desenho, envio por DMA.
+struct TurnTimes {
+  uint32_t layoutUs = 0, textUs = 0, drawUs = 0, sendUs = 0;
+  uint32_t totalUs() const { return layoutUs + textUs + drawUs + sendUs; }
+};
+
+// Divisão da abertura de um livro (µs) — bancada serial (issue #3).
+struct OpenTimes {
+  uint32_t idUs = 0;      // abrir o arquivo + ler o começo + BookId
+  uint32_t progUs = 0;    // progress.txt + meta.txt
+  uint32_t detectUs = 0;  // amostra + codificação/parágrafo + gravar meta.txt (só na 1ª abertura)
+  uint32_t guardUs = 0;   // guarda de boot na NVS
+  TurnTimes first;        // layout (openAt) + cache + desenho + envio da 1ª página
+  uint32_t lastUs = 0;    // last.txt (depois da 1ª página; só grava se mudou)
+  uint32_t totalUs = 0;
+};
+
 class ReaderScreen {
  public:
   static constexpr size_t kPathMax = 160;
   static constexpr size_t kFlowBufBytes = 4096;  // arquitetura §5.1
+
+  // Normal: leitura. Bench: bancada serial — não grava NADA do estado de leitura (progresso, last.txt).
+  // Restore: reabre o livro que estava aberto antes da bancada, na mesma posição, sem regravar o progresso
+  // (já gravado ao fechar) nem o last.txt.
+  enum class OpenMode : uint8_t { Normal, Bench, Restore };
 
   explicit ReaderScreen(UiContext& ctx);
 
@@ -29,11 +52,14 @@ class ReaderScreen {
   // devolve o Status e a mensagem PT-BR em errMsg (RF-12). Grava a guarda de boot e o último livro.
   // refuseProblem (aberturas automáticas: retomada do sono, último livro): livro com problema=1 no
   // progress.txt não abre (RNF-08) -> Unsupported. Aberto pela biblioteca, abre e mantém a marca.
-  Status open(const char* path, bool useOffset, uint32_t offset, const char** errMsg, bool refuseProblem = false);
-  void close();  // grava o progresso pendente, apaga a guarda de boot e fecha o arquivo
+  // O meta.txt (codificação/parágrafo detectados, cache derivado do arquivo) é gravado em qualquer modo.
+  Status open(const char* path, bool useOffset, uint32_t offset, const char** errMsg, bool refuseProblem = false,
+              OpenMode mode = OpenMode::Normal);
+  void close();  // grava o progresso pendente (exceto na bancada), apaga a guarda de boot e fecha o arquivo
   bool isOpen() const { return session_.has_value(); }
 
-  void redraw();  // redesenha a página atual (ao voltar do diagnóstico ou do menu)
+  // Redesenha a página atual (ao voltar do diagnóstico ou do menu). IoError: o App leva à tela de erro.
+  Status redraw();
   // tapMs = instante em que o toque foi solto (tempo de virada).
   Nav onTap(int16_t x, int16_t y, uint32_t tapMs);
   void tick(uint32_t nowMs);  // grava o progresso quando o ProgressSaver mandar
@@ -41,6 +67,9 @@ class ReaderScreen {
 
   // Virada automática: avança uma página (no fim, volta ao início). IoError se o cartão falhar.
   Status autoTurnStep();
+  // Bancada: uma virada sem toque, com a divisão dos tempos. End na 1ª/última página (nada muda).
+  Status benchTurn(bool forward, TurnTimes& out);
+  const OpenTimes& lastOpenTimes() const { return openTimes_; }
 
   const char* path() const { return path_; }
   store::BookId bookId() const { return id_; }
@@ -49,7 +78,9 @@ class ReaderScreen {
 
  private:
   Status turn(bool forward, uint32_t tapMs);
-  void renderCurrent(uint32_t layoutUs);
+  Status step(bool forward, TurnTimes& t);  // layout + desenho, sem métricas de toque
+  Status renderCurrent(TurnTimes& t);       // cache de texto (se preciso) + desenho; registra as métricas
+  void saveLastBook();
   void drawMenu();
   Nav menuTap(int16_t x, int16_t y);
   void saveProgressNow();
@@ -67,7 +98,10 @@ class ReaderScreen {
   char path_[kPathMax] = {0};
   bool menuOpen_ = false;
   bool problem_ = false;  // problema=1 no progress.txt: preservado em cada gravação (RNF-08)
+  bool bench_ = false;    // sessão aberta pela bancada: nada do estado de leitura é gravado
+  reader::TurnInterval turnGate_;  // >= 120 ms entre duas viradas por toque (repique = virada dupla)
   const char* err_ = nullptr;
+  OpenTimes openTimes_{};
 };
 
 }  // namespace cyd::ui

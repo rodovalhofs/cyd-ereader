@@ -27,6 +27,9 @@ RTC_NOINIT_ATTR uint32_t s_abnormalResets;
 bool s_counted = false;
 
 const gpio_num_t kLedPins[] = {gpio_num_t(board::kLedR), gpio_num_t(board::kLedG), gpio_num_t(board::kLedB)};
+// Retidos por CydTouch::prepareForDeepSleep (SPI do toque); soltos aqui, antes de o driver do toque iniciar.
+const gpio_num_t kTouchPins[] = {gpio_num_t(board::kTouchCs), gpio_num_t(board::kTouchClk),
+                                 gpio_num_t(board::kTouchMosi)};
 
 void countResetOnce() {
   if (s_counted) return;
@@ -42,6 +45,7 @@ void countResetOnce() {
 
 void PowerHal::begin() {
   for (gpio_num_t p : kLedPins) gpio_hold_dis(p);
+  for (gpio_num_t p : kTouchPins) gpio_hold_dis(p);
   gpio_deep_sleep_hold_dis();
   for (gpio_num_t p : kLedPins) {
     pinMode(p, OUTPUT);
@@ -74,8 +78,12 @@ void PowerHal::deepSleep(const RtcResume* r, bool allowTouchWake) {
   gpio_deep_sleep_hold_en();
 
   esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
-  if (allowTouchWake) esp_sleep_enable_ext0_wakeup(gpio_num_t(board::kTouchIrq), 0);
-  esp_sleep_enable_ext1_wakeup(1ULL << board::kBootButton, ESP_EXT1_WAKEUP_ALL_LOW);
+  // GPIO36 é só entrada, sem pull interno (pull-up do PENIRQ no XPT2046/placa). O ext0 mantém o domínio
+  // RTC_PERIPH ligado sozinho (o IDF faz isso; nada aqui chama esp_sleep_pd_config).
+  const esp_err_t e0 = allowTouchWake ? esp_sleep_enable_ext0_wakeup(gpio_num_t(board::kTouchIrq), 0) : ESP_OK;
+  const esp_err_t e1 = esp_sleep_enable_ext1_wakeup(1ULL << board::kBootButton, ESP_EXT1_WAKEUP_ALL_LOW);
+  Serial.printf("SONO irq=%d toque_desperta=%d ext0=%d ext1=%d\n", digitalRead(board::kTouchIrq),
+                int(allowTouchWake), int(e0), int(e1));
   Serial.flush();
   esp_deep_sleep_start();
   for (;;) {

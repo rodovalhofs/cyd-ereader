@@ -62,11 +62,11 @@ traduz hardware em chamadas desses módulos e desenha o resultado.
 | `lib/store` | Interface `FileSystem`/`File`, `MemFileSystem`, troca segura em FAT, códec `chave=valor`, `BookId`, progresso, configurações e metadados | puro | 1 |
 | `lib/font` | Interface `FontMetrics`, parser `VlwMetrics`, `FixedMetrics` | puro | 1 |
 | `lib/flow` | Interface `FlowSource` (blocos + code points com deslocamento), `TxtFlow` (codificação, modo de parágrafo, corte forçado) | puro | 1 (F2: `EpubFlow`) |
-| `lib/layout` | Quebra de linha gulosa, justificação, hifenização plugável, montagem da página | puro | 1 |
+| `lib/layout` | Quebra de linha gulosa, justificação, hifenização plugável, montagem da página; `PageText` (cache de texto da página e desenho por faixa via `GlyphSink`) | puro | 1 |
 | `lib/reader` | `ReaderSession` (abrir em posição, avançar, voltar, histórico, percentual), zonas de toque, `ProgressSaver` | puro | 1 |
 | `lib/library` | Listagem de pasta em arena (coleções + livros), ordenação, formato por extensão | puro | 1 (F2: índice persistente) |
 | `lib/power` | `PowerPolicy` (estados por inatividade), `BatteryGauge` (mV → %) | puro | 1 |
-| `lib/diag` | `TimingStats` (último, máximo, p95 num anel) | puro | 1 |
+| `lib/diag` | `TimingStats` (último, máximo, percentis num anel); `Console` (leitor de linhas e comandos seriais da bancada) | puro | 1 |
 | `lib/hyph` | Liang + trie pt na flash | puro | 2 |
 | `lib/zip`, `lib/inflate`, `lib/xml`, `lib/epub` | ZIP em streaming, inflate segmentado, expat limitado, OPF/NCX/nav, `XhtmlToFlow`, `EpubFlow` | puro | 2 |
 | `lib/opds` | Parser de feed OPDS 1.x (SAX), códec de `catalogs.txt` | puro | 3 |
@@ -78,7 +78,8 @@ traduz hardware em chamadas desses módulos e desenha o resultado.
 | `src/hal/HeapProbe` | Leitura de heap livre, mínimo e maior bloco, e registro das sondas | hardware | 1 |
 | `src/hal/WifiHal`, `HttpFetcher`, `Downloader` | Wi-Fi, HTTP(S) em streaming, download para `.part` | hardware | 3 |
 | `src/ui/*` | Telas, `PageRenderer`, `Strings` (PT-BR centralizado) | hardware | 1 |
-| `src/app/App` | Máquina de telas, laço de eventos, composição | hardware | 1 |
+| `src/app/App` | Máquina de telas, laço de eventos, composição; serial (`AppConsole.cpp`: bancada `bench`/`heap`) | hardware | 1 |
+| `src/app/SerialOta` | Atualização de firmware pela serial (PING/OTA/REBOOT), sem botões | hardware | 1 |
 
 ## 3. Regras de dependência
 
@@ -112,6 +113,7 @@ src/app ──► tudo
 | Métricas | `font::FontMetrics` | `VlwMetrics` (mesmo VLW na placa e no PC) · `FixedMetrics` | quebra de linha e paginação **com a fonte real** (testes *golden*) |
 | Hifenização | `layout::Hyphenator` | `NoHyphenation` (F1) · `LiangHyphenator` (F2) | RF-15 |
 | Origem do texto | `flow::FlowSource` | `TxtFlow` (F1) · `EpubFlow` (F2) | o leitor inteiro, independente do formato |
+| Saída de glifos | `layout::GlyphSink` | `SpriteSink` (`PageRenderer`, placa) · coletor nos testes | desenho da página por faixa: cache × caminho antigo, passadas pelo fluxo por página (issue #3) |
 
 O que fica fora dos testes nativos e vai para o checklist: desenho na tela, DMA, toque físico, SD real,
 sono profundo e ADC.
@@ -120,7 +122,8 @@ sono profundo e ADC.
 
 **Princípios:**
 - nenhum bloco único maior que ~20 KB (o maior bloco livre medido no CYD é de ~80 KB [F12] e se fragmenta
-  com o uso [F35]);
+  com o uso [F35]); **exceção consciente (issue #3):** a cópia da fonte de leitura na RAM (§5.1), alocada
+  uma vez no boot, logo depois de montar o cartão, quando o heap ainda não fragmentou;
 - buffers de vida longa alocados no boot;
 - modo leitura e modo rede nunca coexistem (ADR-0009).
 
@@ -130,18 +133,30 @@ sono profundo e ADC.
 |---|---|---|
 | Faixa de vídeo 1 (estática) | 19.200 | 240×40×2 (cálculo, ADR-0004) |
 | Faixa de vídeo 2 (heap, alocada no boot) | 19.200 | idem; liberável |
+| **Fonte de leitura inteira na RAM** (heap, bloco único, issue #3) | 50.598 (17 px) / 67.777 (20 px); ~33.000 (13 px) a ~82.000 (22 px) | tamanho dos `.vlw` gerados; 13/22 px estimados por (tamanho/20)² (cálculo) |
 | Métricas da fonte de leitura na LovyanGFX | ~2.934 | ~9 B/glifo [F23] × 326 (cálculo) |
 | Métricas da fonte de UI na LovyanGFX | ~2.934 | idem |
 | `VlwMetrics` do layout | ~1.304 | 4 B × 326 (cálculo) |
 | Buffer de leitura do fluxo | 4.096 | parâmetro |
 | Página atual (≤ 32 linhas × 16 B) | 512 | cálculo |
+| Cache de texto da página (`layout::PageText`, estático) | ~3.300 | 1.024 glifos × 3 B + 32 linhas × 6 B (cálculo) |
+| Console serial + OTA (bloco de 2.048 B estático, buffer RX de 4.096 B no heap, linha de 200 B, estatísticas da bancada ~1.300 B estáticos) | ~7.700 | parâmetros (`SerialOta`, `diag::Console`, `AppConsole.cpp`) |
 | Histórico de páginas (anel de 256 × 4 B) | 1.024 | parâmetro |
 | Arena da listagem de pasta | 8.192 | parâmetro |
-| **Subtotal conhecido** | **~59.400** | cálculo |
-| SD/FatFs e arquivos abertos (livro + fonte), objetos LovyanGFX/toque, pilha do laço | **medir** | sondas H1–H4 |
+| **Subtotal conhecido** | **~59.400** sem a fonte, o cache e a serial; **~137.000** com a fonte de 20 px | cálculo |
+| SD/FatFs e arquivo aberto (livro; a fonte na RAM não deixa arquivo aberto), objetos LovyanGFX/toque, pilha do laço | **medir** | sondas H1–H4 |
 
 Meta M-08: heap livre mínimo ≥ 40 KB e maior bloco ≥ 16 KB. Se faltar memória, nesta ordem: usar uma
 faixa só (−19.200), reduzir a arena para 4 KB (−4.096).
+
+**Fonte na RAM (issue #3).** Medido na placa antes da mudança, na biblioteca: heap livre 216 KB, maior bloco
+110.580 B. Estimativa (cálculo, a confirmar com `heap` na bancada): com a fonte de 20 px, livre ≈ 216 − 68 −
+7 (estáticos novos) ≈ **141 KB**; o maior bloco cai para ≈ 110 − 68 ≈ **42 KB** se a fonte sair do maior
+bloco (pior caso). Com 22 px: ≈ 127 KB livres, maior bloco ≈ 28 KB — ainda dentro do M-08. Sem bloco
+contíguo, o `ReadingFont` volta a ler os glifos do SD (log `fonte: sem bloco...`; a virada fica lenta, mas
+funciona). A cópia é liberada em `ReadingFont::unload()` — ao remontar o cartão, antes de dormir e,
+**obrigatoriamente, antes de entrar no modo rede** (§5.3, Fase 3) e na preparação de capítulo EPUB se o
+pico do §5.2 não couber (Fase 2: medir com a H7).
 
 ### 5.2 Modo leitura — preparação de capítulo EPUB (Fase 2)
 
@@ -171,23 +186,44 @@ Esse é o **pico do produto**. Confirmar com a sonda H7 no spike da Fase 2 (M-06
 | Arena de uma página de feed (25 entradas [F55]) | 6.144 | parâmetro |
 | Métricas da fonte de UI | ~2.934 | cálculo |
 
+A fonte de leitura (cópia na RAM, §5.1) é descarregada antes de entrar no modo rede.
+
 Meta M-10: heap livre ≥ 60 KB e maior bloco ≥ 20 KB **antes** do handshake (sonda H8).
 
 ## 6. Renderização em faixas
 
 1. O `ReaderSession` entrega uma `layout::Page`: uma lista de linhas, cada uma com deslocamento inicial
    e final, `y`, largura, número de espaços e flags.
-2. O `PageRenderer`, para cada faixa `k` (`y0 = 40·k`):
+2. **Cache de texto da página (issue #3).** Logo depois do layout, `layout::buildPageText` faz **uma**
+   passada pelo fluxo (`seek` no início da página e `next()` até o fim) e guarda, por linha, os glifos já
+   prontos: code point já trocado pelo substituto (U+FFFD ou `?`) e `x` já justificado (8 bits; a tela tem
+   240 px). Cabem 1.024 glifos (~3,3 KB estáticos; uma página real com a fonte de 16 px tem até ~300). Se
+   não couber (texto patológico), as linhas que sobraram são desenhadas do fluxo — correto, só mais lento.
+   O cache é invalidado ao abrir/fechar livro; `redraw()` (voltar do menu) reaproveita o da mesma página.
+3. O `PageRenderer`, para cada faixa `k` (`y0 = 40·k`):
    - preenche o sprite da faixa livre com a cor de fundo;
-   - para cada linha com `[y, y + lineHeight)` ∩ `[y0, y0 + 40)` ≠ ∅: posiciona o `FlowSource` no início
-     da linha, decodifica e desenha palavra por palavra em `y − y0`. Na justificação, o espaço extra é
-     distribuído entre os espaços da linha. O sprite recorta o que passa da borda;
+   - para cada linha com `[y, y + lineHeight)` ∩ `[y0, y0 + 40)` ≠ ∅, desenha os glifos do cache em
+     `y − y0` (`layout::drawBand`). Uma linha que cruza a borda é desenhada nas duas faixas, a partir da
+     memória; o sprite recorta o que passa da borda;
    - desenha o rodapé (percentual; F5: barra de status) na última faixa;
    - espera o DMA anterior terminar e faz `pushImageDMA` da faixa;
    - alterna para a outra faixa.
-3. Com uma faixa só, o fluxo é o mesmo, mas sem sobrepor desenho e envio.
-4. São 8 faixas por página em retrato (320/40, cálculo). O diagnóstico registra separadamente
-   `t_layout`, `t_desenho` e `t_envio` (M-02).
+4. Os bitmaps dos glifos vêm da **cópia da fonte na RAM** (`lgfx::PointerWrapper`): o desenho não toca no
+   SD. Antes (fase 1) cada glifo custava dois `seek` + duas leituras no cartão (cabeçalho e bitmap, no
+   `VLWfont::drawChar` da LovyanGFX 1.3.1) e cada linha era relida do fluxo em cada faixa — o que
+   travava a abertura e a virada. O build `-DCYD_PERF_LEGACY=1` (ambiente `cyd2usb_legacy`) mantém esse
+   caminho para comparação na placa (`docs/teste-hardware.md` §14).
+5. Com uma faixa só, o fluxo é o mesmo, mas sem sobrepor desenho e envio.
+6. São 8 faixas por página em retrato (320/40, cálculo). O diagnóstico registra separadamente
+   `t_layout` (inclui montar o cache), `t_desenho` e `t_envio` (M-02); a bancada serial (`bench`) separa
+   também o tempo do cache (`text_ms`).
+
+**Desempenho — regressão no PC.** `test_integration` pagina livros inteiros com a fonte real
+(`teste-16.vlw`) e desenha cada página dos dois jeitos num coletor falso: o cache faz no máximo 1 `seek`
+por página e desenha exatamente os mesmos glifos nas mesmas posições que o caminho antigo (que fazia ~16
+`seek` e ~1,5× mais `next()` por página). Com a janela de 4 KB do fluxo, as leituras do arquivo foram as
+mesmas nos dois caminhos nesses livros: o custo do reler por faixa era CPU (decodificar e reconstituir o
+estado do fluxo), não SD — o SD vinha da fonte.
 
 ## 7. microSD, NVS e memória RTC
 
@@ -268,16 +304,17 @@ sequenceDiagram
   participant RS as ReaderSession
   participant PR as PageRenderer
   U->>UI: toca num livro
-  UI->>ST: computeBookId(arquivo), lê meta.txt e progress.txt
+  UI->>ST: lê os primeiros 4 KB uma vez: BookId (bookIdFromPrefix), lê meta.txt e progress.txt
   alt sem meta.txt
-    UI->>FL: detectEncoding + detectParagraphMode (amostra de 16 KB)
+    UI->>FL: detectEncoding + detectParagraphMode (amostra de 16 KB; reaproveita os 4 KB já lidos)
     UI->>ST: grava meta.txt (troca segura)
   end
   UI->>ST: grava a guarda de boot na NVS (via src/hal)
   UI->>RS: openAt(offset salvo)
   RS->>FL: blockStartAtOrBefore, depois linhas até conter o offset
   RS-->>UI: Page
-  UI->>PR: render(Page) em faixas — H4
+  UI->>PR: buildPageText (1 passada) + render(Page) em faixas — H4
+  UI->>ST: last.txt (só se mudou; depois da 1ª página)
   loop cada toque
     U->>UI: toque (zona esquerda / centro / direita)
     UI->>RS: next() / prev() / abre o menu
@@ -455,6 +492,9 @@ default_envs = cyd2usb
 test_framework = unity
 lib_ldf_mode = chain+
 
+[cyd]
+version = 0.2.0                         ; fonte única da versão (docs/versionamento.md)
+
 [env:cyd2usb]
 platform = espressif32 @ 8.0.0          ; Arduino-ESP32 3.3.12 — ADR-0001
 board = esp32dev
@@ -464,8 +504,9 @@ monitor_speed = 115200
 monitor_filters = esp32_exception_decoder
 lib_deps =
     lovyan03/LovyanGFX @ 1.3.1          ; recuar para 1.2.36 se não compilar — ADR-0002
+extra_scripts = pre:tools/version.py     ; valida o SemVer e gera CYD_FW_BUILD (+g<hash>[.dirty])
 build_flags =
-    -DCYD_FW_VERSION=\"0.1.0\"
+    -DCYD_FW_VERSION=\"${cyd.version}\"
     -DCORE_DEBUG_LEVEL=3
     -DCYD_SD_FREQ_HZ=20000000           ; ADR-0003
     ; -DCYD_PANEL_FORCE=ST7789          ; ou ILI9341 — força o perfil
@@ -826,7 +867,8 @@ HEAP <id> free=<B> min=<B> big=<B> t=<ms>
 Acesso: botão na biblioteca ou item "Diagnóstico" no menu de leitura. Conteúdo, rolável em páginas:
 
 1. **Sistema:**
-   - versão (`CYD_FW_VERSION`);
+   - versão com metadados de build (`CYD_FW_BUILD`, ex.: `0.2.0+g1a2b3c4`);
+   - fonte de leitura (`ram <KB>`, `sd` ou `nenhuma`);
    - motivo do último reset;
    - tempo ligado;
    - versão do core Arduino.

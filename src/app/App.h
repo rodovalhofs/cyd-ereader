@@ -2,6 +2,8 @@
 #pragma once
 #include <stdint.h>
 
+#include "app/SerialOta.h"
+#include "diag/Console.h"
 #include "hal/CydDisplay.h"
 #include "hal/CydTouch.h"
 #include "hal/HeapProbe.h"
@@ -10,6 +12,7 @@
 #include "hal/SdFileSystem.h"
 #include "power/BatteryGauge.h"
 #include "power/PowerPolicy.h"
+#include "reader/TapGate.h"
 #include "store/BookId.h"
 #include "store/Settings.h"
 #include "ui/DiagnosticScreen.h"
@@ -29,6 +32,9 @@ class App {
 
  private:
   enum class Screen : uint8_t { None, NoCard, Library, Reader, Diagnostic, Message, AutoTurn };
+  // O que a serial atende: Full (OTA + console inteiro), NoReader (OTA + help/heap/irq: espera da
+  // calibração) e OtaOnly (display falhou: PING/OTA/REBOOT).
+  enum class SerialScope : uint8_t { Full, NoReader, OtaOnly };
 
   // allowRemount: goLibrary com IoError remonta o cartão UMA vez; na 2ª falha mostra erro com
   // "Tentar de novo" (sem recursão goLibrary -> afterMount -> goLibrary sem fim).
@@ -36,7 +42,9 @@ class App {
   bool mountCard();
   void showNoCard();
   void goLibrary(bool allowRemount = true);
-  void openBook(const char* path, bool useOffset, uint32_t offset, uint32_t tapMs, bool refuseProblem = false);
+  // Normal: em erro mostra a mensagem. Bench/Restore (bancada serial): só devolve o Status.
+  Status openBook(const char* path, bool useOffset, uint32_t offset, uint32_t tapMs, bool refuseProblem = false,
+                  ui::ReaderScreen::OpenMode mode = ui::ReaderScreen::OpenMode::Normal);
   [[noreturn]] void haltDisplayError();
   void navigate(ui::Nav nav, uint32_t tapMs);
   void handleTap(int16_t x, int16_t y, uint32_t tapMs);
@@ -44,9 +52,23 @@ class App {
   void applyPower(power::PowerState st);
   void autoTurnTick(uint32_t nowMs);
   void stopAutoTurn(bool finished);
+  // Calibração adiada: mostra as instruções e atende a serial (OTA alcançável) até alguém tocar na tela;
+  // só a rotina da LovyanGFX bloqueia, e só com alguém tocando.
   void runCalibration();
+  void waitTouchReleased(uint32_t maxMs);
   [[noreturn]] void goToSleep();
   void loadReadingFont();
+  // Serial: UM leitor de linhas (o único laço que lê a serial); cada linha vai primeiro ao OTA
+  // (PING/OTA/REBOOT) e depois ao console de diagnóstico (bench/benchb/heap/irq/sleep/help) — AppConsole.cpp.
+  void serialTick(SerialScope scope = SerialScope::Full);
+  void noteSerialActivity(SerialScope scope);
+  void runCommand(const diag::Command& c);
+  void runBench(const diag::Command& c);
+  void restoreAfterBench(Screen prevScreen, const char* prevPath, uint32_t prevOffset);
+  void printHeap();
+  void printIrq();
+  void confirmImageOnce();
+  static void beforeRestart(void* self);
   void markProblemBook();
   void applySettings();
   void bootDone();
@@ -81,10 +103,16 @@ class App {
   bool hasProblem_ = false;
   store::BookId problemId_ = 0;
 
-  // Toque: um "tap" é emitido ao soltar (tempo de virada conta a partir daí).
-  bool down_ = false;
+  diag::LineReader serialIn_;
+  SerialOta ota_;
+  uint32_t lastSerialMs_ = 0;  // última linha recebida (o caminho de falha do display adia o sono)
+  bool hadSerial_ = false;
+  bool imageConfirmed_ = false;  // rollback do OTA: imagem validada no 1º tick (SerialOta)
+
+  // Toque: um "tap" é emitido na soltura confirmada (reader::TapGate; tempo de virada conta do 1º instante
+  // solto). O intervalo mínimo entre viradas fica no ReaderScreen (reader::TurnInterval).
+  reader::TapGate tapGate_;
   bool swallow_ = false;  // toque que só acordou a tela (RF-48) ou parou a virada automática
-  uint8_t releaseCount_ = 0;
   int16_t lastX_ = 0, lastY_ = 0;
 
   // Virada automática (M-09).

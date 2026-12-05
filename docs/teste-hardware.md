@@ -23,6 +23,7 @@
 11. [Bateria](#11-bateria) (RF-47, RNF-19)
 12. [Perguntas de hardware em aberto](#12-perguntas-de-hardware-em-aberto) (P-01, P-07, P-10, P-12)
 13. [Registro final](#13-registro-final)
+14. [Desempenho: bancada serial e comparação A/B](#14-desempenho-bancada-serial-e-comparação-ab) (issue #3, M-02)
 
 ---
 
@@ -117,7 +118,42 @@ python -m platformio device monitor -b 115200
   exercitados.
 
 **Resultado esperado:** a compilação termina sem erro, a gravação termina com "Hard resetting", e o
-monitor mostra a linha de versão do firmware (`CYD_FW_VERSION`, meta: `0.1.0`).
+monitor mostra a linha de versão do firmware (`cyd-ereader <versão+build> reset=...`, por exemplo
+`cyd-ereader 0.2.0+g1a2b3c4 reset=energia`; política em [`versionamento.md`](versionamento.md)).
+
+#### 0.3.1 Gravar pela serial, sem os botões (OTA)
+
+Depois que a placa tiver um firmware com o OTA pela serial (todos a partir da issue #3, nos dois ambientes
+`cyd2usb` e `cyd2usb_legacy`), grave os próximos sem apertar BOOT/RST:
+
+```
+python tools/ota/serial_ota.py --port COM5 ping
+python tools/ota/serial_ota.py --port COM5 flash .pio/build/cyd2usb/firmware.bin
+python tools/ota/serial_ota.py --port COM5 flash .pio/build/cyd2usb_legacy/firmware.bin
+```
+
+- `ping` deve responder `PONG cyd-ereader <versão+build>` (ex.: `PONG cyd-ereader 0.2.0+g1a2b3c4`). Sem
+  resposta: placa dormindo (acorde pelo toque ou BOOT), firmware sem OTA ou porta ocupada pelo monitor
+  (feche o monitor antes).
+- `flash` manda a imagem em blocos de 2.048 B confirmados um a um; a placa só troca de imagem se o MD5
+  bater, responde `OTA OK` e reinicia na nova versão. O livro aberto tem o progresso gravado antes.
+- O OTA funciona em qualquer tela (biblioteca, leitura, diagnóstico, mensagens, sem cartão), na tela de
+  instruções da calibração (até alguém tocar para começar) e também quando o display não inicia. Não
+  funciona durante os 4 alvos da calibração (rotina bloqueante da LovyanGFX, só com alguém tocando),
+  durante um `bench` em andamento nem com a placa em sono profundo.
+- `flash` recusa uma imagem sem o OTA (sem os textos `OTA READY` e `PONG cyd-ereader`), que deixaria a
+  placa sem OTA; `--force` grava assim mesmo.
+- **Volta automática (rollback):** o Arduino-ESP32 3.3.12 vem com `CONFIG_APP_ROLLBACK_ENABLE=y`. A imagem
+  nova só é validada no 1º laço completo do firmware (linha `OTA imagem nova validada` na serial); se ela
+  travar ou reiniciar antes disso, o próximo reset volta à imagem anterior.
+- **Recuperação remota** (placa sem resposta ao `ping`, por exemplo parada com o display em falha e já
+  dormindo): `python tools/ota/serial_ota.py --port COM5 reset` (pulso no EN pelo RTS) e, logo em seguida,
+  `flash`. Com o display em falha o firmware atende PING/OTA/REBOOT por 60 s depois do boot e continua
+  acordado enquanto houver tráfego na serial (última linha há menos de 30 s).
+- O caminho `.pio/build/...` vale para o diretório de build padrão; se usar `PLATFORMIO_BUILD_DIR`,
+  troque pelo diretório escolhido.
+- **Todo firmware gravado daqui em diante precisa manter o OTA** (`src/app/SerialOta.*`); senão a
+  próxima gravação volta a exigir os botões.
 
 ---
 
@@ -156,8 +192,9 @@ monitor mostra a linha de versão do firmware (`CYD_FW_VERSION`, meta: `0.1.0`).
 **Requisito:** RF-02. **Meta:** M-12, precisão de toque ≥ 95% em alvos de 40 × 40 px (meta proposta;
 19 de 20 toques).
 
-- [ ] **2.1 Calibração guiada.** Abra a recalibração (gesto no boot ou "Recalibrar" no diagnóstico) e
-  siga os alvos na tela.
+- [ ] **2.1 Calibração guiada.** Abra a recalibração (gesto no boot ou "Recalibrar" no diagnóstico), solte,
+  leia as instruções, toque na tela para começar (o toque só vale depois de ~3 s) e siga os alvos.
+  Enquanto as instruções estão na tela, `ping` pela serial deve responder (OTA alcançável).
   - **Esperado:** a calibração termina sem erro e mostra confirmação.
   - **Medido:** concluiu (sim/não) ______
 
@@ -439,7 +476,10 @@ dormir automático **desligado** (`energia.dormir_s = 0`). Confira o padrão no 
   - **Esperado:** a posição é gravada, a tela apaga e a placa entra em sono profundo.
   - **Medido:** tela apagou (sim/não) ______ | página registrada ______
 
-- [ ] **10.5 Acordar pelo toque (P-07).** Toque na tela.
+- [ ] **10.5 Acordar pelo toque (P-07).** Toque na tela. (Correção da 0.2.0: os pinos do SPI do toque ficam
+  retidos no sono — CS alto, CLK/DIN baixos. Antes de dormir a serial mostra
+  `SONO irq=1 toque_desperta=1 ext0=0 ext1=0`; `irq=0` ou `toque_desperta=0` ali explica um despertar que
+  não acontece. Pela serial: `irq` antes, `sleep` para dormir, toque, e `irq` depois de acordar.)
   - **Esperado:** a placa acorda e reabre o mesmo livro na mesma página. O toque **não** vira página.
   - **Medido:** acordou pelo toque (sim/não) ______ | mesma página (sim/não) ______ | tempo até a página ______ s
     (meta proposta M-15 ≤ 3 s)
@@ -569,3 +609,102 @@ Tabela de tempos (diagnóstico, §8.3):
 **Conclusão da Fase 1 nesta placa:** ______________________________________________
 
 **Data da execução:** ____/____/________ | **Versão do firmware:** ________ | **Painel:** ________
+
+---
+
+## 14. Desempenho: bancada serial e comparação A/B
+
+**Issue #3.** **Meta:** virada de página p95 **< 200 ms**, instantânea (sem animação). Abrir o livro sem
+"travar". Valores abaixo são metas e formato esperado; **nada aqui foi medido na placa ainda**.
+
+### 14.1 Os dois firmwares
+
+| Ambiente | O que faz | Para quê |
+|---|---|---|
+| `cyd2usb` | fonte de leitura inteira na RAM; página decodificada uma vez (cache) e as 8 faixas desenhadas do cache; abertura lê o começo do arquivo uma vez só; `last.txt` gravado depois da 1ª página e só se mudou | o firmware normal |
+| `cyd2usb_legacy` | `-DCYD_PERF_LEGACY=1`: o caminho da fase 1 (glifos lidos do SD a cada caractere, linha relida do fluxo a cada faixa, abertura com leituras repetidas) | comparação A/B |
+
+Os dois têm o OTA (§0.3.1) e o console serial. Compile e grave um de cada vez:
+
+```
+python -m platformio run -e cyd2usb_legacy
+python tools/ota/serial_ota.py --port COM5 flash .pio/build/cyd2usb_legacy/firmware.bin
+python -m platformio run -e cyd2usb
+python tools/ota/serial_ota.py --port COM5 flash .pio/build/cyd2usb/firmware.bin
+```
+
+### 14.2 Rodar a bancada
+
+Abra o monitor e digite os comandos (terminados em Enter):
+
+```
+python -m platformio device monitor -b 115200
+```
+
+| Comando | Efeito |
+|---|---|
+| `help` | lista os comandos |
+| `heap` | sondas H0–H6 e o heap agora, com `font=ram\|sd` e o tamanho da fonte na RAM |
+| `irq` | nível do GPIO36 (PENIRQ do toque: 1 = solto, 0 = tocando) e se há toque |
+| `sleep` | o mesmo que "Dormir" no menu (sono profundo; acorda pelo toque ou pelo BOOT) |
+| `bench <caminho> <n> [deslocamento]` | abre o livro no deslocamento (padrão 0 = início, igual nos dois firmwares) e vira `n` páginas para a frente |
+| `benchb <caminho> <n> [deslocamento]` | idem e depois volta `n` páginas |
+
+O caminho pode ter espaços (ou vir entre aspas): `bench /books/Machado de Assis/Dom Casmurro.txt 50`.
+Sem o monitor, pelo script: `python tools/ota/serial_ota.py --port COM5 cmd "bench /books/Machado de Assis/Dom Casmurro.txt 50" --wait 60`.
+
+- `n` até 65.535. Os percentis (`*_ms` = p50, `*_p95`, `turn_*`) cobrem **todas** as `n` viradas:
+  histograma com baldes de 1 ms para a virada inteira (até 511 ms) e de 0,5 ms para as fases (até 64 ms),
+  arredondado para cima no balde e nunca acima do máximo; acima do último balde vale o máximo exato
+  (`turn_max` é sempre exato).
+- Qualquer linha recebida na serial conta como atividade (acende a tela e adia o sono), para a sessão de
+  bancada/OTA não ser cortada pelo sono profundo.
+- O `cyd2usb_legacy` também volta ao ritmo de toque da fase 1 (laço de 10 ms com o dedo na tela, soltura
+  confirmada em ~10-20 ms); o `cyd2usb` consulta a cada 2 ms. Nos dois, a soltura é confirmada após 10 ms
+  e duas viradas por toque ficam a pelo menos 120 ms (contra a virada dupla por repique).
+- A bancada **não grava nada do estado de leitura**: nem `progress.txt`, nem `last.txt`. O livro que
+  estava aberto tem o progresso pendente gravado ao começar (como ao sair dele) e, no fim, a bancada
+  volta à tela e ao livro anteriores, na mesma posição (`BENCH fim restaurado=sim`). Gravações que
+  continuam: o `meta.txt` na 1ª abertura de um livro (cache da codificação detectada) e a guarda de boot
+  na NVS enquanto o livro da bancada está aberto (proteção contra travamento, apagada ao fechar).
+  Toques durante a bancada são ignorados.
+- Rode cada comando **duas vezes** e anote a segunda: a 1ª abertura de um livro grava o `meta.txt`
+  (`detect_ms` > 0).
+
+### 14.3 Saída esperada (formato)
+
+```
+BENCH inicio caminho="/books/Machado de Assis/Dom Casmurro.txt" n=50 deslocamento=0
+BENCHOPEN wall_ms=.. total_ms=.. id_ms=.. prog_ms=.. detect_ms=.. guard_ms=.. layout_ms=.. text_ms=.. draw_ms=.. send_ms=.. last_ms=..
+BENCH open_ms=.. layout_ms=.. draw_ms=.. send_ms=.. turn_p50=.. turn_p95=.. turn_max=.. heap_free=.. heap_big=.. layout_p95=.. text_p95=.. draw_p95=.. send_p95=.. text_ms=.. n=50 mode=cache font=ram font_ram=67777
+BENCHB ...   (só no benchb: as viradas para trás)
+```
+
+- Tempos em ms com uma casa. Na linha `BENCH`, `layout_ms`/`draw_ms`/`send_ms`/`text_ms` são medianas por
+  virada; `*_p95` são os p95 de cada fase; `turn_*` é a virada inteira (layout + cache + desenho + envio),
+  medida sem o toque.
+- `BENCHOPEN`: `id_ms` (abrir o arquivo + começo + BookId), `prog_ms` (progress/meta), `detect_ms` (só na
+  1ª abertura), `guard_ms` (NVS), `layout_ms` (posicionar e paginar), `text_ms`/`draw_ms`/`send_ms` (1ª
+  página), `last_ms` (last.txt, depois da página aparecer), `total_ms` (abertura inteira), `wall_ms`
+  (inclui o aviso "Abrindo…").
+- `mode=legado font=sd` identifica o firmware `cyd2usb_legacy`. No `cyd2usb`, `font=sd` significa que não
+  houve bloco contíguo para a fonte (aviso no log `fonte: sem bloco...`): registre como falha.
+
+### 14.4 Registro
+
+- [ ] **14.4.1 Virada.** `benchb <livro> 50` nos dois firmwares.
+  - **Esperado (cyd2usb):** `turn_p95` < 200 ms; `heap_big` ≥ 16 KB (M-08).
+  - **Medido legado:** turn_p50 ____ | turn_p95 ____ | draw_p95 ____ | send_p95 ____
+  - **Medido cyd2usb:** turn_p50 ____ | turn_p95 ____ | draw_p95 ____ | send_p95 ____ | heap_free ____ | heap_big ____
+- [ ] **14.4.2 Abertura.** Segunda execução de `bench <livro> 1` nos dois firmwares.
+  - **Medido legado:** total ____ | id ____ | prog ____ | layout ____ | draw ____ | last ____
+  - **Medido cyd2usb:** total ____ | id ____ | prog ____ | layout ____ | draw ____ | last ____
+- [ ] **14.4.3 Toque real.** No `cyd2usb`, vire 50 páginas com o dedo e veja "Tempos" no diagnóstico (§8).
+  - **Esperado:** p95 da virada < 200 ms (o tempo conta do 1º instante em que o dedo sai da tela; a soltura
+    é confirmada após 10 ms).
+- [ ] **14.4.4 Sem virada dupla.** No `cyd2usb`, 50 toques rápidos e firmes na zona "próxima": cada toque
+  vira **uma** página (conte as páginas pelo percentual). Repita com toques bem leves e com o dedo
+  arrastando ao soltar.
+  - **Medido:** toques ____ | páginas viradas ____
+  - **Medido:** p95 ____ ms | máximo ____ ms
+
