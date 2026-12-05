@@ -1,0 +1,100 @@
+# CI do cyd-ereader: testes nativos primeiro, depois o build de cada ambiente de firmware.
+# Uma falha num push para a main abre uma issue com o rótulo "ci:falha".
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PLATFORMIO_VERSION: "6.2.0"
+  PYTHONIOENCODING: utf-8
+
+jobs:
+  test:
+    name: Testes nativos
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cache do PlatformIO
+        uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-native-${{ hashFiles('platformio.ini') }}
+      - name: Instalar PlatformIO
+        run: pip install "platformio==${PLATFORMIO_VERSION}"
+      - name: Testes nativos (Unity)
+        run: pio test -e native
+      - name: Testes do conversor (pytest)
+        if: hashFiles('tools/converter/tests/**') != ''
+        run: |
+          pip install pytest pillow
+          if [ -f tools/converter/requirements.txt ]; then pip install -r tools/converter/requirements.txt; fi
+          python -m pytest tools/converter/tests -q
+
+  build:
+    name: Build do firmware
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # o script de versão usa o hash do commit
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cache do PlatformIO
+        uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-esp32-${{ hashFiles('platformio.ini') }}
+      - name: Instalar PlatformIO
+        run: pip install "platformio==${PLATFORMIO_VERSION}"
+      - name: Build de todos os ambientes de firmware
+        run: |
+          set -e
+          envs=$(grep -oP '^\[env:\K[^\]]+' platformio.ini | grep -v '^native$')
+          for e in $envs; do
+            echo "::group::pio run -e $e"
+            pio run -e "$e"
+            echo "::endgroup::"
+          done
+      - name: Publicar binários
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ github.sha }}
+          path: |
+            .pio/build/*/firmware.bin
+            .pio/build/*/bootloader.bin
+            .pio/build/*/partitions.bin
+          if-no-files-found: error
+
+  report-failure:
+    name: Abrir issue em falha na main
+    needs: [test, build]
+    if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Criar issue ci:falha
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh label create "ci:falha" --repo "$GITHUB_REPOSITORY" --color B60205 --force
+          gh issue create --repo "$GITHUB_REPOSITORY" --label "ci:falha" \
+            --title "CI falhou na main (${GITHUB_SHA::7})" \
+            --body "Execução: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"

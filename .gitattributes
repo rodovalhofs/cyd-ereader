@@ -1,0 +1,5 @@
+# Binarios versionados: sem normalizacao de fim de linha, sem diff de texto.
+*.vlw binary
+*.ttf binary
+*.epub binary
+*.sh text eol=lf

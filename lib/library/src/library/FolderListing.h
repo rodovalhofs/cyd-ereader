@@ -1,0 +1,38 @@
+#pragma once
+#include <cstddef>
+#include <cstdint>
+#include "core/Status.h"
+#include "store/FileSystem.h"
+
+namespace cyd::library {
+enum class EntryKind : uint8_t { Collection, Book };
+enum class BookFormat : uint8_t { Txt, Epub, Unsupported };
+struct Entry {
+  EntryKind kind;
+  BookFormat format;
+  const char* name;  // aponta para a arena
+  uint32_t size;
+};
+BookFormat formatFromName(const char* name);  // sem diferenciar caixa
+
+class FolderListing {
+ public:
+  // Memória fornecida pelo chamador: arena de nomes (NUL-terminados) e vetor de entradas.
+  FolderListing(char* arena, size_t arenaBytes, Entry* entries, size_t maxEntries)
+      : arena_(arena), arenaBytes_(arenaBytes), entries_(entries), maxEntries_(maxEntries) {}
+  // Ordena: coleções primeiro, depois livros, por compareTitles. Ignora nomes que começam com "." e
+  // formatos não suportados (na F1, .epub aparece como Unsupported e fica oculto).
+  // Status::Truncated se a arena ou as entradas acabarem (o que coube fica disponível).
+  Status load(store::FileSystem& fs, const char* folderPath);
+  size_t count() const { return count_; }
+  const Entry& at(size_t i) const { return entries_[i]; }
+
+ private:
+  char* arena_;
+  size_t arenaBytes_;
+  Entry* entries_;
+  size_t maxEntries_;
+  size_t arenaUsed_ = 0;
+  size_t count_ = 0;
+};
+}  // namespace cyd::library

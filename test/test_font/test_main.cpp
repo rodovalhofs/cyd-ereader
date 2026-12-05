@@ -1,0 +1,199 @@
+#include <unity.h>
+
+#include <cstdint>
+#include <cstring>
+#include <fstream>
+#include <vector>
+
+#include "font/VlwMetrics.h"
+#include "store/FileSystem.h"
+
+using cyd::Status;
+using cyd::font::GlyphEntry;
+using cyd::font::VlwMetrics;
+
+namespace {
+// File falso em memória (não depende de MemFileSystem).
+class BytesFile : public cyd::store::File {
+ public:
+  explicit BytesFile(std::vector<uint8_t> d, bool failRead = false) : d_(std::move(d)), fail_(failRead) {}
+  int32_t read(uint8_t* dst, size_t n) override {
+    if (fail_) return -1;
+    size_t left = d_.size() - pos_;
+    size_t k = n < left ? n : left;
+    std::memcpy(dst, d_.data() + pos_, k);
+    pos_ += k;
+    return static_cast<int32_t>(k);
+  }
+  int32_t write(const uint8_t*, size_t) override { return -1; }
+  bool seek(uint32_t p) override {
+    if (p > d_.size()) return false;
+    pos_ = p;
+    return true;
+  }
+  uint32_t position() const override { return static_cast<uint32_t>(pos_); }
+  uint32_t size() const override { return static_cast<uint32_t>(d_.size()); }
+  bool flush() override { return true; }
+
+ private:
+  std::vector<uint8_t> d_;
+  size_t pos_ = 0;
+  bool fail_;
+};
+
+std::vector<uint8_t> readFixture(const char* path) {
+  std::ifstream in(path, std::ios::binary);
+  TEST_ASSERT_TRUE_MESSAGE(in.good(), path);
+  return std::vector<uint8_t>((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+
+void put32(std::vector<uint8_t>& v, int32_t x) {
+  for (int s = 24; s >= 0; s -= 8) v.push_back(static_cast<uint8_t>(static_cast<uint32_t>(x) >> s));
+}
+
+// VLW mínimo: glifos {cp, height, width, advance, dY, dX}.
+struct G { int32_t cp, h, w, adv, dY, dX; };
+std::vector<uint8_t> makeVlw(const std::vector<G>& gs, int32_t ascent = 10, int32_t descent = 3) {
+  std::vector<uint8_t> v;
+  put32(v, static_cast<int32_t>(gs.size()));
+  put32(v, 11);
+  put32(v, 12);
+  put32(v, 0);
+  put32(v, ascent);
+  put32(v, descent);
+  for (const G& g : gs) {
+    put32(v, g.cp); put32(v, g.h); put32(v, g.w); put32(v, g.adv); put32(v, g.dY); put32(v, g.dX); put32(v, 0);
+  }
+  return v;  // sem bitmaps: o VlwMetrics não os lê
+}
+
+alignas(4) uint8_t gTable[400 * sizeof(GlyphEntry)];
+const char* kFixture = "test/fixtures/unit/font/teste-16.vlw";
+}  // namespace
+
+void setUp() {}
+void tearDown() {}
+
+void test_fixture_glyph_count_and_advances() {
+  BytesFile f(readFixture(kFixture));
+  VlwMetrics m;
+  TEST_ASSERT_EQUAL(static_cast<int>(Status::Ok), static_cast<int>(m.load(f, gTable, sizeof gTable)));
+  TEST_ASSERT_EQUAL_UINT32(325, m.glyphCount());  // 326 do RNF-11 menos U+017F, ausente na Literata
+  TEST_ASSERT_EQUAL_UINT16(9, m.advance('a'));
+  TEST_ASSERT_EQUAL_UINT16(8, m.advance(0xE7));  // ç
+  TEST_ASSERT_TRUE(m.has('a'));
+  TEST_ASSERT_TRUE(m.has(0xE7));
+  TEST_ASSERT_TRUE(m.has(0x2014));
+  TEST_ASSERT_TRUE(m.lineHeight() > 16 && m.lineHeight() < 40);
+  TEST_ASSERT_TRUE(m.ascent() > 0 && m.ascent() < m.lineHeight());
+}
+
+void test_fixture_missing_glyph_uses_substitute() {
+  BytesFile f(readFixture(kFixture));
+  VlwMetrics m;
+  TEST_ASSERT_EQUAL(static_cast<int>(Status::Ok), static_cast<int>(m.load(f, gTable, sizeof gTable)));
+  TEST_ASSERT_FALSE(m.has(0x4E2D));
+  TEST_ASSERT_FALSE(m.has(0x17F));
+  TEST_ASSERT_FALSE(m.has(0x1F600));
+  // U+FFFD não está no conjunto do RNF-11; o substituto é '?'.
+  TEST_ASSERT_EQUAL_UINT16(m.advance('?'), m.advance(0x4E2D));
+  TEST_ASSERT_EQUAL_UINT16(m.advance('?'), m.advance(0x1F600));
+}
+
+void test_substitute_prefers_fffd_then_question_then_space() {
+  VlwMetrics m;
+  {
+    BytesFile f(makeVlw({{0x20, 0, 0, 4, 0, 0}, {'?', 5, 5, 6, 5, 0}, {0xFFFD, 5, 5, 7, 5, 0}}));
+    TEST_ASSERT_EQUAL(static_cast<int>(Status::Ok), static_cast<int>(m.load(f, gTable, sizeof gTable)));
+    TEST_ASSERT_EQUAL_UINT16(7, m.advance('x'));
+  }
+  {
+    BytesFile f(makeVlw({{0x20, 0, 0, 4, 0, 0}, {'?', 5, 5, 6, 5, 0}}));
+    TEST_ASSERT_EQUAL(static_cast<int>(Status::Ok), static_cast<int>(m.load(f, gTable, sizeof gTable)));
+    TEST_ASSERT_EQUAL_UINT16(6, m.advance('x'));
+  }
+  {
+    BytesFile f(makeVlw({{0x20, 0, 0, 4, 0, 0}, {'a', 5, 5, 9, 5, 0}}));
+    TEST_ASSERT_EQUAL(static_cast<int>(Status::Ok), static_cast<int>(m.load(f, gTable, sizeof gTable)));
+    TEST_ASSERT_EQUAL_UINT16(4, m.advance('x'));
+    TEST_ASSERT_EQUAL_UINT16(9, m.advance('a'));
+  }
+}
+
+void test_binary_search_finds_first_middle_last() {
+  std::vector<G> gs;
+  for (int i = 0; i < 101; ++i) gs.push_back({0x100 + i * 3, 4, 4, 10 + i, 4, 0});
+  BytesFile f(makeVlw(gs));
+  VlwMetrics m;
+  TEST_ASSERT_EQUAL(static_cast<int>(Status::Ok), static_cast<int>(m.load(f, gTable, sizeof gTable)));
+  TEST_ASSERT_EQUAL_UINT16(10, m.advance(0x100));
+  TEST_ASSERT_EQUAL_UINT16(60, m.advance(0x100 + 50 * 3));
+  TEST_ASSERT_EQUAL_UINT16(110, m.advance(0x100 + 100 * 3));
+  TEST_ASSERT_FALSE(m.has(0x101));
+  TEST_ASSERT_FALSE(m.has(0xFF));
+  TEST_ASSERT_FALSE(m.has(0x100 + 301));
+}
+
+void test_truncated_header_is_corrupt() {
+  VlwMetrics m;
+  for (size_t n : {size_t(0), size_t(10), size_t(23)}) {
+    std::vector<uint8_t> full = makeVlw({{'a', 5, 5, 9, 5, 0}});
+    full.resize(n);
+    BytesFile f(full);
+    TEST_ASSERT_EQUAL(static_cast<int>(Status::Corrupt), static_cast<int>(m.load(f, gTable, sizeof gTable)));
+  }
+}
+
+void test_truncated_glyph_table_is_corrupt() {
+  std::vector<uint8_t> v = makeVlw({{'a', 5, 5, 9, 5, 0}, {'b', 5, 5, 9, 5, 0}});
+  v.resize(24 + 28 + 10);
+  BytesFile f(v);
+  VlwMetrics m;
+  TEST_ASSERT_EQUAL(static_cast<int>(Status::Corrupt), static_cast<int>(m.load(f, gTable, sizeof gTable)));
+}
+
+void test_zero_glyphs_and_unsorted_table_are_corrupt() {
+  VlwMetrics m;
+  BytesFile empty(makeVlw({}));
+  TEST_ASSERT_EQUAL(static_cast<int>(Status::Corrupt), static_cast<int>(m.load(empty, gTable, sizeof gTable)));
+  BytesFile unsorted(makeVlw({{'b', 5, 5, 9, 5, 0}, {'a', 5, 5, 9, 5, 0}}));
+  TEST_ASSERT_EQUAL(static_cast<int>(Status::Corrupt), static_cast<int>(m.load(unsorted, gTable, sizeof gTable)));
+  TEST_ASSERT_EQUAL_UINT32(0, m.glyphCount());
+}
+
+void test_small_table_is_no_memory() {
+  BytesFile f(readFixture(kFixture));
+  VlwMetrics m;
+  TEST_ASSERT_EQUAL(static_cast<int>(Status::NoMemory), static_cast<int>(m.load(f, gTable, 100 * sizeof(GlyphEntry))));
+}
+
+void test_read_error_is_io_error() {
+  BytesFile f(makeVlw({{'a', 5, 5, 9, 5, 0}}), /*failRead=*/true);
+  VlwMetrics m;
+  TEST_ASSERT_EQUAL(static_cast<int>(Status::IoError), static_cast<int>(m.load(f, gTable, sizeof gTable)));
+}
+
+void test_line_metrics_follow_loader_rule() {
+  // Glifos > 0xFF ou 0x21..0x9F ampliam ascent/descent (como VLWfont::loadFont); 'a' (0x61) conta,
+  // 'é' (0xE9) não. ascent do cabeçalho = 10, descent = 3.
+  BytesFile f(makeVlw({{'a', 14, 5, 9, 12, 0}, {0xE9, 30, 5, 9, 25, 0}}));
+  VlwMetrics m;
+  TEST_ASSERT_EQUAL(static_cast<int>(Status::Ok), static_cast<int>(m.load(f, gTable, sizeof gTable)));
+  TEST_ASSERT_EQUAL_UINT16(12, m.ascent());     // max(10, 12)
+  TEST_ASSERT_EQUAL_UINT16(3, m.lineHeight() - m.ascent());  // max(3, 14-12)
+}
+
+int main() {
+  UNITY_BEGIN();
+  RUN_TEST(test_fixture_glyph_count_and_advances);
+  RUN_TEST(test_fixture_missing_glyph_uses_substitute);
+  RUN_TEST(test_substitute_prefers_fffd_then_question_then_space);
+  RUN_TEST(test_binary_search_finds_first_middle_last);
+  RUN_TEST(test_truncated_header_is_corrupt);
+  RUN_TEST(test_truncated_glyph_table_is_corrupt);
+  RUN_TEST(test_zero_glyphs_and_unsorted_table_are_corrupt);
+  RUN_TEST(test_small_table_is_no_memory);
+  RUN_TEST(test_read_error_is_io_error);
+  RUN_TEST(test_line_metrics_follow_loader_rule);
+  return UNITY_END();
+}

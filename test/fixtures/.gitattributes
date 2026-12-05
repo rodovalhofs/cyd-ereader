@@ -1,0 +1,4 @@
+# Fixtures sao dados de teste byte a byte: sem normalizacao de fim de linha nem filtros.
+* -text -diff -merge
+*.md text eol=lf diff
+*.json text eol=lf diff

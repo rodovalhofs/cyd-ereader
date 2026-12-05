@@ -1,0 +1,12 @@
+.pio/
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.pyc
+__pycache__/
+*.log
+
+# Binarios gerados nao versionados
+*.elf
+*.bin
+*.map
