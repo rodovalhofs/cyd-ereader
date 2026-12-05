@@ -1,0 +1,88 @@
+# Release: a cada tag vX.Y.Z, compila o firmware a partir da tag e publica uma Release com
+#   - cyd-ereader-X.Y.Z.bin      imagem completa para gravar em 0x0 (bootloader + partições + app)
+#   - cyd-ereader-X.Y.Z-app.bin  só o app, para atualizar pela serial (tools/ota/serial_ota.py)
+# e as notas da seção correspondente do CHANGELOG.md. Também pode ser disparada à mão para uma tag
+# que já existe (ex.: tags criadas antes deste workflow).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag existente (ex.: v0.2.0)"
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  PLATFORMIO_VERSION: "6.2.0"
+  PYTHONIOENCODING: utf-8
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  release:
+    name: Publicar Release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Cache do PlatformIO
+        uses: actions/cache@v6
+        with:
+          path: ~/.platformio
+          key: pio-esp32-${{ hashFiles('platformio.ini') }}
+      - name: Instalar ferramentas
+        run: pip install "platformio==${PLATFORMIO_VERSION}" "esptool>=5,<6"
+      - name: Conferir a versão da tag
+        run: |
+          ver=$(sed -n 's/^version *= *//p' platformio.ini | head -1 | tr -d '[:space:]')
+          [ "v${ver}" = "${TAG}" ] || { echo "::error::tag ${TAG} difere da versão ${ver} do platformio.ini"; exit 1; }
+          echo "VERSION=${ver}" >> "$GITHUB_ENV"
+      - name: Build
+        run: pio run -e cyd2usb
+      - name: Montar os binários
+        run: |
+          set -e
+          b=.pio/build/cyd2usb
+          boot_app0=$(find ~/.platformio/packages -path '*framework-arduinoespressif32*/tools/partitions/boot_app0.bin' | head -1)
+          [ -n "$boot_app0" ] || { echo "::error::boot_app0.bin não encontrado"; exit 1; }
+          mkdir -p dist
+          esptool --chip esp32 merge-bin -o "dist/cyd-ereader-${VERSION}.bin" \
+            --flash-mode keep --flash-freq keep --flash-size 4MB \
+            0x1000 "$b/bootloader.bin" 0x8000 "$b/partitions.bin" 0xe000 "$boot_app0" 0x10000 "$b/firmware.bin"
+          cp "$b/firmware.bin" "dist/cyd-ereader-${VERSION}-app.bin"
+          (cd dist && sha256sum *.bin > SHA256SUMS.txt)
+          ls -l dist
+      - name: Notas a partir do CHANGELOG
+        run: |
+          awk -v v="${VERSION}" '
+            $0 ~ "^## \[" v "\]" { on=1; next }
+            on && /^## \[/ { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "See [CHANGELOG.md](CHANGELOG.md)." > notes.md
+          cat >> notes.md <<'NOTES'
+
+          ---
+          **Install:** flash `cyd-ereader-<version>.bin` at offset `0x0` (see the README).
+          **Update over USB:** `python tools/ota/serial_ota.py --port <PORT> flash cyd-ereader-<version>-app.bin`.
+          NOTES
+      - name: Criar ou atualizar a Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          pre=""; case "${VERSION}" in *-*) pre="--prerelease";; esac
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" dist/* --clobber
+            gh release edit "${TAG}" --notes-file notes.md
+          else
+            gh release create "${TAG}" dist/* --title "cyd-ereader ${VERSION}" --notes-file notes.md --verify-tag $pre
+          fi

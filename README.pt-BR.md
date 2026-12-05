@@ -1,0 +1,105 @@
+# cyd-ereader
+
+**Um leitor de e-books no estilo Kindle para o "Cheap Yellow Display" ESP32 (ESP32-2432S028).**
+
+[![CI](https://github.com/rodovalhofs/cyd-ereader/actions/workflows/ci.yml/badge.svg)](https://github.com/rodovalhofs/cyd-ereader/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/rodovalhofs/cyd-ereader?include_prereleases&sort=semver)](https://github.com/rodovalhofs/cyd-ereader/releases)
+[![Licença: GPL-3.0](https://img.shields.io/github/license/rodovalhofs/cyd-ereader)](LICENSE)
+![Plataforma: ESP32](https://img.shields.io/badge/platform-ESP32-informational)
+
+[English](README.md) | **Português**
+
+> [!WARNING]
+> **Em desenvolvimento (antes da 1.0).** A leitura de TXT já funciona. EPUB, catálogos pelo Wi-Fi e
+> temas estão a caminho: veja o [roteiro](#roteiro).
+
+O cyd-ereader transforma uma placa ESP32 barata com tela sensível ao toque de 2,8" num aparelho só para
+leitura. A biblioteca fica no microSD, as páginas viram na hora e o aparelho lembra onde você parou em
+cada livro.
+
+## Funcionalidades
+
+- **Leitura rápida.** A página vira em cerca de 25 ms e o livro abre em cerca de 50 ms, medidos na placa.
+- **Biblioteca no microSD.** Subpastas viram coleções, e o aparelho retoma cada livro de onde você parou.
+- **TXT em UTF-8 e Windows-1252**, com detecção automática.
+- **Tipografia confortável.** Literata na leitura e Noto Sans nos menus, as duas com todos os acentos.
+- **Economia de bateria.** A tela escurece e o aparelho dorme sozinho; um toque o acorda.
+- **Atualização pela USB**, sem apertar BOOT/RST depois da primeira instalação.
+- **Conversor no PC** (chega na 0.6.0): prepara EPUB e TXT para o aparelho em lote.
+
+## O que você precisa
+
+| Item | Observações |
+|---|---|
+| **ESP32-2432S028 "CYD2USB"** | A versão com **duas portas USB** (micro-USB e USB-C), tela de 240 × 320, toque resistivo |
+| **Cartão microSD** | FAT32, até 32 GB |
+| **Cabo USB com dados** | Cabo USB-C ↔ USB-C não funciona nesta placa; use USB-A ↔ USB-C ou micro-USB |
+
+## Instalação
+
+1. Baixe o `cyd-ereader-<versão>.bin` da [última versão](https://github.com/rodovalhofs/cyd-ereader/releases).
+2. Grave no endereço `0x0`:
+
+   ```sh
+   pip install esptool
+   esptool --chip esp32 --port COM5 write-flash 0x0 cyd-ereader-0.2.0.bin
+   ```
+
+   No Linux e no macOS a porta é algo como `/dev/ttyUSB0`. Se não conectar, segure **BOOT**, toque em
+   **RST**, solte **BOOT** e tente de novo.
+3. Prepare o microSD:
+
+   ```
+   /.cyd/fonts/   ← os arquivos .vlw de data/fonts/
+   /books/        ← seus livros (subpastas viram coleções)
+   ```
+
+4. Coloque o cartão e ligue a placa. No primeiro boot, o aparelho pede a calibração do toque.
+
+> Estão planejados um instalador pelo navegador (um clique, sem instalar nada) e uma página para enviar
+> livros pela USB: veja o [roteiro](#roteiro).
+
+## Roteiro
+
+- [x] **0.1.0**: fundação (tela, toque, microSD, biblioteca com coleções, leitura de TXT, dormir)
+- [x] **0.2.0**: desempenho (virada de página de ~1,9 s para ~25 ms), atualização pela USB
+- [ ] **0.3.0**: configurações, 5 tamanhos de fonte, brilho (manual e automático), 7 temas, cores de
+  leitura claro/sépia/escuro, dormir e desligar
+- [ ] **0.4.0**: EPUB 2 e 3 (sem DRM), sumário, hifenização em português
+- [ ] **0.5.0**: Wi-Fi, catálogos OPDS (Project Gutenberg e outros), envio de livros pelo celular via
+  Wi-Fi
+- [ ] **0.6.0**: conversor no PC
+- [ ] **0.7.0**: marcadores, barra de status com relógio e bateria, ordenação da biblioteca
+- [ ] **1.0.0**: instalador pelo navegador, guia de uso, binários prontos para gravar
+
+Fora da 1.0: DRM, PDF, MOBI, imagens dentro do texto, OPDS 2.0 e catálogos com login.
+
+## Compilar a partir do código
+
+O firmware usa [PlatformIO](https://platformio.org/), o framework Arduino-ESP32 e o
+[LovyanGFX](https://github.com/lovyan03/LovyanGFX).
+
+```sh
+pio run -e cyd2usb                 # compila
+pio run -e cyd2usb -t upload       # grava pela USB
+pio test -e native                 # testes no computador (precisa de GCC)
+```
+
+O fluxo de desenvolvimento está no [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Versões
+
+As versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/). A versão aparece no boot e
+na tela de diagnóstico. As mudanças estão no [CHANGELOG](CHANGELOG.md).
+
+## Licença
+
+O cyd-ereader é software livre sob a [GNU GPL v3.0](LICENSE).
+
+**Créditos:**
+- Fontes: [Literata](https://github.com/googlefonts/literata) e
+  [Noto Sans](https://github.com/notofonts/latin-greek-cyrillic), SIL Open Font License 1.1 (veja
+  [`data/fonts/OFL.txt`](data/fonts/OFL.txt)).
+- Gráficos: [LovyanGFX](https://github.com/lovyan03/LovyanGFX), licença FreeBSD.
+
+Este projeto não tem relação com a Amazon, o Kindle ou os fabricantes da placa.

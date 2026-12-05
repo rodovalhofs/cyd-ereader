@@ -1,0 +1,38 @@
+name: Bug report
+description: Something does not work as expected
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Firmware version
+      description: Shown on boot and in the diagnostics screen (e.g. 0.2.0+g1a2b3c4)
+    validations:
+      required: true
+  - type: input
+    id: board
+    attributes:
+      label: Board
+      description: Model and variant (e.g. ESP32-2432S028 CYD2USB, two USB ports)
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what happened instead
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the book ...
+        2. Tap ...
+  - type: textarea
+    id: log
+    attributes:
+      label: Serial log (optional)
+      description: Output of `pio device monitor -b 115200`
+      render: text
