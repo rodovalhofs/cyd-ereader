@@ -17,7 +17,8 @@ namespace cyd::theme {
 // Barra de título: plano (cor única), gradiente vertical, vidro (gradiente + faixa de brilho na metade de
 // cima), mac (claro com três círculos coloridos à esquerda), win10 (plano com filete de destaque embaixo),
 // festivo (gradiente + enfeite).
-enum class TitleStyle : uint8_t { Flat, Gradient, Glass, Mac, Win10, Festive };
+// Aero: vidro escuro com reflexo forte na metade de cima e um filete de brilho ciano embaixo (Vista).
+enum class TitleStyle : uint8_t { Flat, Gradient, Glass, Mac, Win10, Festive, Aero };
 // Botões: plano (retângulo + borda), relevo (gradiente leve + borda), brilho (vidro: metade de cima mais
 // clara), pílula (cantos totalmente redondos).
 enum class ButtonStyle : uint8_t { Flat, Raised, Glossy, Pill };

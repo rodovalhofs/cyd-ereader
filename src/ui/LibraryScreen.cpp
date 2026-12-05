@@ -12,6 +12,16 @@
 
 namespace cyd::ui {
 namespace {
+// Nome do livro para a lista: sem a extensão do formato (.txt, .epub), como numa estante. O EPUB passa a
+// mostrar o título dos metadados quando houver o índice (fase 2c).
+void displayName(const library::Entry& e, char* out, size_t cap) {
+  strlcpy(out, e.name, cap);
+  if (e.kind == library::EntryKind::Collection) return;
+  char* dot = strrchr(out, '.');
+  if (!dot || dot == out) return;
+  if (strcasecmp(dot, ".txt") == 0 || strcasecmp(dot, ".epub") == 0) *dot = '\0';
+}
+
 // Memória da listagem alocada uma vez (estática): arena de nomes + vetor de entradas.
 char s_arena[LibraryScreen::kArenaBytes];
 library::Entry s_entries[LibraryScreen::kMaxEntries];
@@ -104,7 +114,9 @@ void LibraryScreen::draw() {
     if (coll) drawFolderIcon(g, 10, y + 8, fill);
     else drawBookIcon(g, 10, y + 8, fill);
     useUiFont(g, coll ? p.collection : p.fg, fill);
-    drawClipped(g, e.name, 40, y + 2 + ty, 190);  // corta com "..." o que não couber
+    char name[136];
+    displayName(e, name, sizeof name);
+    drawClipped(g, name, 40, y + 2 + ty, 190);  // corta com "..." o que não couber
   }
   if (lastStatus_ == Status::Truncated) {
     useUiFont(g, p.muted, p.bg);

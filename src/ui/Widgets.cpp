@@ -108,6 +108,35 @@ void ornament(lgfx::LovyanGFX& d, int16_t x, int16_t y, int16_t w, int16_t h, Or
   }
 }
 
+// Copia s em buf cortada com "..." para caber em maxW (na fonte atual de d). Devolve buf.
+const char* ellipsize(lgfx::LovyanGFX& d, const char* s, int16_t maxW, char* buf, size_t cap) {
+  size_t len = strlen(s);
+  if (len > cap - 4) len = cap - 4;
+  memcpy(buf, s, len);
+  buf[len] = '\0';
+  const int16_t dotsW = d.textWidth("...");
+  while (len > 0) {
+    do {  // recua um code point inteiro
+      --len;
+    } while (len > 0 && (uint8_t(buf[len]) & 0xC0) == 0x80);
+    buf[len] = '\0';
+    if (d.textWidth(buf) + dotsW <= maxW) break;
+  }
+  strcat(buf, "...");
+  return buf;
+}
+
+// Escolhe a fonte do rótulo (normal; a menor se não couber) e devolve o texto a desenhar (s ou o corte em
+// buf). Deixa a fonte escolhida em d.
+const char* fitLabel(lgfx::LovyanGFX& d, const char* s, int16_t maxW, char* buf, size_t cap) {
+  d.setTextSize(1);
+  d.setFont(uiFont());
+  if (d.textWidth(s) <= maxW) return s;
+  d.setFont(uiFontSmall());
+  if (d.textWidth(s) <= maxW) return s;
+  return ellipsize(d, s, maxW, buf, cap);
+}
+
 // Barra de título no estilo do tema, em coordenadas do destino.
 void paintTitle(lgfx::LovyanGFX& d, int16_t x, int16_t y, int16_t w, int16_t h, const char* title, const char* right,
                 bool transparent, bool fullHeader) {
@@ -133,6 +162,19 @@ void paintTitle(lgfx::LovyanGFX& d, int16_t x, int16_t y, int16_t w, int16_t h, 
       vGradient(d, x, y, w, h, p.headerTop, p.headerBottom);
       d.drawFastHLine(x, y + h - 1, w, mix565(p.headerBottom, kBlack, 50));
       break;
+    case TitleStyle::Aero: {
+      // Vidro escuro: gradiente, reflexo forte na metade de cima (borda nítida no meio, como no Aero),
+      // filete claro no topo e brilho ciano (cor de destaque) na base.
+      vGradient(d, x, y, w, h, p.headerTop, p.headerBottom);
+      const int16_t half = h * 9 / 20;
+      for (int16_t i = 1; i < half; ++i)
+        d.drawFastHLine(x, y + i, w, mix565(mix565(p.headerTop, p.headerBottom, uint8_t(i * 255 / h)), kWhite,
+                                            uint8_t(120 - i * 70 / half)));
+      d.drawFastHLine(x, y, w, mix565(p.headerTop, kWhite, 200));
+      d.drawFastHLine(x, y + h - 2, w, mix565(p.headerBottom, p.accent, 110));
+      d.drawFastHLine(x, y + h - 1, w, mix565(p.headerBottom, p.accent, 200));
+      break;
+    }
     case TitleStyle::Gradient:
     case TitleStyle::Festive:
       vGradient(d, x, y, w, h, p.headerTop, p.headerBottom);
@@ -143,7 +185,6 @@ void paintTitle(lgfx::LovyanGFX& d, int16_t x, int16_t y, int16_t w, int16_t h, 
       break;
   }
   if (fullHeader) drawThemeImage(d, theme::ImageSlot::Header, x, y, w, h);
-  ornament(d, x, y, w, h - 2, t.ornament, p.headerTop, 0x5EED1u + uint32_t(w));
 
   int16_t tx = x + 6;
   if (t.title == TitleStyle::Mac) {  // três círculos à esquerda (estilo, sem marca)
@@ -162,14 +203,28 @@ void paintTitle(lgfx::LovyanGFX& d, int16_t x, int16_t y, int16_t w, int16_t h, 
   if (transparent) d.setTextColor(p.headerFg);
   else d.setTextColor(p.headerFg, mid);
   const int16_t ty = y + (h - int16_t(uiLineHeight())) / 2;
-  int16_t rightW = 0;
+  const int16_t rightW = right ? int16_t(d.textWidth(right) + 8) : 0;
+  const int16_t titleMax = int16_t(x + w - 6 - rightW - tx);
+  int16_t titleW = title ? int16_t(d.textWidth(title)) : 0;
+  if (titleW > titleMax) titleW = titleMax;
+  // Enfeite (neve, estrelas) só fora do texto: nunca por cima do título nem do texto da direita.
+  if (t.ornament != Ornament::None) {
+    const int16_t gap = 4;
+    const int16_t a0 = tx - gap, a1 = tx + titleW + gap;          // título
+    const int16_t b0 = right ? int16_t(x + w - 6 - (rightW - 8) - gap) : int16_t(x + w);  // texto da direita
+    const int16_t segs[3][2] = {{x, a0}, {a1, b0}, {int16_t(right ? x + w - 6 + gap : x + w), int16_t(x + w)}};
+    for (int s = 0; s < 3; ++s) {
+      const int16_t s0 = segs[s][0] < x ? x : segs[s][0];
+      const int16_t s1 = segs[s][1] > x + w ? int16_t(x + w) : segs[s][1];
+      if (s1 - s0 >= 8) ornament(d, s0, y, s1 - s0, h - 2, t.ornament, p.headerTop, 0x5EED1u + uint32_t(s0) * 31u);
+    }
+  }
   if (right) {
-    rightW = int16_t(d.textWidth(right) + 8);
     d.setTextDatum(lgfx::textdatum_t::top_right);
     d.drawString(right, x + w - 6, ty);
   }
   d.setTextDatum(lgfx::textdatum_t::top_left);
-  if (title) drawClipped(d, title, tx, ty, int16_t(x + w - 6 - rightW - tx));
+  if (title) drawClipped(d, title, tx, ty, titleMax);
 }
 
 }  // namespace
@@ -235,13 +290,16 @@ void drawButtonOn(lgfx::LovyanGFX& g, const Rect& r, const char* label, uint16_t
     d.drawRoundRect(ox, oy, r.w, r.h, rad, border);
     if (selected && enabled) d.drawRoundRect(ox + 1, oy + 1, r.w - 2, r.h - 2, rad > 1 ? rad - 1 : 0, border);
     if (!label) return;
-    d.setFont(uiFont());
-    d.setTextSize(1);
+    // Rótulo que não cabe: fonte menor; se ainda não couber, corta com "..." (nunca encosta na borda).
+    const int16_t pad = rad / 2 > 6 ? int16_t(rad / 2) : int16_t(6);
+    char fitted[64];
+    const char* text = fitLabel(d, label, int16_t(r.w - 2 * pad), fitted, sizeof fitted);
     if (transp) d.setTextColor(fg);
     else d.setTextColor(fg, gradient ? mix565(top, bottom, 160) : top);
     d.setTextDatum(lgfx::textdatum_t::middle_center);
-    d.drawString(label, ox + r.w / 2, oy + r.h / 2);
+    d.drawString(text, ox + r.w / 2, oy + r.h / 2);
     d.setTextDatum(lgfx::textdatum_t::top_left);
+    d.setFont(uiFont());
   });
   useUiFont(g);
 }
@@ -385,21 +443,7 @@ void drawClipped(lgfx::LovyanGFX& g, const char* s, int16_t x, int16_t y, int16_
     return;
   }
   char buf[128];
-  size_t len = strlen(s);
-  if (len > sizeof buf - 4) len = sizeof buf - 4;
-  memcpy(buf, s, len);
-  buf[len] = '\0';
-  const int16_t dotsW = g.textWidth("...");
-  while (len > 0) {
-    // Recua um code point inteiro.
-    do {
-      --len;
-    } while (len > 0 && (uint8_t(buf[len]) & 0xC0) == 0x80);
-    buf[len] = '\0';
-    if (g.textWidth(buf) + dotsW <= maxW) break;
-  }
-  strcat(buf, "...");
-  g.drawString(buf, x, y);
+  g.drawString(ellipsize(g, s, maxW, buf, sizeof buf), x, y);
 }
 
 }  // namespace cyd::ui

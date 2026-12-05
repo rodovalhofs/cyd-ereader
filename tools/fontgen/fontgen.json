@@ -48,6 +48,14 @@
       "font_name": "Noto Sans"
     },
     {
+      "ttf": "ttf/noto/NotoSans-Regular.ttf",
+      "size": 13,
+      "out": "../../src/ui/generated/UiFontNotoSansSmall.h",
+      "c_array": "kUiFontNotoSansSmall",
+      "notice": "ttf/noto/OFL.txt",
+      "font_name": "Noto Sans"
+    },
+    {
       "ttf": "ttf/literata/Literata-Regular.ttf",
       "size": 13,
       "out": "../../src/ui/generated/ReadingFontLiterata13.h",

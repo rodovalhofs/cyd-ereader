@@ -94,7 +94,7 @@ static void test_theme_txt_overrides_colors_styles_and_name() {
 
 static void test_theme_txt_base_only_first_and_invalid_values() {
   ThemeSpec t = builtin(0);
-  const std::string txt = "base=noturno\ncor.destaque=#00FF00\nbase=natal\nestilo.cantos=13\nestilo.titulo=aero\n";
+  const std::string txt = "base=noturno\ncor.destaque=#00FF00\nbase=natal\nestilo.cantos=13\nestilo.titulo=turbo\n";
   ASSERT_STATUS(Status::Ok, applyThemeTxt(txt.data(), txt.size(), t));
   TEST_ASSERT_EQUAL_HEX16(builtin(6).pal.bg, t.pal.bg);   // partiu do noturno
   TEST_ASSERT_EQUAL_HEX16(0x07E0, t.pal.accent);          // e mudou o destaque
@@ -105,6 +105,20 @@ static void test_theme_txt_base_only_first_and_invalid_values() {
   const std::string junk = "isto nao e um tema\n\x01\x02";
   ASSERT_STATUS(Status::Corrupt, applyThemeTxt(junk.data(), junk.size(), u));
   TEST_ASSERT_EQUAL_HEX16(builtin(1).pal.bg, u.pal.bg);
+}
+
+static void test_vista_is_dark_aero_and_distinct_from_win7() {
+  const int vi = findBuiltin("vista"), w7 = findBuiltin("win7");
+  TEST_ASSERT_TRUE(vi >= 0 && w7 >= 0);
+  const ThemeSpec& v = builtin(size_t(vi));
+  const ThemeSpec& w = builtin(size_t(w7));
+  TEST_ASSERT_EQUAL(static_cast<int>(TitleStyle::Aero), static_cast<int>(v.title));
+  TEST_ASSERT_TRUE(v.pal.bg != w.pal.bg && v.pal.headerBottom != w.pal.headerBottom);
+  TEST_ASSERT_TRUE((v.pal.bg >> 11) < 8 && (v.pal.fg >> 11) > 24);  // moldura escura, texto claro
+  ThemeSpec t = builtin(0);
+  const std::string txt = "estilo.titulo=aero\n";
+  ASSERT_STATUS(Status::Ok, applyThemeTxt(txt.data(), txt.size(), t));
+  TEST_ASSERT_EQUAL(static_cast<int>(TitleStyle::Aero), static_cast<int>(t.title));
 }
 
 static void test_reading_palette_follows_choice_or_theme() {
@@ -220,6 +234,7 @@ int main(int, char**) {
   RUN_TEST(test_mix565_endpoints_and_middle);
   RUN_TEST(test_theme_txt_overrides_colors_styles_and_name);
   RUN_TEST(test_theme_txt_base_only_first_and_invalid_values);
+  RUN_TEST(test_vista_is_dark_aero_and_distinct_from_win7);
   RUN_TEST(test_reading_palette_follows_choice_or_theme);
   RUN_TEST(test_image_info_bmp);
   RUN_TEST(test_image_info_jpeg_baseline_progressive_and_garbage);

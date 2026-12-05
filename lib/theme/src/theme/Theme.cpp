@@ -40,12 +40,13 @@ const ThemeSpec kBuiltins[] = {
       C(0xF4F4F4), C(0xCFCFCF), C(0x000000), C(0x707070), C(0xF4F4F4), C(0x9A9A9A), C(0xFFFFFF), C(0x6D8FB8),
       C(0xF3F7FC), C(0x3399FF), C(0x1E5AA0)},
      TitleStyle::Glass, ButtonStyle::Glossy, Ornament::None, 4, ReadingColors::Light},
-    // Windows Vista: vidro escuro na barra, botões com brilho e borda azul.
+    // Windows Vista: "Aero Black" — moldura escura, barra de vidro preto com reflexo e filete ciano,
+    // cartões grafite translúcidos e botões arredondados com reflexo e borda ciano (distinto do Win7 claro).
     {"vista", "Windows Vista",
-     {C(0xE9EEF3), C(0x0B1620), C(0x5F6B75), C(0x2EA3D6), C(0xC5D2DD), C(0x56687A), C(0x0E1A24), C(0xFFFFFF),
-      C(0xF6F9FB), C(0xD3DEE8), C(0x0B1620), C(0x3C7FB1), C(0xEEF2F5), C(0x9AA5AE), C(0xFFFFFF), C(0x2B3A48),
-      C(0xF1F5F9), C(0x2EA3D6), C(0x1C6EA4)},
-     TitleStyle::Glass, ButtonStyle::Glossy, Ornament::None, 5, ReadingColors::Light},
+     {C(0x16202A), C(0xEAF1F7), C(0x9DB0C0), C(0x4FC3F7), C(0x34444F), C(0x5A6B7B), C(0x05090D), C(0xFFFFFF),
+      C(0x5F7183), C(0x18232E), C(0xFFFFFF), C(0x7FC8EE), C(0x2A333C), C(0x6E7B87), C(0x223040), C(0x4A6075),
+      C(0x1D2935), C(0x2F9BD6), C(0x7FD0F5)},
+     TitleStyle::Aero, ButtonStyle::Glossy, Ornament::None, 7, ReadingColors::Light},
     // Natal: vermelho, verde e dourado, neve na barra; leitura em sépia.
     {"natal", "Natal",
      {C(0xFFF8F0), C(0x3B1F1F), C(0x8C6B5E), C(0xC8102E), C(0xE8C9A0), C(0xD0182E), C(0x8B0000), C(0xFFFFFF),
@@ -102,7 +103,8 @@ struct Named {
 };
 const Named<TitleStyle> kTitleNames[] = {{"plano", TitleStyle::Flat},   {"gradiente", TitleStyle::Gradient},
                                          {"vidro", TitleStyle::Glass},  {"mac", TitleStyle::Mac},
-                                         {"win10", TitleStyle::Win10},  {"festivo", TitleStyle::Festive}};
+                                         {"win10", TitleStyle::Win10},  {"festivo", TitleStyle::Festive},
+                                         {"aero", TitleStyle::Aero}};
 const Named<ButtonStyle> kButtonNames[] = {{"plano", ButtonStyle::Flat},
                                            {"relevo", ButtonStyle::Raised},
                                            {"brilho", ButtonStyle::Glossy},

@@ -46,7 +46,8 @@ brightness and power off.
 - Serial console commands for remote testing: `tap <x> <y>` (injects a touch through the same path as a
   real one), `shot` (screen capture; `tools/ota/shot.py` saves a PNG), `put <path> <bytes> <md5>` (writes
   a file to the microSD with acknowledgements; `serial_ota.py put`), `ldr` (light sensor and automatic
-  brightness) and `fonte flash|ram` (reading font memory, to compare with `bench`).
+  brightness), `fonte flash|ram` (reading font memory, to compare with `bench`) and `glifos rapido|lgfx`
+  (glyph drawing path, to compare with `bench`; the `BENCH` line now ends with `glifos=`).
 - New `settings.txt` keys: `fonte.tamanho`, `fonte.memoria`, `leitura.cores`, `tema`, `brilho.auto`,
   `brilho.auto_min`, `brilho.ldr_claro`, `brilho.ldr_escuro`. Files from 0.2.0 still load.
 
@@ -58,6 +59,17 @@ brightness and power off.
   copy free while reading. `fonte.memoria=ram` restores the RAM copy for comparison.
 - Diagnostics: the System page shows the reading font source and size and the theme; the Power page
   shows the light sensor.
+- **Turning back is as fast as turning forward.** The device remembers where the last 512 pages started
+  (it remembered 16), and right after a book opens it works out the previous pages while you read, so
+  going back no longer re-lays out the whole paragraph (up to ~200 ms on the board).
+- **Faster page drawing.** Glyphs are copied straight into the screen buffer with a precomputed color
+  table, instead of the graphics library's generic path that painted every edge pixel separately.
+- Library: book names are shown without the `.txt`/`.epub` extension.
+- Buttons: a label that does not fit switches to a smaller font (Noto Sans 13 px) and, only if still too
+  long, is shortened with "...".
+- Windows Vista theme: a dark "Aero" look (black glass title bar with a reflection and a cyan glow,
+  graphite cards), clearly different from Windows 7. Theme decorations (snow, stars) are never drawn over
+  text.
 
 ### Fixed
 

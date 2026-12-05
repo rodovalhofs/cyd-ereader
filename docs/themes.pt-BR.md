@@ -21,7 +21,7 @@ Escolha em **Configurações > Aparência**. Toque num tema para ver a página i
 | `macos` | macOS | Janela cinza-clara, barra de título com três círculos, botões em pílula | Claro |
 | `win10` | Windows 10 | Plano, cantos retos, barra de título azul | Claro |
 | `win7` | Windows 7 | Barra de título de vidro azul-claro, botões com brilho | Claro |
-| `vista` | Windows Vista | Barra de título de vidro escuro, botões com brilho e borda azul | Claro |
+| `vista` | Windows Vista | Visual "Aero" escuro: barra de vidro preto com reflexo forte e brilho ciano, cartões grafite, botões arredondados com reflexo e borda ciano | Claro |
 | `natal` | Natal | Vermelho, verde e dourado, neve na barra de título | Sépia |
 | `noturno` | Noturno | Escuro, destaque âmbar, estrelas na barra de título | Escuro |
 
@@ -85,9 +85,9 @@ leitura.cores=sepia
 | `cor.lista_alternada` | cor | Linhas alternadas da biblioteca |
 | `cor.selecao` | cor | Item selecionado |
 | `cor.colecao` | cor | Nomes de coleção e o ícone de pasta |
-| `estilo.titulo` | `plano`, `gradiente`, `vidro`, `mac`, `win10`, `festivo` | Estilo da barra de título |
+| `estilo.titulo` | `plano`, `gradiente`, `vidro`, `mac`, `win10`, `festivo`, `aero` | Estilo da barra de título |
 | `estilo.botao` | `plano`, `relevo`, `brilho`, `pilula` | Estilo dos botões |
-| `estilo.enfeite` | `nenhum`, `neve`, `estrelas` | Enfeite na barra de título e no fundo |
+| `estilo.enfeite` | `nenhum`, `neve`, `estrelas` | Enfeite no fundo e nas partes livres da barra de título (nunca sobre o texto) |
 | `estilo.cantos` | 0 a 12 | Raio dos cantos, em pixels |
 | `leitura.cores` | `claro`, `sepia`, `escuro` | Cores de leitura sugeridas pelo tema |
 

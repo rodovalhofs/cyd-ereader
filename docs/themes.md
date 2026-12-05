@@ -20,7 +20,7 @@ Choose one in **Settings > Appearance**. Tap a theme to preview the whole page i
 | `macos` | macOS | Light gray window, title bar with three circles, pill buttons | Light |
 | `win10` | Windows 10 | Flat, square corners, blue title bar | Light |
 | `win7` | Windows 7 | Light blue glass title bar, glossy buttons | Light |
-| `vista` | Windows Vista | Dark glass title bar, glossy buttons with a blue border | Light |
+| `vista` | Windows Vista | Dark "Aero" look: black glass title bar with a strong reflection and a cyan glow, graphite cards, rounded glossy buttons with a cyan rim | Light |
 | `natal` | Natal | Red, green and gold, snow on the title bar | Sepia |
 | `noturno` | Noturno | Dark, amber accent, stars on the title bar | Dark |
 
@@ -83,9 +83,9 @@ leitura.cores=sepia
 | `cor.lista_alternada` | color | Every other row in the library |
 | `cor.selecao` | color | Selected item |
 | `cor.colecao` | color | Collection names and the folder icon |
-| `estilo.titulo` | `plano`, `gradiente`, `vidro`, `mac`, `win10`, `festivo` | Title bar style |
+| `estilo.titulo` | `plano`, `gradiente`, `vidro`, `mac`, `win10`, `festivo`, `aero` | Title bar style |
 | `estilo.botao` | `plano`, `relevo`, `brilho`, `pilula` | Button style |
-| `estilo.enfeite` | `nenhum`, `neve`, `estrelas` | Decoration on the title bar and background |
+| `estilo.enfeite` | `nenhum`, `neve`, `estrelas` | Decoration on the background and on the free parts of the title bar (never over text) |
 | `estilo.cantos` | 0 to 12 | Corner radius, in pixels |
 | `leitura.cores` | `claro`, `sepia`, `escuro` | Reading colors suggested by the theme |
 
