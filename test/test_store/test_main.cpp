@@ -12,6 +12,7 @@
 #include "store/BookId.h"
 #include "store/KeyValue.h"
 #include "store/MemFileSystem.h"
+#include "store/ReadingSizes.h"
 #include "store/Settings.h"
 
 using namespace cyd;
@@ -674,6 +675,97 @@ void test_settings_save_failure_returns_error_and_keeps_old() {
   TEST_ASSERT_EQUAL_UINT8(40, b.brightness);
 }
 
+// ---- Configurações da fase 2b (0.3.0) ----
+void test_settings_2b_defaults() {
+  Settings d = defaultSettings();
+  TEST_ASSERT_EQUAL_UINT8(15, d.fontPx);
+  TEST_ASSERT_FALSE(d.fontInRam);
+  TEST_ASSERT_EQUAL(static_cast<int>(ReadingColors::Theme), static_cast<int>(d.readingColors));
+  TEST_ASSERT_EQUAL_STRING("classico", d.theme);
+  TEST_ASSERT_FALSE(d.autoBrightness);
+  TEST_ASSERT_EQUAL_UINT8(10, d.autoMinPct);
+  TEST_ASSERT_EQUAL_UINT16(100, d.ldrBright);
+  TEST_ASSERT_EQUAL_UINT16(2500, d.ldrDark);
+}
+
+void test_settings_2b_roundtrip() {
+  MemFileSystem fs;
+  Settings a = defaultSettings();
+  a.fontPx = 22;
+  a.fontInRam = true;
+  a.readingColors = ReadingColors::Sepia;
+  std::strcpy(a.theme, "noturno");
+  a.autoBrightness = true;
+  a.autoMinPct = 3;
+  a.ldrBright = 0;
+  a.ldrDark = 4095;
+  TEST_ASSERT_EQUAL((int)Status::Ok, (int)saveSettings(fs, a));
+  Settings b{};
+  TEST_ASSERT_EQUAL((int)Status::Ok, (int)loadSettings(fs, b));
+  TEST_ASSERT_EQUAL_UINT8(22, b.fontPx);
+  TEST_ASSERT_TRUE(b.fontInRam);
+  TEST_ASSERT_EQUAL(static_cast<int>(ReadingColors::Sepia), static_cast<int>(b.readingColors));
+  TEST_ASSERT_EQUAL_STRING("noturno", b.theme);
+  TEST_ASSERT_TRUE(b.autoBrightness);
+  TEST_ASSERT_EQUAL_UINT8(3, b.autoMinPct);
+  TEST_ASSERT_EQUAL_UINT16(0, b.ldrBright);
+  TEST_ASSERT_EQUAL_UINT16(4095, b.ldrDark);
+  // O arquivo continua com a chave obsoleta (volta para a 0.2.0) e com os nomes legíveis.
+  auto f = fs.open("/.cyd/settings.txt", OpenMode::Read);
+  char text[1024] = {0};
+  f->read(reinterpret_cast<uint8_t*>(text), sizeof text - 1);
+  TEST_ASSERT_NOT_NULL(std::strstr(text, "versao=1\n"));
+  TEST_ASSERT_NOT_NULL(std::strstr(text, "fonte.leitura=literata-20.vlw\n"));
+  TEST_ASSERT_NOT_NULL(std::strstr(text, "leitura.cores=sepia\n"));
+  TEST_ASSERT_NOT_NULL(std::strstr(text, "fonte.memoria=ram\n"));
+}
+
+void test_settings_2b_invalid_values_keep_default() {
+  MemFileSystem fs;
+  fs.put("/.cyd/settings.txt",
+         "versao=1\nfonte.tamanho=16\nfonte.memoria=sd\nleitura.cores=roxo\ntema=Win 7!\nbrilho.auto=2\n"
+         "brilho.auto_min=101\nbrilho.ldr_claro=4096\nbrilho.ldr_escuro=-1\n");
+  Settings s{};
+  TEST_ASSERT_EQUAL((int)Status::Ok, (int)loadSettings(fs, s));
+  TEST_ASSERT_EQUAL_UINT8(15, s.fontPx);  // 16 não é um tamanho embutido
+  TEST_ASSERT_FALSE(s.fontInRam);
+  TEST_ASSERT_EQUAL(static_cast<int>(ReadingColors::Theme), static_cast<int>(s.readingColors));
+  TEST_ASSERT_EQUAL_STRING("classico", s.theme);
+  TEST_ASSERT_FALSE(s.autoBrightness);
+  TEST_ASSERT_EQUAL_UINT8(10, s.autoMinPct);
+  TEST_ASSERT_EQUAL_UINT16(100, s.ldrBright);
+  TEST_ASSERT_EQUAL_UINT16(2500, s.ldrDark);
+}
+
+void test_settings_02_file_still_loads_with_new_defaults() {
+  // settings.txt gravado pela 0.2.0 (sem as chaves novas): carrega e as chaves novas ficam no padrão.
+  MemFileSystem fs;
+  fs.put("/.cyd/settings.txt",
+         "versao=1\nfonte.leitura=literata-20.vlw\nlayout.margem_px=12\nbrilho.nivel=60\n");
+  Settings s{};
+  TEST_ASSERT_EQUAL((int)Status::Ok, (int)loadSettings(fs, s));
+  TEST_ASSERT_EQUAL_UINT8(12, s.marginPx);
+  TEST_ASSERT_EQUAL_UINT8(60, s.brightness);
+  TEST_ASSERT_EQUAL_UINT8(15, s.fontPx);
+  TEST_ASSERT_EQUAL_STRING("classico", s.theme);
+}
+
+void test_reading_sizes_table_and_steps() {
+  TEST_ASSERT_EQUAL_UINT32(5, kReadingSizeCount);
+  TEST_ASSERT_EQUAL_UINT8(15, kDefaultReadingSize);
+  TEST_ASSERT_EQUAL_INT(1, readingSizeIndex(15));
+  TEST_ASSERT_EQUAL_INT(-1, readingSizeIndex(16));
+  TEST_ASSERT_EQUAL_UINT8(17, stepReadingSize(15, +1));
+  TEST_ASSERT_EQUAL_UINT8(13, stepReadingSize(15, -1));
+  TEST_ASSERT_EQUAL_UINT8(13, stepReadingSize(13, -1));  // para na ponta
+  TEST_ASSERT_EQUAL_UINT8(22, stepReadingSize(22, +1));
+  TEST_ASSERT_EQUAL_UINT8(22, stepReadingSize(19, +1));
+  TEST_ASSERT_EQUAL_UINT8(19, nearestReadingSize(20));  // 20 px (fonte da 0.2.0) -> 19
+  TEST_ASSERT_EQUAL_UINT8(17, stepReadingSize(16, +1));  // fora da tabela: parte do mais próximo (15)
+  TEST_ASSERT_EQUAL_UINT8(13, nearestReadingSize(0));
+  TEST_ASSERT_EQUAL_UINT8(22, nearestReadingSize(200));
+}
+
 void setUp() {}
 void tearDown() {}
 
@@ -723,5 +815,10 @@ int main() {
   RUN_TEST(test_settings_corrupt_gives_defaults_and_corrupt_status);
   RUN_TEST(test_settings_font_too_long_is_ignored);
   RUN_TEST(test_settings_save_failure_returns_error_and_keeps_old);
+  RUN_TEST(test_settings_2b_defaults);
+  RUN_TEST(test_settings_2b_roundtrip);
+  RUN_TEST(test_settings_2b_invalid_values_keep_default);
+  RUN_TEST(test_settings_02_file_still_loads_with_new_defaults);
+  RUN_TEST(test_reading_sizes_table_and_steps);
   return UNITY_END();
 }

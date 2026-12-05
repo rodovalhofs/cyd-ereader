@@ -7,6 +7,7 @@
 #include "layout/Layout.h"
 #include "reader/ProgressSaver.h"
 #include "reader/ReaderSession.h"
+#include "reader/ResizeAnchor.h"
 #include "reader/TapGate.h"
 #include "reader/TapZone.h"
 
@@ -427,9 +428,90 @@ void test_turn_interval_first_turn_and_millis_wraparound() {
   TEST_ASSERT_TRUE(w.admit(0x00000070u));   // 128 ms depois
 }
 
+// ---------- Repaginação ao trocar a fonte (fase 2b) ----------
+
+// Métrica proporcional escalada: simula os tamanhos 13..22 px sobre a PropMetrics (16 px de linha).
+class ScaledMetrics : public cyd::font::FontMetrics {
+ public:
+  explicit ScaledMetrics(uint8_t px) : px_(px) {}
+  uint16_t advance(char32_t cp) const override { return uint16_t((kFont.advance(cp) * px_ + 8) / 16); }
+  bool has(char32_t) const override { return true; }
+  uint16_t lineHeight() const override { return uint16_t((16 * px_ + 8) / 16); }
+  uint16_t ascent() const override { return uint16_t((12 * px_ + 8) / 16); }
+
+ private:
+  uint8_t px_;
+};
+
+// O leitor troca de tamanho recriando a sessão com a métrica nova e abrindo na âncora (ReaderScreen).
+static Offset reopenWith(FakeFlow& f, const cyd::font::FontMetrics& m, const cyd::layout::Params& p, Offset anchor,
+                         cyd::layout::Page* out = nullptr) {
+  ReaderSession rs(f, m, p, kNoHyph);
+  ASSERT_STATUS(Status::Ok, rs.openAt(anchor));
+  if (out) *out = rs.page();
+  return rs.position().offset;
+}
+
+static void test_resize_keeps_anchor_on_the_new_page() {
+  const std::string text = bookText(21, 6000);
+  FakeFlow f(text);
+  const auto p = readerParams();
+  ScaledMetrics m15(15), m22(22), m13(13);
+  ReaderSession rs(f, m15, p, kNoHyph);
+  ASSERT_STATUS(Status::Ok, rs.openAt(0));
+  for (int i = 0; i < 12; ++i) ASSERT_STATUS(Status::Ok, rs.next());
+  const Offset anchor = rs.position().offset;
+  for (const auto* m : {static_cast<const cyd::font::FontMetrics*>(&m22), static_cast<const cyd::font::FontMetrics*>(&m13)}) {
+    cyd::layout::Page pg{};
+    reopenWith(f, *m, p, anchor, &pg);
+    // A âncora (início da página que estava sendo lida) aparece na 1ª linha da página nova.
+    TEST_ASSERT_TRUE(pg.start <= anchor);
+    TEST_ASSERT_TRUE(anchor < pg.lines[0].end);
+  }
+}
+
+static void test_resize_toggle_does_not_drift() {
+  // A+ A− A+ A− ... com a âncora guardada (ResizeAnchor) volta sempre à mesma página do tamanho original.
+  const std::string text = bookText(22, 6000);
+  FakeFlow f(text);
+  const auto p = readerParams();
+  ScaledMetrics small(13), big(19);
+  ReaderSession rs(f, small, p, kNoHyph);
+  ASSERT_STATUS(Status::Ok, rs.openAt(0));
+  for (int i = 0; i < 9; ++i) ASSERT_STATUS(Status::Ok, rs.next());
+  const Offset original = rs.position().offset;
+  cyd::reader::ResizeAnchor anchor;
+  Offset shown = original;
+  for (int i = 0; i < 10; ++i) {
+    const cyd::font::FontMetrics& m = (i % 2 == 0) ? static_cast<const cyd::font::FontMetrics&>(big) : small;
+    shown = reopenWith(f, m, p, anchor.anchorFor(shown));
+  }
+  TEST_ASSERT_EQUAL_UINT32(original, shown);  // número par de trocas: tamanho original, mesma página
+  // Sem a âncora (sempre o início da página exibida), a página pode recuar a cada troca: o teste
+  // documenta por que a âncora existe — nunca avança além do original.
+  Offset naive = original;
+  for (int i = 0; i < 10; ++i) {
+    const cyd::font::FontMetrics& m = (i % 2 == 0) ? static_cast<const cyd::font::FontMetrics&>(big) : small;
+    naive = reopenWith(f, m, p, naive);
+  }
+  TEST_ASSERT_TRUE(naive <= original);
+}
+
+static void test_resize_anchor_forgotten_after_turn() {
+  cyd::reader::ResizeAnchor a;
+  TEST_ASSERT_FALSE(a.valid());
+  TEST_ASSERT_EQUAL_UINT32(500, a.anchorFor(500));
+  TEST_ASSERT_EQUAL_UINT32(500, a.anchorFor(480));  // ainda ajustando: mesma âncora
+  a.onPageTurned();
+  TEST_ASSERT_EQUAL_UINT32(900, a.anchorFor(900));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_empty_file_is_empty);
+  RUN_TEST(test_resize_keeps_anchor_on_the_new_page);
+  RUN_TEST(test_resize_toggle_does_not_drift);
+  RUN_TEST(test_resize_anchor_forgotten_after_turn);
   RUN_TEST(test_permille_zero_on_first_page_and_1000_on_last);
   RUN_TEST(test_forward_10_back_10_same_start);
   RUN_TEST(test_forward_10_back_10_after_open_mid_file_without_history);

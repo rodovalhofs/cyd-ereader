@@ -20,6 +20,8 @@
 #include "diag/LatencyHistogram.h"
 #include "diag/ShotCodec.h"
 #include "perf_flags.h"
+#include "ui/ReadingFonts.h"
+#include "ui/ThemeRuntime.h"
 
 namespace cyd::app {
 namespace {
@@ -76,7 +78,7 @@ void printSummary(const char* tag, const PhaseHist& s, uint32_t openUs, uint32_t
       ms(s.layout.percentileUs(95), h, sizeof h), ms(s.text.percentileUs(95), i, sizeof i),
       ms(s.draw.percentileUs(95), j, sizeof j), ms(s.send.percentileUs(95), k, sizeof k),
       ms(s.text.percentileUs(50), l, sizeof l), (unsigned long)done, kPerfLegacy ? "legado" : "cache",
-      font.inRam() ? "ram" : "sd", (unsigned long)font.ramBytes());
+      font.loaded() ? font.sourceName() : "nenhuma", (unsigned long)font.ramBytes());
 }
 
 char s_prevPath[ui::ReaderScreen::kPathMax];  // livro aberto antes da bancada (fora da pilha do laço)
@@ -186,10 +188,12 @@ void App::printHeap() {
                   (unsigned long)s.minFreeB, (unsigned long)s.largestB, (unsigned long)s.atMs);
   }
   const hal::HeapSnapshot s = hal::HeapProbe::now();
-  Serial.printf("HEAP agora free=%lu min=%lu big=%lu t=%lu font=%s font_ram=%lu mode=%s\n", (unsigned long)s.freeB,
-                (unsigned long)s.minFreeB, (unsigned long)s.largestB, (unsigned long)s.atMs,
-                readingFont_.loaded() ? (readingFont_.inRam() ? "ram" : "sd") : "nenhuma",
-                (unsigned long)readingFont_.ramBytes(), kPerfLegacy ? "legado" : "cache");
+  Serial.printf("HEAP agora free=%lu min=%lu big=%lu t=%lu font=%s font_px=%u font_ram=%lu tema=%s tema_ram=%lu "
+                "mode=%s\n",
+                (unsigned long)s.freeB, (unsigned long)s.minFreeB, (unsigned long)s.largestB, (unsigned long)s.atMs,
+                readingFont_.loaded() ? readingFont_.sourceName() : "nenhuma", unsigned(settings_.fontPx),
+                (unsigned long)readingFont_.ramBytes(), ui::activeTheme().id,
+                (unsigned long)ui::themeResourceBytes(), kPerfLegacy ? "legado" : "cache");
 }
 
 void App::printIrq() {
@@ -294,6 +298,10 @@ void App::restoreAfterBench(Screen prevScreen, const char* prevPath, uint32_t pr
       message_.draw();
       screen_ = Screen::Message;
       break;
+    case Screen::Settings:
+      settingsScreen_.draw();
+      screen_ = Screen::Settings;
+      break;
     default:
       goLibrary();
       break;
@@ -311,6 +319,7 @@ const char* App::screenName() const {
     case Screen::Diagnostic: return "diagnostico";
     case Screen::Message: return "mensagem";
     case Screen::AutoTurn: return "virada_automatica";
+    case Screen::Settings: return "configuracoes";
   }
   return "?";
 }
@@ -350,6 +359,7 @@ void App::drawForCapture(uint8_t band) {
     case Screen::Diagnostic: diag_.draw(); break;
     case Screen::Message: message_.draw(); break;
     case Screen::NoCard: noCard_.draw(); break;
+    case Screen::Settings: settingsScreen_.draw(); break;
     case Screen::None: g.fillScreen(TFT_BLACK); break;
   }
 }
@@ -476,12 +486,35 @@ void App::runPut(const diag::Command& c) {
 }
 
 void App::printLdr() {
-  Serial.printf("LDR bruto=%u brilho=%u\n", unsigned(power_.readLdrRaw()), unsigned(display_.backlight()));
+  const uint16_t raw = power_.readLdrRaw();
+  Serial.printf("LDR bruto=%u filtrado=%u auto=%d alvo=%u brilho=%u nivel=%u min=%u claro=%u escuro=%u\n",
+                unsigned(raw), unsigned(autoBright_.filtered()), int(settings_.autoBrightness),
+                unsigned(power::ldrToBrightness(raw, autoConfig())), unsigned(display_.backlight()),
+                unsigned(settings_.brightness), unsigned(settings_.autoMinPct), unsigned(settings_.ldrBright),
+                unsigned(settings_.ldrDark));
 }
 
+// fonte flash|ram: A/B da fonte embutida lida da flash mapeada x copiada para a RAM (fonte.memoria). Grava
+// a escolha, recarrega a fonte e, com um livro na tela, repagina (mesma página). Medir com bench/benchb.
 void App::setFontMemory(bool ram) {
-  (void)ram;
-  Serial.println("FONTE erro=nao_disponivel");
+  settings_.fontInRam = ram;
+  ctx_.settingsDirty = true;
+  saveSettingsNow();
+  const uint32_t t0 = micros();
+  const Status st = ui::applyReadingFont(ctx_);
+  const uint32_t loadUs = micros() - t0;
+  if (st == Status::Ok && reader_.isOpen() && screen_ == Screen::Reader) {
+    if (reader_.relayout() != Status::Ok) navigate(ui::Nav::CardError, millis());
+  }
+  const hal::HeapSnapshot h = hal::HeapProbe::now();
+  if (st != Status::Ok) {
+    Serial.printf("FONTE erro status=%u\n", unsigned(st));
+  } else {
+    Serial.printf("FONTE ok modo=%s fonte=%s origem=%s ram=%lu carga_us=%lu heap_free=%lu heap_big=%lu\n",
+                  ram ? "ram" : "flash", readingFont_.path(), readingFont_.sourceName(),
+                  (unsigned long)readingFont_.ramBytes(), (unsigned long)loadUs, (unsigned long)h.freeB,
+                  (unsigned long)h.largestB);
+  }
 }
 
 }  // namespace cyd::app

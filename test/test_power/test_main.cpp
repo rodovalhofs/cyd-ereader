@@ -1,4 +1,5 @@
 #include <unity.h>
+#include "power/AutoBrightness.h"
 #include "power/BatteryGauge.h"
 #include "power/PowerPolicy.h"
 using namespace cyd::power;
@@ -90,6 +91,73 @@ static void test_battery_average_and_monotonic() {
     prev = p;
   }
 }
+// ---- Brilho automático pelo LDR (fase 2b) ----
+static AutoBrightnessConfig ldrCfg() { return {100, 2500, 10, 80}; }  // claro = 100, escuro = 2500 (CYD)
+
+static void test_ldr_mapping_endpoints_and_middle() {
+  const AutoBrightnessConfig c = ldrCfg();
+  TEST_ASSERT_EQUAL_UINT8(80, ldrToBrightness(100, c));   // luz forte -> máximo
+  TEST_ASSERT_EQUAL_UINT8(80, ldrToBrightness(0, c));     // além da referência clara
+  TEST_ASSERT_EQUAL_UINT8(10, ldrToBrightness(2500, c));  // escuro -> mínimo
+  TEST_ASSERT_EQUAL_UINT8(10, ldrToBrightness(4095, c));
+  TEST_ASSERT_EQUAL_UINT8(45, ldrToBrightness(1300, c));  // meio do caminho
+}
+
+static void test_ldr_mapping_either_direction_and_degenerate() {
+  // Sensor no sentido contrário (mais luz = leitura maior): a interpolação segue as referências.
+  const AutoBrightnessConfig inv{3000, 200, 5, 100};
+  TEST_ASSERT_EQUAL_UINT8(100, ldrToBrightness(3500, inv));
+  TEST_ASSERT_EQUAL_UINT8(5, ldrToBrightness(100, inv));
+  const AutoBrightnessConfig same{500, 500, 10, 70};
+  TEST_ASSERT_EQUAL_UINT8(70, ldrToBrightness(9, same));  // sem calibração útil: brilho manual
+  const AutoBrightnessConfig crossed{100, 2500, 90, 40};   // mínimo > máximo: limita ao máximo
+  TEST_ASSERT_EQUAL_UINT8(40, ldrToBrightness(2500, crossed));
+}
+
+static void test_auto_brightness_filters_and_hysteresis() {
+  AutoBrightness a(ldrCfg());
+  uint8_t pct = 0;
+  TEST_ASSERT_TRUE(a.update(100, pct));  // 1ª amostra sempre aplica
+  TEST_ASSERT_EQUAL_UINT8(80, pct);
+  // Sombra rápida de uma amostra: o filtro (1/4) anda pouco; abaixo da histerese nada muda.
+  TEST_ASSERT_FALSE(a.update(250, pct));
+  TEST_ASSERT_EQUAL_UINT8(80, a.current());
+  // Escurecendo de vez: converge para o mínimo em poucas amostras e para de mudar lá.
+  int changes = 0;
+  for (int i = 0; i < 40; ++i)
+    if (a.update(2500, pct)) ++changes;
+  TEST_ASSERT_EQUAL_UINT8(10, a.current());
+  TEST_ASSERT_TRUE(changes >= 2 && changes <= 20);
+  TEST_ASSERT_FALSE(a.update(2500, pct));
+}
+
+static void test_auto_brightness_new_config_applies_next_sample() {
+  AutoBrightness a(ldrCfg());
+  uint8_t pct = 0;
+  a.update(100, pct);
+  a.setConfig({100, 2500, 10, 50});  // usuário baixou o máximo no slider
+  TEST_ASSERT_TRUE(a.update(100, pct));
+  TEST_ASSERT_EQUAL_UINT8(50, pct);
+}
+
+// ---- Bateria: só mostrar leitura plausível (fase 2b) ----
+static void test_battery_plausible_needs_samples_range_and_stability() {
+  BatteryGauge g(2000, 3500, 3300);
+  for (int i = 0; i < 3; ++i) g.update(1900);
+  TEST_ASSERT_FALSE(g.plausible());  // poucas amostras
+  g.update(1900);
+  TEST_ASSERT_TRUE(g.plausible());   // 3,8 V estável
+  BatteryGauge floating(2000, 3500, 3300);  // GPIO35 sem divisor: perto de 0 ou oscilando
+  for (int i = 0; i < 8; ++i) floating.update(i % 2 ? 140 : 2300);
+  TEST_ASSERT_FALSE(floating.plausible());
+  BatteryGauge zero(2000, 3500, 3300);
+  for (int i = 0; i < 8; ++i) zero.update(0);
+  TEST_ASSERT_FALSE(zero.plausible());
+  BatteryGauge high(2000, 3500, 3300);  // 4,9 V: não é uma célula 1S
+  for (int i = 0; i < 8; ++i) high.update(2450);
+  TEST_ASSERT_FALSE(high.plausible());
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_progression);
@@ -98,6 +166,11 @@ int main(int, char**) {
   RUN_TEST(test_wake_touch);
   RUN_TEST(test_touch_while_dimmed_only_wakes);
   RUN_TEST(test_uint32_overflow);
+  RUN_TEST(test_ldr_mapping_endpoints_and_middle);
+  RUN_TEST(test_ldr_mapping_either_direction_and_degenerate);
+  RUN_TEST(test_auto_brightness_filters_and_hysteresis);
+  RUN_TEST(test_auto_brightness_new_config_applies_next_sample);
+  RUN_TEST(test_battery_plausible_needs_samples_range_and_stability);
   RUN_TEST(test_battery_divider_and_percent);
   RUN_TEST(test_battery_thresholds);
   RUN_TEST(test_battery_average_and_monotonic);

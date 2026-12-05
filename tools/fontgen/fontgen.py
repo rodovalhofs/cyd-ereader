@@ -6,7 +6,7 @@ updateFontMetric, drawChar). Tudo big-endian int32:
   cabecalho (24 B): glyphCount, version(11), yAdvance(tamanho), 0, ascent, descent
   tabela (28 B/glifo, ordenada por unicode): unicode, height, width, xAdvance, dY(topo), dX(esquerda), 0
   bitmaps: para cada glifo, width*height bytes de alfa 8 bits
-Uso: python -I fontgen.py [--config fontgen.json]
+Uso: python fontgen.py [--config fontgen.json]   (sem -I: o freetype-py fica no site-packages do usuario)
 """
 import argparse
 import json
@@ -74,7 +74,7 @@ def build_vlw(ttf, size, cps):
     return bytes(out)
 
 
-def c_array(name, blob, notice_path, ttf, size):
+def c_array(name, blob, notice_path, ttf, size, font_name):
     notice = open(notice_path, encoding="utf-8").read().strip().splitlines()
     head = "\n".join(" * " + l if l else " *" for l in notice[:6])
     lines = []
@@ -82,7 +82,7 @@ def c_array(name, blob, notice_path, ttf, size):
         lines.append("    " + ", ".join(f"0x{b:02X}" for b in blob[i:i + 16]) + ",")
     return f"""// GERADO por tools/fontgen/fontgen.py - nao edite. Fonte: {os.path.basename(ttf)}, {size} px, glifos do RNF-11.
 /*
- * Este arquivo contem uma versao modificada (subset convertido para VLW) do Noto Sans.
+ * Este arquivo contem uma versao modificada (subset convertido para VLW) da fonte {font_name}.
  * A fonte continua sob a SIL Open Font License 1.1; o texto completo esta em data/fonts/OFL.txt
  * (copia de {notice_path}). Nenhum Reserved Font Name e declarado.
 {head}
@@ -117,7 +117,8 @@ def main():
         blob = build_vlw(ttf, job["size"], cps)
         os.makedirs(os.path.dirname(out), exist_ok=True)
         if "c_array" in job:
-            text = c_array(job["c_array"], blob, job["notice"], job["ttf"], job["size"])
+            text = c_array(job["c_array"], blob, job["notice"], job["ttf"], job["size"],
+                           job.get("font_name", "Noto Sans"))
             open(out, "w", encoding="utf-8", newline="\n").write(text)
         else:
             open(out, "wb").write(blob)

@@ -16,7 +16,12 @@ namespace {
 char s_arena[LibraryScreen::kArenaBytes];
 library::Entry s_entries[LibraryScreen::kMaxEntries];
 
-enum FooterBtn : uint8_t { kBtnUp, kBtnPrev, kBtnNext, kBtnDiag, kBtnCount };
+enum FooterBtn : uint8_t { kBtnUp, kBtnPrev, kBtnNext, kBtnMenu, kBtnCount };
+
+// Janela do menu da biblioteca: 5 botões de 40 px (RNF-12).
+constexpr Rect kMenuWin{16, 40, 208, 262};
+enum MenuItem : uint8_t { kMiSettings, kMiDiag, kMiSleep, kMiPowerOff, kMiClose, kMiCount };
+Rect menuButton(uint8_t i) { return Rect{int16_t(kMenuWin.x + 6), int16_t(kMenuWin.y + 34 + i * 44), int16_t(kMenuWin.w - 12), 40}; }
 }  // namespace
 
 LibraryScreen::LibraryScreen(UiContext& ctx)
@@ -69,49 +74,86 @@ bool LibraryScreen::goUp() {
 
 void LibraryScreen::draw() {
   auto& g = ctx_.display.gfx();
-  clearScreen(g);
+  const theme::Palette& p = pal();
   const bool atRoot = strcmp(folder_, kRoot) == 0;
   const char* title = atRoot ? str::kLibrary : strrchr(folder_, '/') + 1;
   char pg[16];
   snprintf(pg, sizeof pg, str::kPageFmt, unsigned(page_ + 1), unsigned(pageCount()));
   drawHeader(g, title, pg);
+  const int16_t listY = kHeaderH, listH = kScreenH - kHeaderH - kFooterH;
+  drawBackdrop(g, Rect{0, listY, kScreenW, listH});
 
-  useUiFont(g);
   const uint8_t rows = rowsPerPage();
-  const int16_t ty = (kRowH - uiLineHeight()) / 2;
+  const int16_t ty = (kRowH - 4 - uiLineHeight()) / 2;
   if (listing_.count() == 0) {
     const char* msg = (lastStatus_ == Status::NotFound) ? str::kNoBooksDir : str::kEmptyFolder;
-    g.setTextColor(color::kMuted, color::kBg);
-    drawWrapped(g, msg, 16, kHeaderH + 40, 208, 1);
-    useUiFont(g);
+    const Rect card{12, int16_t(kHeaderH + 24), 216, 96};
+    drawCard(g, card);
+    useUiFont(g, p.muted, p.panel);
+    drawWrapped(g, msg, card.x + 8, card.y + 12, card.w - 16, 1);
   }
   for (uint8_t r = 0; r < rows; ++r) {
     const size_t i = size_t(page_) * rows + r;
     if (i >= listing_.count()) break;
     const library::Entry& e = listing_.at(i);
     const int16_t y = kHeaderH + r * kRowH;
-    char label[136];
-    strlcpy(label, e.kind == library::EntryKind::Collection ? str::kCollectionMark : "", sizeof label);
-    strlcat(label, e.name, sizeof label);  // drawClipped corta com "..." o que não couber
-    g.setTextColor(e.kind == library::EntryKind::Collection ? color::kAccent : color::kFg, color::kBg);
-    drawClipped(g, label, 8, y + ty, 224);
-    g.drawFastHLine(0, y + kRowH - 1, 240, color::kLine);
+    const bool alt = (r & 1) != 0;
+    const uint16_t fill = alt ? p.rowAlt : p.panel;
+    drawCard(g, Rect{4, int16_t(y + 2), 232, int16_t(kRowH - 4)}, alt);
+    const bool coll = e.kind == library::EntryKind::Collection;
+    if (coll) drawFolderIcon(g, 10, y + 8, fill);
+    else drawBookIcon(g, 10, y + 8, fill);
+    useUiFont(g, coll ? p.collection : p.fg, fill);
+    drawClipped(g, e.name, 40, y + 2 + ty, 190);  // corta com "..." o que não couber
   }
   if (lastStatus_ == Status::Truncated) {
-    g.setTextColor(color::kMuted, color::kBg);
-    drawClipped(g, str::kListTruncated, 4, 320 - kFooterH - uiLineHeight() - 2, 232);
+    useUiFont(g, p.muted, p.bg);
+    drawClipped(g, str::kListTruncated, 4, kScreenH - kFooterH - uiLineHeight() - 2, 232);
   }
-  useUiFont(g);
 
+  // Rodapé sobre o painel (os cantos dos botões não ficam sobre a imagem de fundo).
+  g.fillRect(0, kScreenH - kFooterH, kScreenW, kFooterH, p.panel);
+  g.drawFastHLine(0, kScreenH - kFooterH, kScreenW, p.panelBorder);
   Rect b[kBtnCount];
   footerRects(kBtnCount, b);
-  drawButton(g, b[kBtnUp], str::kUp, !atRoot);
-  drawButton(g, b[kBtnPrev], str::kPrevPage, page_ > 0);
-  drawButton(g, b[kBtnNext], str::kNextPage, page_ + 1 < pageCount());
-  drawButton(g, b[kBtnDiag], str::kDiagShort);
+  drawButtonOn(g, b[kBtnUp], str::kUp, p.panel, !atRoot);
+  drawButtonOn(g, b[kBtnPrev], str::kPrevPage, p.panel, page_ > 0);
+  drawButtonOn(g, b[kBtnNext], str::kNextPage, p.panel, page_ + 1 < pageCount());
+  drawButtonOn(g, b[kBtnMenu], str::kMenuShort, p.panel);
+  useUiFont(g);
+  if (menuOpen_) drawMenu();
+}
+
+void LibraryScreen::drawMenu() {
+  auto& g = ctx_.display.gfx();
+  drawWindow(g, kMenuWin, str::kMenuTitle);
+  static const char* const kLabels[kMiCount] = {str::kSettingsTitle, str::kBtnDiagnostic, str::kMenuSleep,
+                                                str::kMenuPowerOff, str::kMenuClose};
+  for (uint8_t i = 0; i < kMiCount; ++i) drawButtonOn(g, menuButton(i), kLabels[i], pal().panel);
+  useUiFont(g);
+}
+
+Nav LibraryScreen::menuTap(int16_t x, int16_t y) {
+  for (uint8_t i = 0; i < kMiCount; ++i) {
+    if (!menuButton(i).contains(x, y)) continue;
+    menuOpen_ = false;
+    switch (i) {
+      case kMiSettings: return Nav::Settings;
+      case kMiDiag: return Nav::Diagnostic;
+      case kMiSleep: return Nav::Sleep;
+      case kMiPowerOff: return Nav::PowerOff;
+      default: draw(); return Nav::None;
+    }
+  }
+  if (!kMenuWin.contains(x, y)) {  // fora da janela: fecha
+    menuOpen_ = false;
+    draw();
+  }
+  return Nav::None;
 }
 
 Nav LibraryScreen::onTap(int16_t x, int16_t y) {
+  if (menuOpen_) return menuTap(x, y);
   Rect b[kBtnCount];
   footerRects(kBtnCount, b);
   if (b[kBtnUp].contains(x, y)) {
@@ -135,7 +177,11 @@ Nav LibraryScreen::onTap(int16_t x, int16_t y) {
     }
     return Nav::None;
   }
-  if (b[kBtnDiag].contains(x, y)) return Nav::Diagnostic;
+  if (b[kBtnMenu].contains(x, y)) {
+    menuOpen_ = true;
+    drawMenu();
+    return Nav::None;
+  }
 
   if (y < kHeaderH || y >= 320 - kFooterH) return Nav::None;
   const size_t i = size_t(page_) * rowsPerPage() + size_t((y - kHeaderH) / kRowH);

@@ -21,8 +21,9 @@ class LibraryScreen {
   // Lista a pasta atual (mantém a página se `keepPage`). IoError: cartão com problema.
   Status reload(bool keepPage = false);
   Status enterRoot();
-  void draw();
+  void draw();  // com o menu por cima, se aberto
   Nav onTap(int16_t x, int16_t y);
+  void closeMenu() { menuOpen_ = false; }
   const char* selectedPath() const { return selected_; }
 
  private:
@@ -30,6 +31,8 @@ class LibraryScreen {
   uint16_t pageCount() const;
   uint8_t depth() const;
   bool goUp();
+  void drawMenu();
+  Nav menuTap(int16_t x, int16_t y);
 
   UiContext& ctx_;
   library::FolderListing listing_;
@@ -37,6 +40,7 @@ class LibraryScreen {
   char folder_[kPathMax];
   char selected_[kPathMax];
   uint16_t page_ = 0;
+  bool menuOpen_ = false;  // janela "Menu" (configurações, diagnóstico, dormir, desligar)
 };
 
 }  // namespace cyd::ui

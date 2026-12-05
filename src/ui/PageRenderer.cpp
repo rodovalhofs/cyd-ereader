@@ -32,10 +32,10 @@ void PageRenderer::drawBand(const layout::Page& page, const layout::PageText* te
   const uint16_t bandH = hal::CydDisplay::kBandH;
   const uint16_t y0 = uint16_t(k * bandH);
   const int32_t footerTop = int32_t(p.height) - p.footerHeight;
-  spr.fillScreen(color::kBg);
+  spr.fillScreen(colors_.bg);
   spr.setFont(font_.gfxFont());
   spr.setTextSize(1);
-  spr.setTextColor(color::kFg, color::kBg);
+  spr.setTextColor(colors_.fg, colors_.bg);
   SpriteSink sink(spr);
   // Erro de E/S só é possível relendo do fluxo (sem cache): a faixa sai com o que deu para desenhar e o
   // próximo next()/prev() reporta o erro ao leitor.
@@ -44,7 +44,7 @@ void PageRenderer::drawBand(const layout::Page& page, const layout::PageText* te
     char footer[8];
     snprintf(footer, sizeof footer, str::kPercentFmt, unsigned(reader::footerPercent(permille, page.atEnd)));
     spr.setFont(uiFont());
-    spr.setTextColor(color::kMuted, color::kBg);
+    spr.setTextColor(colors_.muted, colors_.bg);
     spr.setTextDatum(lgfx::textdatum_t::top_center);
     const int32_t fy = footerTop + (int32_t(p.footerHeight) - uiLineHeight()) / 2 - y0;
     spr.drawString(footer, hal::CydDisplay::kW / 2, fy);

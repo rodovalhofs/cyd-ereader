@@ -32,6 +32,15 @@ struct Metrics {
   bool autoTurnFinished = false;
 };
 
+// Mudanças feitas por uma tela (menu de leitura, configurações) que o App aplica depois do toque
+// (UiContext::changes, bits combinados). As telas só mexem em `settings`; quem aplica no hardware é o App.
+namespace chg {
+constexpr uint8_t kBrightness = 1 << 0;  // brilho ou brilho automático
+constexpr uint8_t kPower = 1 << 1;       // tempos de escurecer/apagar/dormir
+
+constexpr uint8_t kSave = 1 << 3;        // gravar o settings.txt agora (saiu do menu/da seção)
+}  // namespace chg
+
 struct UiContext {
   hal::CydDisplay& display;
   hal::CydTouch& touch;
@@ -44,6 +53,9 @@ struct UiContext {
   power::PowerPolicy& policy;
   power::BatteryGauge& battery;
   ReadingFont& readingFont;
+  uint8_t changes = 0;          // chg::*; o App zera depois de aplicar
+  bool settingsDirty = false;   // há ajuste ainda não gravado no settings.txt
+  uint16_t ldrRaw = 0;          // última leitura do sensor de luz (atualizada pelo App)
 };
 
 // Pedido de navegação devolvido pelas telas; o App decide a transição (arquitetura §14).
@@ -58,6 +70,9 @@ enum class Nav : uint8_t {
   Sleep,          // "Dormir" (RF-48)
   AutoTurn,       // virada automática (M-09)
   CardError,      // falha de E/S no cartão: remontar
+  Settings,       // configurações (fase 2b)
+  PowerOff,       // "Desligar": sono profundo que só acorda pelo BOOT/RST
+  SettingsDone,   // saiu das configurações: volta à leitura (livro aberto) ou à biblioteca
 };
 
 }  // namespace cyd::ui

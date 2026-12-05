@@ -1,40 +1,63 @@
-// Primitivas de interface desenhadas direto na tela (ADR-0004: só a página de leitura usa faixas).
+// Primitivas de interface com o tema ativo (ADR-0004: só a página de leitura usa faixas; fase 2b: temas).
+// Cores e estilo vêm de ui::pal()/activeTheme() (ThemeRuntime). O que tem gradiente (barra de título,
+// botões em relevo/brilho) é desenhado num sprite temporário sobre a memória da faixa 2 e copiado para a
+// tela: o texto por cima do gradiente sai com antisserrilhado de verdade, sem ler o GRAM do painel.
 #pragma once
 #include <stdint.h>
 
 #define LGFX_USE_V1
 #include <LovyanGFX.hpp>
 
-namespace cyd::ui {
+#include "ui/ThemeRuntime.h"
 
-namespace color {
-constexpr uint16_t kBg = 0xFFFF;        // branco
-constexpr uint16_t kFg = 0x0000;        // preto
-constexpr uint16_t kMuted = 0x7BEF;     // cinza
-constexpr uint16_t kHeaderBg = 0x2945;  // grafite
-constexpr uint16_t kHeaderFg = 0xFFFF;
-constexpr uint16_t kButton = 0xDEFB;    // cinza claro
-constexpr uint16_t kButtonFg = 0x0000;
-constexpr uint16_t kButtonOff = 0xF79E;
-constexpr uint16_t kAccent = 0x041F;    // azul
-constexpr uint16_t kLine = 0xC618;
-}  // namespace color
+namespace cyd::hal {
+class CydDisplay;
+}
+
+namespace cyd::ui {
 
 struct Rect {
   int16_t x, y, w, h;
   bool contains(int16_t px, int16_t py) const { return px >= x && py >= y && px < x + w && py < y + h; }
 };
 
+constexpr int16_t kScreenW = 240;
+constexpr int16_t kScreenH = 320;
 constexpr int16_t kHeaderH = 36;
 constexpr int16_t kFooterH = 44;  // botões de 40 px + margem (RNF-12: alvos >= 40x40)
 constexpr int16_t kRowH = 40;
 
-void useUiFont(lgfx::LovyanGFX& g, uint16_t fg = color::kFg, uint16_t bg = color::kBg);
-void clearScreen(lgfx::LovyanGFX& g);
+// Chamar uma vez depois do display iniciar (sprite temporário sobre a faixa 2).
+void initWidgets(hal::CydDisplay& d);
+
+void useUiFont(lgfx::LovyanGFX& g, uint16_t fg, uint16_t bg);
+inline void useUiFont(lgfx::LovyanGFX& g) { useUiFont(g, pal().fg, pal().bg); }
+void clearScreen(lgfx::LovyanGFX& g);  // cor de fundo do tema
+// Fundo decorado (biblioteca, configurações): imagem "fundo" do tema, se houver, senão a cor de fundo. Só
+// na área r (recortada).
+void drawBackdrop(lgfx::LovyanGFX& g, const Rect& r);
 void drawHeader(lgfx::LovyanGFX& g, const char* title, const char* right = nullptr);
-void drawButton(lgfx::LovyanGFX& g, const Rect& r, const char* label, bool enabled = true);
-// Rodapé com até 4 botões iguais; rótulos nulos ficam vazios (sem botão). Devolve os retângulos em out.
+// Barra de título no estilo do tema em qualquer retângulo (janelas, prévia).
+void drawTitleBar(lgfx::LovyanGFX& g, const Rect& r, const char* title, const char* right = nullptr);
+// under = cor que fica atrás do botão (cantos arredondados). selected = item escolhido (destaque).
+void drawButton(lgfx::LovyanGFX& g, const Rect& r, const char* label, bool enabled = true, bool selected = false);
+void drawButtonOn(lgfx::LovyanGFX& g, const Rect& r, const char* label, uint16_t under, bool enabled = true,
+                  bool selected = false);
+// Rodapé com até 4 botões iguais. Devolve os retângulos em out.
 void footerRects(uint8_t n, Rect out[]);
+// Janela (menu, diálogo): painel com barra de título; devolve o retângulo útil (abaixo da barra).
+Rect drawWindow(lgfx::LovyanGFX& g, const Rect& r, const char* title);
+// Cartão de lista (biblioteca, configurações). alt = cor alternada.
+void drawCard(lgfx::LovyanGFX& g, const Rect& r, bool alt = false);
+// Controle deslizante 0..100 (o toque em x define o valor: sliderValue).
+void drawSlider(lgfx::LovyanGFX& g, const Rect& r, uint8_t pct, uint16_t under);
+uint8_t sliderValue(const Rect& r, int16_t x);
+// Chave liga/desliga (r de 52x28 recomendado).
+void drawToggle(lgfx::LovyanGFX& g, const Rect& r, bool on, uint16_t under);
+// Ícones desenhados por código (quando o tema não tem imagem): livro e pasta de 24x24.
+void drawBookIcon(lgfx::LovyanGFX& g, int16_t x, int16_t y, uint16_t under);
+void drawFolderIcon(lgfx::LovyanGFX& g, int16_t x, int16_t y, uint16_t under);
+
 // Texto quebrado por palavras dentro de [x, x+w); devolve o y após a última linha.
 int16_t drawWrapped(lgfx::LovyanGFX& g, const char* utf8, int16_t x, int16_t y, int16_t w, uint8_t datum = 0);
 void drawCentered(lgfx::LovyanGFX& g, const char* utf8, int16_t y);

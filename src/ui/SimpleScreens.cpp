@@ -20,7 +20,7 @@ void drawSplash(UiContext& ctx) {
   drawCentered(g, str::kAppName, 120);
   char v[32];
   snprintf(v, sizeof v, "%s %s", str::kVersion, CYD_FW_VERSION);
-  g.setTextColor(color::kMuted, color::kBg);
+  g.setTextColor(pal().muted, pal().bg);
   drawCentered(g, v, 120 + uiLineHeight() + 6);
   drawWrapped(g, str::kCalHoldHint, 16, 250, 208, 1);
   useUiFont(g);
@@ -32,7 +32,7 @@ void drawCalibrationIntro(UiContext& ctx) {
   drawHeader(g, str::kCalTitle);
   useUiFont(g);
   drawWrapped(g, str::kCalHint, 30, 110, 180, 1);
-  g.setTextColor(color::kMuted, color::kBg);
+  g.setTextColor(pal().muted, pal().bg);
   drawWrapped(g, str::kCalStart, 30, 200, 180, 1);
   useUiFont(g);
 }
@@ -43,7 +43,7 @@ void NoCardScreen::draw() {
   drawHeader(g, str::kAppName);
   useUiFont(g);
   drawWrapped(g, str::kInsertCard, 16, 100, 208, 1);
-  g.setTextColor(color::kMuted, color::kBg);
+  g.setTextColor(pal().muted, pal().bg);
   drawWrapped(g, str::kInsertCardHint, 16, 140, 208, 1);
   useUiFont(g);
   drawButton(g, kRetryBtn, str::kRetry);

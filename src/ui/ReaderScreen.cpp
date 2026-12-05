@@ -13,8 +13,10 @@
 #include "reader/TapZone.h"
 #include "store/AtomicWrite.h"
 #include "store/BookFiles.h"
+#include "store/ReadingSizes.h"
 #include "text/Encoding.h"
 #include "ui/ReadingFont.h"
+#include "ui/ReadingFonts.h"
 #include "ui/Strings.h"
 #include "ui/UiFont.h"
 #include "ui/Widgets.h"
@@ -34,14 +36,33 @@ layout::PageText s_pageText;  // cache de texto da página atual (~3,3 KB estát
 constexpr size_t kSampleBytes = 16384;  // amostra para codificação e modo de parágrafo (§10)
 constexpr const char* kLastBookPath = "/.cyd/last.txt";
 
-constexpr Rect kMenuBox{16, 44, 208, 236};
-constexpr Rect kMenuBtns[4] = {
-    {28, 84, 184, 42},
-    {28, 132, 184, 42},
-    {28, 180, 184, 42},
-    {28, 228, 184, 42},
-};
-enum MenuItem : uint8_t { kMiContinue, kMiLibrary, kMiDiag, kMiSleep };
+// Menu de leitura (fase 2b): painel na metade de baixo (a página continua visível em cima, onde aparecem
+// as mudanças de tamanho e de cores). Toque acima do painel fecha o menu. Alvos >= 40x40 (RNF-12).
+constexpr int16_t kSheetY = 80;  // múltiplo da faixa (40): a página acima é redesenhada só até aqui
+constexpr Rect kSheet{0, kSheetY, 240, 320 - kSheetY};
+constexpr Rect kSheetTitle{0, kSheetY, 240, 24};
+constexpr int16_t kRow1 = 108, kRow2 = 150, kRow3 = 192, kRow4 = 234, kRow5 = 276;
+constexpr Rect kBrightLabel{8, kRow1, 56, 40};
+constexpr Rect kBrightSlider{64, kRow1, 168, 40};
+constexpr Rect kRowSize{0, kRow2, 240, 40};
+constexpr Rect kBtnSmaller{8, kRow2, 48, 40};
+constexpr Rect kBtnBigger{116, kRow2, 48, 40};
+constexpr Rect kBtnColors{168, kRow2, 64, 40};
+constexpr Rect kBtnContinue{8, kRow3, 224, 40};
+constexpr Rect kBtnLibrary{8, kRow4, 108, 40};
+constexpr Rect kBtnSettings{124, kRow4, 108, 40};
+constexpr Rect kBtnSleep{8, kRow5, 108, 40};
+constexpr Rect kBtnPowerOff{124, kRow5, 108, 40};
+
+const char* colorsName(store::ReadingColors c) {
+  switch (c) {
+    case store::ReadingColors::Light: return str::kColorLight;
+    case store::ReadingColors::Sepia: return str::kColorSepia;
+    case store::ReadingColors::Dark: return str::kColorDark;
+    case store::ReadingColors::Theme: break;
+  }
+  return str::kColorTheme;
+}
 
 uint32_t usToMs(uint32_t us) { return (us + 500) / 1000; }
 
@@ -69,6 +90,8 @@ uint32_t ReaderScreen::offset() const { return session_ ? session_->position().o
 Status ReaderScreen::open(const char* path, bool useOffset, uint32_t offset, const char** errMsg,
                           bool refuseProblem, OpenMode mode) {
   close();
+  releaseThemeResources();  // a leitura não usa imagens do tema: a RAM dos ícones volta para o livro
+  anchor_.onPageTurned();
   err_ = nullptr;
   bench_ = mode == OpenMode::Bench;
   openTimes_ = OpenTimes{};
@@ -172,6 +195,7 @@ Status ReaderScreen::open(const char* path, bool useOffset, uint32_t offset, con
                 preloaded);
   buildParams();
   session_.emplace(*flow_, ctx_.readingFont.metrics(), params_, hyph_);
+  noteLayout();
 
   t0 = micros();
   ctx_.nvs.setBootGuard(id_);  // RNF-08: se travar daqui em diante, o próximo boot não reabre este livro
@@ -239,6 +263,7 @@ void ReaderScreen::close() {
 }
 
 Status ReaderScreen::renderCurrent(TurnTimes& t) {
+  renderer_.setColors(readingColors(ctx_.settings));
   const layout::Page& page = session_->page();
   const layout::PageText* text = nullptr;
 #if !CYD_PERF_LEGACY
@@ -272,6 +297,7 @@ void ReaderScreen::drawCaptureBand(uint8_t k) {
 #if !CYD_PERF_LEGACY
   if (s_pageText.matches(page)) text = &s_pageText;
 #endif
+  renderer_.setColors(readingColors(ctx_.settings));
   // A faixa da página vai para o sprite da faixa 0 (o mesmo buffer da captura); o menu, desenhado por
   // gfx() (sprite virtual da captura), cai por cima, recortado na mesma faixa.
   renderer_.drawBand(page, text, *flow_, params_, session_->permille(), k, ctx_.display.bandSprite(0));
@@ -323,38 +349,178 @@ Nav ReaderScreen::onTap(int16_t x, int16_t y, uint32_t tapMs) {
   // Repique que passou pela confirmação da soltura vira um 2º tap logo depois: descartado (issue #3).
   if (!turnGate_.admit(tapMs)) return Nav::None;
   const Status st = turn(zone == reader::TapZone::Next, tapMs);
+  if (st == Status::Ok) anchor_.onPageTurned();
   if (st == Status::Ok || st == Status::End) return Nav::None;
   err_ = str::kErrReadSd;
   return Nav::CardError;
 }
 
+void ReaderScreen::noteLayout() {
+  const store::Settings& s = ctx_.settings;
+  layoutSig_.px = s.fontPx;
+  layoutSig_.margin = s.marginPx;
+  layoutSig_.spacing = s.lineSpacingPct;
+  layoutSig_.indent = s.indentPx;
+  layoutSig_.justify = s.justify;
+  strlcpy(layoutSig_.font, ctx_.readingFont.path(), sizeof layoutSig_.font);
+}
+
+Status ReaderScreen::relayout(uint16_t maxY) {
+  if (!session_ || !ctx_.readingFont.loaded()) return Status::NotFound;
+  // A âncora é o início da página de quando o ajuste começou (não "anda" a cada A+/A-).
+  const flow::Offset at = anchor_.anchorFor(session_->page().start);
+  buildParams();
+#if !CYD_PERF_LEGACY
+  s_pageText.invalidate();  // mesmos deslocamentos, outras quebras de linha
+#endif
+  session_.emplace(*flow_, ctx_.readingFont.metrics(), params_, hyph_);
+  noteLayout();
+  Status st = session_->openAt(at);
+  if (st != Status::Ok && st != Status::IoError) st = session_->openAt(0);
+  if (st != Status::Ok) {
+    err_ = str::kErrReadSd;
+    return st;
+  }
+  TurnTimes t;
+  if (maxY == 0xFFFF) {
+    st = renderCurrent(t);
+  } else {
+    // Menu aberto: só a parte de cima da página (o painel fica). Mesmo caminho do renderCurrent, sem métricas.
+    renderer_.setColors(readingColors(ctx_.settings));
+    const layout::PageText* text = nullptr;
+#if !CYD_PERF_LEGACY
+    if (layout::buildPageText(*flow_, ctx_.readingFont.metrics(), params_, session_->page(), s_pageText) ==
+        Status::Ok)
+      text = &s_pageText;
+    else
+      s_pageText.invalidate();
+#endif
+    renderer_.render(session_->page(), text, *flow_, params_, session_->permille(), maxY);
+  }
+  if (st != Status::Ok) err_ = str::kErrReadSd;
+  if (!bench_ && st == Status::Ok) saver_.onPageShown(session_->position(), session_->permille(), millis());
+  return st;
+}
+
+Status ReaderScreen::applySettings() {
+  if (!session_) return Status::NotFound;
+  const store::Settings& s = ctx_.settings;
+  const bool same = layoutSig_.px == s.fontPx && layoutSig_.margin == s.marginPx &&
+                    layoutSig_.spacing == s.lineSpacingPct && layoutSig_.indent == s.indentPx &&
+                    layoutSig_.justify == s.justify && strcmp(layoutSig_.font, ctx_.readingFont.path()) == 0;
+  return same ? redraw() : relayout();
+}
+
+Status ReaderScreen::changeFontSize(int dir) {
+  store::Settings& s = ctx_.settings;
+  const uint8_t prev = s.fontPx;
+  const uint8_t next = store::stepReadingSize(prev, dir);
+  if (next == prev) return Status::Ok;
+  s.fontPx = next;
+  if (applyReadingFont(ctx_) != Status::Ok) {  // não deveria acontecer (a embutida sempre existe)
+    log_w("fonte: tamanho %u indisponivel", unsigned(next));
+    s.fontPx = prev;
+    applyReadingFont(ctx_);
+  } else {
+    ctx_.settingsDirty = true;
+  }
+  return relayout(kSheetY);
+}
+
+void ReaderScreen::drawMenuBright() {
+  auto& g = ctx_.display.gfx();
+  const theme::Palette& p = pal();
+  g.fillRect(kBrightLabel.x, kBrightLabel.y, kBrightLabel.w, kBrightLabel.h, p.panel);
+  useUiFont(g, p.fg, p.panel);
+  g.drawString(str::kMenuBrightness, kBrightLabel.x, kBrightLabel.y + (kBrightLabel.h - uiLineHeight()) / 2);
+  drawSlider(g, kBrightSlider, ctx_.settings.brightness, p.panel);
+}
+
+void ReaderScreen::drawMenuSize() {
+  auto& g = ctx_.display.gfx();
+  const theme::Palette& p = pal();
+  const uint8_t px = ctx_.settings.fontPx;
+  g.fillRect(kRowSize.x, kRowSize.y, kRowSize.w, kRowSize.h, p.panel);
+  drawButtonOn(g, kBtnSmaller, str::kFontDown, p.panel, store::stepReadingSize(px, -1) != px);
+  drawButtonOn(g, kBtnBigger, str::kFontUp, p.panel, store::stepReadingSize(px, +1) != px);
+  drawButtonOn(g, kBtnColors, colorsName(ctx_.settings.readingColors), p.panel);
+  char buf[12];
+  snprintf(buf, sizeof buf, str::kFontPxFmt, unsigned(px));
+  useUiFont(g, p.fg, p.panel);
+  g.setTextDatum(lgfx::textdatum_t::middle_center);
+  g.drawString(buf, (kBtnSmaller.x + kBtnSmaller.w + kBtnBigger.x) / 2, kRow2 + 20);
+  g.setTextDatum(lgfx::textdatum_t::top_left);
+}
+
 void ReaderScreen::drawMenu() {
   auto& g = ctx_.display.gfx();
-  g.fillRoundRect(kMenuBox.x, kMenuBox.y, kMenuBox.w, kMenuBox.h, 8, color::kBg);
-  g.drawRoundRect(kMenuBox.x, kMenuBox.y, kMenuBox.w, kMenuBox.h, 8, color::kFg);
+  const theme::Palette& p = pal();
+  g.fillRect(kSheet.x, kSheet.y, kSheet.w, kSheet.h, p.panel);
+  drawTitleBar(g, kSheetTitle, str::kMenuTitle);
+  drawMenuBright();
+  drawMenuSize();
+  drawButtonOn(g, kBtnContinue, str::kMenuContinue, p.panel);
+  drawButtonOn(g, kBtnLibrary, str::kMenuLibraryShort, p.panel);
+  drawButtonOn(g, kBtnSettings, str::kMenuSettings, p.panel);
+  drawButtonOn(g, kBtnSleep, str::kMenuSleep, p.panel);
+  drawButtonOn(g, kBtnPowerOff, str::kMenuPowerOff, p.panel);
   useUiFont(g);
-  drawCentered(g, str::kMenuTitle, kMenuBox.y + 10);
-  drawButton(g, kMenuBtns[kMiContinue], str::kMenuContinue);
-  drawButton(g, kMenuBtns[kMiLibrary], str::kMenuLibrary);
-  drawButton(g, kMenuBtns[kMiDiag], str::kMenuDiag);
-  drawButton(g, kMenuBtns[kMiSleep], str::kMenuSleep);
+}
+
+Nav ReaderScreen::closeMenu() {
+  menuOpen_ = false;
+  if (ctx_.settingsDirty) ctx_.changes |= chg::kSave;
+  if (redraw() != Status::Ok) return Nav::CardError;
+  return Nav::None;
 }
 
 Nav ReaderScreen::menuTap(int16_t x, int16_t y) {
-  if (kMenuBtns[kMiLibrary].contains(x, y)) {
+  if (y < kSheetY || kBtnContinue.contains(x, y)) return closeMenu();
+  if (kBrightSlider.contains(x, y)) {
+    ctx_.settings.brightness = sliderValue(kBrightSlider, x) < 5 ? 5 : sliderValue(kBrightSlider, x);
+    ctx_.settingsDirty = true;
+    ctx_.changes |= chg::kBrightness;
+    drawMenuBright();
+    return Nav::None;
+  }
+  if (kBtnSmaller.contains(x, y) || kBtnBigger.contains(x, y)) {
+    const Status st = changeFontSize(kBtnBigger.contains(x, y) ? +1 : -1);
+    if (st == Status::IoError) {
+      menuOpen_ = false;
+      return Nav::CardError;
+    }
+    drawMenuSize();
+    return Nav::None;
+  }
+  if (kBtnColors.contains(x, y)) {
+    store::Settings& s = ctx_.settings;
+    s.readingColors = store::ReadingColors((uint8_t(s.readingColors) + 1) % 4);  // Tema > Claro > Sépia > Escuro
+    ctx_.settingsDirty = true;
+    renderer_.setColors(readingColors(s));
+    const layout::PageText* text = nullptr;
+#if !CYD_PERF_LEGACY
+    if (s_pageText.matches(session_->page())) text = &s_pageText;
+#endif
+    renderer_.render(session_->page(), text, *flow_, params_, session_->permille(), kSheetY);
+    drawMenuSize();
+    return Nav::None;
+  }
+  if (kBtnLibrary.contains(x, y)) {
+    if (ctx_.settingsDirty) ctx_.changes |= chg::kSave;
     close();
     return Nav::Library;
   }
-  if (kMenuBtns[kMiDiag].contains(x, y)) {
+  if (kBtnSettings.contains(x, y)) {
     menuOpen_ = false;
-    return Nav::Diagnostic;
+    return Nav::Settings;
   }
-  if (kMenuBtns[kMiSleep].contains(x, y)) {
+  if (kBtnSleep.contains(x, y)) {
     menuOpen_ = false;
     return Nav::Sleep;
   }
-  if (kMenuBtns[kMiContinue].contains(x, y) || !kMenuBox.contains(x, y)) {
-    if (redraw() != Status::Ok) return Nav::CardError;
+  if (kBtnPowerOff.contains(x, y)) {
+    menuOpen_ = false;
+    return Nav::PowerOff;
   }
   return Nav::None;
 }
@@ -391,6 +557,7 @@ Status ReaderScreen::autoTurnStep() {
   }
   if (st != Status::Ok) return st;
   ctx_.metrics.turn.add(usToMs(t.totalUs()));
+  anchor_.onPageTurned();
   if (!bench_) saver_.onPageShown(session_->position(), session_->permille(), millis());
   return Status::Ok;
 }

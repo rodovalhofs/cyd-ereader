@@ -42,9 +42,9 @@ class Rows {
  public:
   explicit Rows(lgfx::LovyanGFX& g) : g_(g), y_(kHeaderH + 6), lh_(int16_t(uiLineHeight() + 3)) {}
   void section(const char* title) {
-    g_.setTextColor(color::kAccent, color::kBg);
+    g_.setTextColor(pal().accent, pal().bg);
     g_.drawString(title, 6, y_);
-    g_.setTextColor(color::kFg, color::kBg);
+    g_.setTextColor(pal().fg, pal().bg);
     y_ += lh_;
   }
   void row(const char* label, const char* fmt, ...) {
@@ -53,9 +53,9 @@ class Rows {
     va_start(ap, fmt);
     vsnprintf(v, sizeof v, fmt, ap);
     va_end(ap);
-    g_.setTextColor(color::kMuted, color::kBg);
+    g_.setTextColor(pal().muted, pal().bg);
     g_.drawString(label, 10, y_);
-    g_.setTextColor(color::kFg, color::kBg);
+    g_.setTextColor(pal().fg, pal().bg);
     g_.setTextDatum(lgfx::textdatum_t::top_right);
     g_.drawString(v, 234, y_);
     g_.setTextDatum(lgfx::textdatum_t::top_left);
@@ -103,7 +103,7 @@ void DiagnosticScreen::draw() {
       char buf[48];
       snprintf(buf, sizeof buf, str::kPrecisionResultFmt, unsigned(hits_), unsigned(kPrecisionTargets));
       drawCentered(g, buf, 140);
-      g.setTextColor(color::kMuted, color::kBg);
+      g.setTextColor(pal().muted, pal().bg);
       drawCentered(g, str::kTapToContinue, 180);
       break;
     }
@@ -135,8 +135,11 @@ void DiagnosticScreen::drawPage() {
       r.row(str::kLblRestarts, "%lu", (unsigned long)hal::PowerHal::abnormalResetCount());
       const ReadingFont& f = ctx_.readingFont;
       if (!f.loaded()) r.row(str::kLblReadingFont, "%s", str::kFontNone);
-      else if (f.inRam()) r.row(str::kLblReadingFont, "ram %lu KB", (unsigned long)((f.ramBytes() + 512) / 1024));
-      else r.row(str::kLblReadingFont, "sd");
+      else if (f.inRam())
+        r.row(str::kLblReadingFont, "ram %u px %lu KB", unsigned(ctx_.settings.fontPx),
+              (unsigned long)((f.ramBytes() + 512) / 1024));
+      else r.row(str::kLblReadingFont, "%s %u px", f.sourceName(), unsigned(ctx_.settings.fontPx));
+      r.row(str::kLblTheme, "%s", activeTheme().name);
       break;
     }
     case 1: {
@@ -193,19 +196,21 @@ void DiagnosticScreen::drawPage() {
       r.row(str::kLblBacklight, "%u%%", unsigned(ctx_.display.backlight()));
       r.row(str::kLblPowerState, "%s", stateName(ctx_.policy.state()));
       r.row(str::kLblAdc, "%u mV", unsigned(adc));
-      if (ctx_.settings.batteryInstalled) {
-        const power::BatteryReading b = ctx_.battery.update(adc);
+      const power::BatteryReading b = ctx_.battery.update(adc);
+      // Bateria só com leitura plausível (sem bateria/divisor no GPIO35 a entrada flutua: fase 2b).
+      if (ctx_.settings.batteryInstalled && ctx_.battery.plausible()) {
         r.row(str::kLblCell, "%u mV  %u%%", unsigned(b.cellMv), unsigned(b.percent));
       } else {
-        r.row(str::kLblCell, "%s", str::kLblBatteryOff);
+        r.row(str::kLblCell, "%s", ctx_.settings.batteryInstalled ? str::kBatteryNone : str::kLblBatteryOff);
       }
+      r.row(str::kLblLdr, "%u%s", unsigned(ctx_.ldrRaw), ctx_.settings.autoBrightness ? " (auto)" : "");
       r.section(str::kSecAutoTurn);
       const Metrics& m = ctx_.metrics;
       r.row(str::kLblTurns, "%lu/%lu%s", (unsigned long)m.autoTurnsDone, (unsigned long)m.autoTurnsTarget,
             m.autoTurnFinished ? " ok" : "");
       r.row(str::kLblRestarts, "%lu", (unsigned long)hal::PowerHal::abnormalResetCount());
       if (!bookOpen_) {
-        g.setTextColor(color::kMuted, color::kBg);
+        g.setTextColor(pal().muted, pal().bg);
         drawWrapped(g, str::kNeedOpenBook, 8, kActionWide.y - 2 * (uiLineHeight() + 2) - 4, 224);
         useUiFont(g);
       }
@@ -246,13 +251,13 @@ void DiagnosticScreen::drawTarget() {
   clearScreen(g);
   int16_t x, y;
   targetRect(targetIdx_, x, y);
-  useUiFont(g, color::kMuted, color::kBg);
+  useUiFont(g, pal().muted, pal().bg);
   char buf[24];
   snprintf(buf, sizeof buf, "%u/%u", unsigned(targetIdx_ + 1), unsigned(kPrecisionTargets));
   const int16_t ty = (y < 60) ? 290 : 8;
   drawCentered(g, buf, ty);
-  g.fillRect(x, y, 40, 40, color::kButton);
-  g.drawRect(x, y, 40, 40, color::kFg);
+  g.fillRect(x, y, 40, 40, pal().button);
+  g.drawRect(x, y, 40, 40, pal().fg);
   g.drawFastHLine(x + 10, y + 20, 20, 0xF800);
   g.drawFastVLine(x + 20, y + 10, 20, 0xF800);
   useUiFont(g);

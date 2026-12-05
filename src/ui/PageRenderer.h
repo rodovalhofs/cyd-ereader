@@ -10,6 +10,7 @@
 #include "flow/FlowSource.h"
 #include "layout/Layout.h"
 #include "layout/PageText.h"
+#include "theme/Theme.h"
 
 namespace cyd::hal {
 class CydDisplay;
@@ -36,10 +37,13 @@ class PageRenderer {
   // Desenha só a faixa k (y0 = 40k) no sprite dado, sem enviar (captura de tela pelo comando "shot").
   void drawBand(const layout::Page& page, const layout::PageText* text, flow::FlowSource& flow,
                 const layout::Params& params, uint16_t permille, uint8_t k, lgfx::LGFX_Sprite& spr);
+  // Cores da página (leitura.cores; nunca imagem de tema). Padrão: claro (o da 0.2.0).
+  void setColors(const theme::ReadingPalette& c) { colors_ = c; }
 
  private:
   hal::CydDisplay& display_;
   ReadingFont& font_;
+  theme::ReadingPalette colors_{0xFFFF, 0x0000, 0x7BEF};
 };
 
 }  // namespace cyd::ui
