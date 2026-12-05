@@ -1,0 +1,8 @@
+empty 0 00000000
+hello_fixed 25 fd6d6596
+text_dynamic 255365 a56e7ccc
+text_stored 100000 8e3dbaf1
+text_fixed 50000 9abd9a57
+zeros_1m 1048576 d7cd5672
+dist_32768 66536 59be0889
+huffman_only 20000 77042273
