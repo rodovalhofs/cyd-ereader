@@ -255,6 +255,10 @@ bool parseCommand(const char* line, Command& out) {
     out.setClock = true;
     return parseU32(w, e, out.epoch);
   }
+  if (is("fim")) {
+    out.kind = CmdKind::BookEnd;
+    return w == e;
+  }
   if (is("bench") || is("benchb")) {
     out.kind = is("bench") ? CmdKind::Bench : CmdKind::BenchBack;
     if (parseBench(w, e, out)) return true;
