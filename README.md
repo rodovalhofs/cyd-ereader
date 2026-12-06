@@ -37,7 +37,7 @@ every book.
   both built into the firmware with full Portuguese accents. Margins and line spacing (three levels each)
   and justification are adjustable, and changing the layout keeps your page.
 - **Reading colors.** Light, sepia or dark, switchable at any time from the reading menu.
-- **Seven themes** for the library and menus (Classic, macOS, Windows 10, Windows 7 and Vista styles, Christmas
+- **Seven themes** for the library and menus (Classic, Graphite, Flat, Glass, Dark Glass, Christmas
   and Night), customizable with your own colors and images: see [docs/themes.md](docs/themes.md).
 - **Brightness** set by hand or automatically from the board's light sensor.
 - **Settings on the device**: reading, appearance, brightness, power timings and system information.

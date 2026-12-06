@@ -6,6 +6,21 @@ All notable changes to the cyd-ereader firmware are documented here. The format 
 
 ## [Unreleased]
 
+### Changed
+
+- Four built-in themes now have descriptive names instead of trademarks (issue #32). The look is the same.
+
+  | Old | New |
+  |---|---|
+  | macOS (`macos`) | Grafite (`grafite`) |
+  | Windows 10 (`win10`) | Plano (`plano`) |
+  | Windows 7 (`win7`) | Vidro (`vidro`) |
+  | Windows Vista (`vista`) | Vidro Escuro (`vidro-escuro`) |
+
+  The old ids still work in saved settings and in `base=`. A customization folder with the old name, such
+  as `/.cyd/themes/win7/`, is still loaded when there is no folder with the new id.
+- The `estilo.titulo` values `mac` and `win10` are now `circulos` and `filete`. The old values still work.
+
 ## [0.7.1] — 07/12/2026
 
 ### Fixed

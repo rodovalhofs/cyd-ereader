@@ -21,13 +21,16 @@ theme::ThemeSpec s_saved;  // tema real durante a prévia
 bool s_previewing = false;
 store::FileSystem* s_fs = nullptr;
 ImageFormat s_fmt[theme::kSlotCount] = {};
+// Pasta do tema carregado em /.cyd/themes: o id, ou o id antigo (até a 0.7.x, issue #32) se só ela existir.
+char s_dir[theme::kIdMax] = "";
 
 // Ícones (24x24) em RAM enquanto a biblioteca está na tela.
 lgfx::LGFX_Sprite* s_icon[2] = {nullptr, nullptr};
 bool s_iconFailed[2] = {false, false};
 
 void imagePath(ImageSlot s, ImageFormat f, char* out, size_t cap) {
-  snprintf(out, cap, "%s/%s/%s%s", kThemesDir, s_active.id, theme::slotLimits(s).base, kExt[size_t(f)]);
+  const char* dir = (!s_previewing && s_dir[0]) ? s_dir : s_active.id;
+  snprintf(out, cap, "%s/%s/%s%s", kThemesDir, dir, theme::slotLimits(s).base, kExt[size_t(f)]);
 }
 
 // Procura <base>.jpg e <base>.bmp e confere formato, dimensões e tamanho.
@@ -98,10 +101,18 @@ void loadTheme(store::FileSystem* fs, const char* id) {
   releaseThemeResources();
   s_fs = fs;
   s_active = theme::builtinOrDefault(id);
+  strlcpy(s_dir, s_active.id, sizeof s_dir);
   for (auto& f : s_fmt) f = ImageFormat::None;
   if (!fs) return;
   char path[64];
-  snprintf(path, sizeof path, "%s/%s/theme.txt", kThemesDir, s_active.id);
+  if (const char* old = theme::legacyId(s_active.id)) {
+    snprintf(path, sizeof path, "%s/%s", kThemesDir, s_active.id);
+    if (!fs->exists(path)) {
+      snprintf(path, sizeof path, "%s/%s", kThemesDir, old);
+      if (fs->exists(path)) strlcpy(s_dir, old, sizeof s_dir);
+    }
+  }
+  snprintf(path, sizeof path, "%s/%s/theme.txt", kThemesDir, s_dir);
   if (fs->exists(path)) {
     std::unique_ptr<store::File> file = fs->open(path, store::OpenMode::Read);
     const uint32_t size = file ? file->size() : 0;

@@ -18,15 +18,19 @@ Escolha em **Configurações > Aparência**. Toque num tema para ver a página i
 | Pasta (id) | Nome na tela | Estilo | Cores de leitura sugeridas |
 |---|---|---|---|
 | `classico` | Clássico | O visual da 0.1/0.2: barra de título grafite, botões cinza planos | Claro |
-| `macos` | macOS | Janela cinza-clara, barra de título com três círculos, botões em pílula | Claro |
-| `win10` | Windows 10 | Plano, cantos retos, barra de título azul | Claro |
-| `win7` | Windows 7 | Barra de título de vidro azul-claro, botões com brilho | Claro |
-| `vista` | Windows Vista | Visual "Aero" escuro: barra de vidro preto com reflexo forte e brilho ciano, cartões grafite, botões arredondados com reflexo e borda ciano | Claro |
+| `grafite` | Grafite | Janela cinza-clara, barra de título com três círculos, botões em pílula | Claro |
+| `plano` | Plano | Cantos retos, barra de título azul | Claro |
+| `vidro` | Vidro | Barra de título de vidro azul-claro, botões com brilho | Claro |
+| `vidro-escuro` | Vidro Escuro | Vidro escuro: barra de vidro preto com reflexo forte e brilho ciano, cartões grafite, botões arredondados com reflexo e borda ciano | Claro |
 | `natal` | Natal | Vermelho, verde e dourado, neve na barra de título | Sépia |
 | `noturno` | Noturno | Escuro, destaque âmbar, estrelas na barra de título | Escuro |
 
-Os temas imitam o estilo de sistemas conhecidos (cores, barras de título, botões, gradientes, cantos). Não
-têm logotipos nem marcas.
+Alguns temas se inspiram no visual de sistemas conhecidos (cores, barras de título, botões, gradientes,
+cantos). Não têm logotipos, marcas nem recursos oficiais.
+
+Até a 0.7.x quatro temas tinham outros ids: `macos`, `win10`, `win7` e `vista`. Esses ids continuam valendo
+no arquivo de configurações e em `base=`, e a pasta de personalização com o nome antigo (por exemplo
+`/.cyd/themes/win7/`) continua sendo lida quando não existe a pasta com o id novo.
 
 ## Personalizar um tema
 
@@ -34,7 +38,7 @@ Coloque os arquivos em `/.cyd/themes/<id>/` no microSD, onde `<id>` é o nome da
 Tudo é opcional: arquivo ausente quer dizer "use o visual embutido".
 
 ```
-/.cyd/themes/win7/
+/.cyd/themes/vidro/
   theme.txt        cores e estilo (opcional)
   fundo.jpg        fundo, 240 × 320 (opcional)
   cabecalho.bmp    barra de título, 240 × 40 (opcional)
@@ -52,9 +56,9 @@ comentários. Chaves desconhecidas e valores inválidos são ignorados: um erro 
 tema.
 
 ```
-# Um Windows 7 mais escuro
-base=win7
-nome=Meu Windows 7
+# Um Vidro mais escuro
+base=vidro
+nome=Meu Vidro
 cor.fundo=#DDE6F0
 cor.titulo_topo=#9DB9D9
 cor.titulo_base=#4F7CB0
@@ -85,7 +89,7 @@ leitura.cores=sepia
 | `cor.lista_alternada` | cor | Linhas alternadas da biblioteca |
 | `cor.selecao` | cor | Item selecionado |
 | `cor.colecao` | cor | Nomes de coleção e o ícone de pasta |
-| `estilo.titulo` | `plano`, `gradiente`, `vidro`, `mac`, `win10`, `festivo`, `aero` | Estilo da barra de título |
+| `estilo.titulo` | `plano`, `gradiente`, `vidro`, `circulos`, `filete`, `festivo`, `aero` | Estilo da barra de título (`circulos`: três círculos coloridos à esquerda; `filete`: plana com um filete de destaque embaixo; até a 0.7.x eram `mac` e `win10`, que continuam valendo) |
 | `estilo.botao` | `plano`, `relevo`, `brilho`, `pilula` | Estilo dos botões |
 | `estilo.enfeite` | `nenhum`, `neve`, `estrelas` | Enfeite no fundo e nas partes livres da barra de título (nunca sobre o texto) |
 | `estilo.cantos` | 0 a 12 | Raio dos cantos, em pixels |

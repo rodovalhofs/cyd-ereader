@@ -22,27 +22,27 @@ const ThemeSpec kBuiltins[] = {
       C(0xDCDEDC), C(0xDCDEDC), C(0x000000), C(0xC0C0C0), C(0xF0F0F0), C(0x7B7D7B), C(0xFFFFFF), C(0x000000),
       C(0xFFFFFF), C(0x0080F8), C(0x0080F8)},
      TitleStyle::Flat, ButtonStyle::Flat, Ornament::None, 6, ReadingColors::Light},
-    // macOS: janela cinza-clara, barra de título com três círculos, botões em pílula, azul de destaque.
-    {"macos", "macOS",
+    // Grafite: janela cinza-clara, barra de título com três círculos, botões em pílula, azul de destaque.
+    {"grafite", "Grafite",
      {C(0xECECEC), C(0x1D1D1F), C(0x86868B), C(0x007AFF), C(0xD1D1D6), C(0xF6F6F6), C(0xDCDCDC), C(0x1D1D1F),
       C(0xFFFFFF), C(0xF0F0F2), C(0x1D1D1F), C(0xC7C7CC), C(0xF5F5F7), C(0xA1A1A6), C(0xFFFFFF), C(0xC7C7CC),
       C(0xF7F7F7), C(0x007AFF), C(0x007AFF)},
      TitleStyle::Mac, ButtonStyle::Pill, Ornament::None, 10, ReadingColors::Light},
-    // Windows 10: plano, cantos retos, barra na cor de destaque azul.
-    {"win10", "Windows 10",
+    // Plano: cantos retos, barra na cor de destaque azul.
+    {"plano", "Plano",
      {C(0xFFFFFF), C(0x000000), C(0x767676), C(0x0078D7), C(0xE5E5E5), C(0x0078D7), C(0x0078D7), C(0xFFFFFF),
       C(0xE1E1E1), C(0xE1E1E1), C(0x000000), C(0xADADAD), C(0xF0F0F0), C(0xA0A0A0), C(0xF2F2F2), C(0x0078D7),
       C(0xF7F7F7), C(0x0078D7), C(0x0063B1)},
      TitleStyle::Win10, ButtonStyle::Flat, Ornament::None, 0, ReadingColors::Light},
-    // Windows 7: vidro azul-claro na barra, botões cinza com brilho, fundo azulado.
-    {"win7", "Windows 7",
+    // Vidro: vidro azul-claro na barra, botões cinza com brilho, fundo azulado.
+    {"vidro", "Vidro",
      {C(0xEEF3FA), C(0x000000), C(0x5A6B7F), C(0x3399FF), C(0xB9D1EA), C(0xC4DCF3), C(0x7EA6D3), C(0x000000),
       C(0xF4F4F4), C(0xCFCFCF), C(0x000000), C(0x707070), C(0xF4F4F4), C(0x9A9A9A), C(0xFFFFFF), C(0x6D8FB8),
       C(0xF3F7FC), C(0x3399FF), C(0x1E5AA0)},
      TitleStyle::Glass, ButtonStyle::Glossy, Ornament::None, 4, ReadingColors::Light},
-    // Windows Vista: "Aero Black" — moldura escura, barra de vidro preto com reflexo e filete ciano,
-    // cartões grafite translúcidos e botões arredondados com reflexo e borda ciano (distinto do Win7 claro).
-    {"vista", "Windows Vista",
+    // Vidro Escuro: moldura escura, barra de vidro preto com reflexo e filete ciano, cartões grafite
+    // translúcidos e botões arredondados com reflexo e borda ciano (distinto do Vidro claro).
+    {"vidro-escuro", "Vidro Escuro",
      {C(0x16202A), C(0xEAF1F7), C(0x9DB0C0), C(0x4FC3F7), C(0x34444F), C(0x5A6B7B), C(0x05090D), C(0xFFFFFF),
       C(0x5F7183), C(0x18232E), C(0xFFFFFF), C(0x7FC8EE), C(0x2A333C), C(0x6E7B87), C(0x223040), C(0x4A6075),
       C(0x1D2935), C(0x2F9BD6), C(0x7FD0F5)},
@@ -61,6 +61,15 @@ const ThemeSpec kBuiltins[] = {
      TitleStyle::Gradient, ButtonStyle::Raised, Ornament::Stars, 6, ReadingColors::Dark},
 };
 constexpr size_t kBuiltinCount = sizeof kBuiltins / sizeof kBuiltins[0];
+
+// Ids até a 0.7.x (nomes de marcas; issue #32). Continuam valendo nas configurações salvas, em base= e como
+// pasta de personalização no SD.
+struct LegacyId {
+  const char* old;
+  const char* now;
+};
+const LegacyId kLegacyIds[] = {
+    {"macos", "grafite"}, {"win10", "plano"}, {"win7", "vidro"}, {"vista", "vidro-escuro"}};
 
 constexpr ReadingPalette kReading[] = {
     {C(0xFFFFFF), C(0x000000), C(0x7B7D7B)},  // Light (o da 0.2.0)
@@ -102,9 +111,11 @@ struct Named {
   E value;
 };
 const Named<TitleStyle> kTitleNames[] = {{"plano", TitleStyle::Flat},   {"gradiente", TitleStyle::Gradient},
-                                         {"vidro", TitleStyle::Glass},  {"mac", TitleStyle::Mac},
-                                         {"win10", TitleStyle::Win10},  {"festivo", TitleStyle::Festive},
-                                         {"aero", TitleStyle::Aero}};
+                                         {"vidro", TitleStyle::Glass},  {"circulos", TitleStyle::Mac},
+                                         {"filete", TitleStyle::Win10}, {"festivo", TitleStyle::Festive},
+                                         {"aero", TitleStyle::Aero},
+                                         // nomes antigos (até a 0.7.x), ainda aceitos
+                                         {"mac", TitleStyle::Mac},      {"win10", TitleStyle::Win10}};
 const Named<ButtonStyle> kButtonNames[] = {{"plano", ButtonStyle::Flat},
                                            {"relevo", ButtonStyle::Raised},
                                            {"brilho", ButtonStyle::Glossy},
@@ -218,7 +229,15 @@ const ThemeSpec& builtin(size_t i) { return kBuiltins[i < kBuiltinCount ? i : 0]
 int findBuiltin(const char* id) {
   for (size_t i = 0; i < kBuiltinCount; ++i)
     if (!std::strcmp(kBuiltins[i].id, id)) return int(i);
+  for (const auto& a : kLegacyIds)
+    if (!std::strcmp(a.old, id)) return findBuiltin(a.now);
   return -1;
+}
+
+const char* legacyId(const char* id) {
+  for (const auto& a : kLegacyIds)
+    if (!std::strcmp(a.now, id)) return a.old;
+  return nullptr;
 }
 
 const ThemeSpec& builtinOrDefault(const char* id) {
