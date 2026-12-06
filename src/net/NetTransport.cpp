@@ -62,6 +62,8 @@ TransportError NetTransport::connect(const char* host, uint16_t port, bool tls) 
   }
   heap_.minDuring = heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT);
   if (monitor) heap_caps_monitor_local_minimum_free_size_stop();
+  // Atenção: minGlobal soma o mínimo histórico de cada região (momentos diferentes) e inclui a retenção proposital
+  // do maior bloco na montagem do SD; fica ~2,4 KB na Rede sem o heap ter chegado lá. O número real é minDuring.
   heap_.minGlobal = heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT);
   if (ok) active()->setNoDelay(true);
   return err_;

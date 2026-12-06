@@ -1,6 +1,7 @@
 #include "app/NetApp.h"
 
 #include <Arduino.h>
+#include <esp_heap_caps.h>
 #include <esp_system.h>
 #include <stdio.h>
 #include <string.h>
@@ -451,8 +452,13 @@ void NetApp::printHeap() {
                   (unsigned long)s.minFreeB, (unsigned long)s.largestB, (unsigned long)s.atMs);
   }
   const hal::HeapSnapshot s = hal::HeapProbe::now();
-  Serial.printf("HEAP agora free=%lu min=%lu big=%lu t=%lu app=rede tema=%s\n", (unsigned long)s.freeB,
-                (unsigned long)s.minFreeB, (unsigned long)s.largestB, (unsigned long)s.atMs, ui::activeTheme().id);
+  // free8: só a RAM endereçável por byte (MALLOC_CAP_8BIT), a que o Wi-Fi e o TLS usam; "free" soma também a IRAM
+  // de 32 bits (~36 KB que nunca servem a esses buffers). Sem "min8" de propósito: o mínimo do IDF soma o mínimo de
+  // CADA região, de momentos diferentes, e a montagem do SD segura o maior bloco de propósito (SdFileSystem) — a
+  // soma dá ~2,4 KB sem o heap ter chegado perto disso (medido em 07/12/2026: ver o mínimo local no net get).
+  Serial.printf("HEAP agora free=%lu min=%lu big=%lu free8=%lu t=%lu app=rede tema=%s\n", (unsigned long)s.freeB,
+                (unsigned long)s.minFreeB, (unsigned long)s.largestB,
+                (unsigned long)heap_caps_get_free_size(MALLOC_CAP_8BIT), (unsigned long)s.atMs, ui::activeTheme().id);
 }
 
 const char* NetApp::screenName() const {
