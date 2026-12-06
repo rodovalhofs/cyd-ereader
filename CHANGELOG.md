@@ -6,6 +6,43 @@ All notable changes to the cyd-ereader firmware are documented here. The format 
 
 ## [Unreleased]
 
+## [0.5.0] — 06/12/2026
+
+PC converter (issue #6): `cyd-convert` prepares a whole folder of books on your computer and writes them
+to the microSD card, ready for the device. It outputs clean EPUB and UTF-8 TXT files — no new format — so
+books can still be copied by hand. The firmware is unchanged apart from the version number. The Wi-Fi
+features planned for this version move to 0.6.0.
+
+### Added
+
+- **`tools/converter/cyd_convert.py`** (Python 3.10+, standard library only; Pillow optional for covers).
+  Guide: [docs/converter.md](docs/converter.md).
+- **EPUB → optimized EPUB**: chapters rewritten as well-formed UTF-8 XHTML with only the tags the device
+  renders; styles, scripts and embedded fonts removed; CSS italics/bold kept as `<i>`/`<b>`; covers scaled
+  to 120×160 baseline JPEG; table of contents rebuilt (or generated); chapters over 256 KB split, with
+  links fixed. Image-only pages (such as a cover page) leave the spine, so converted books open at the
+  start of the text. Output is deterministic.
+- **Repairs** for common broken EPUBs (missing or misplaced `mimetype`, broken `container.xml`, empty
+  spine, bad CRCs, malformed XHTML, wrong declared encoding, deep nesting, huge attributes), each reported
+  as a warning. Unrepairable files are reported as errors with the reason.
+- **TXT → UTF-8** with the same encoding rule as the firmware, applied to the whole file; optional
+  `--strip-gutenberg`.
+- **HTML/XHTML → EPUB 3.**
+- **Card layout**: input subfolders become collections (or `--by-author`); FAT32-safe names that fit the
+  firmware's 159-byte path limit, with accents kept (or `--ascii-names`) and collisions numbered.
+- **Verified, idempotent writes**: temporary file + SHA-256 check before replacing; state in
+  `books/.cyd-convert.json`; running again rewrites nothing; files not created by the converter are never
+  overwritten without `--force`; nothing is ever deleted. `--dry-run` shows the report without writing.
+- **Never touches DRM**: protected books are ignored with a clear message.
+- 139 `pytest` tests (corpus of 59 EPUB cases, structural validation of every generated EPUB, random
+  mutation, encodings, names, batch behavior), run in CI.
+
+### Verified on the device
+
+- A real EPUB (Project Gutenberg's *Dom Casmurro*) converted and sent to the card: library entry with
+  cover, text, hyphenation, bold and table of contents as in the original; page turn p50/p95 20/25 ms;
+  open 141 ms once cached (first open builds the index and the chapter, ~1.3 s, as for any EPUB).
+
 ## [0.4.0] — 05/12/2026
 
 EPUB reading (issue #12): EPUB 2 and 3 without DRM, chapter by chapter, with a table of contents,
