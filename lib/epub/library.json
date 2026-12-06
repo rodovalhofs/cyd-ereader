@@ -1,5 +1,5 @@
 {
   "name": "epub",
   "version": "0.1.0",
-  "dependencies": [{"name":"core"},{"name":"store"},{"name":"text"},{"name":"inflate"},{"name":"zip"},{"name":"xml"}]
+  "dependencies": [{"name":"core"},{"name":"store"},{"name":"text"},{"name":"inflate"},{"name":"zip"},{"name":"xml"},{"name":"flow"}]
 }

@@ -221,7 +221,7 @@ class CountingFlow : public cyd::flow::FlowSource {
 
 struct RecSink : GlyphSink {
   std::vector<uint64_t> g;
-  void glyph(uint16_t cp, int16_t x, int16_t y) override {
+  void glyph(uint16_t cp, int16_t x, int16_t y, uint8_t) override {
     g.push_back((uint64_t(cp) << 32) | (uint64_t(uint16_t(x)) << 16) | uint16_t(y));
   }
 };

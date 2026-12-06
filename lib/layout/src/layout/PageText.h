@@ -2,7 +2,7 @@
 // fluxo — num buffer compacto (glifo já trocado pelo substituto + x já justificado), e as faixas são
 // desenhadas desse buffer, sem seek nem decodificação por faixa. drawLine/drawBand sem cache reproduzem o
 // caminho antigo (ler a linha do fluxo a cada faixa), usado como referência e no build CYD_PERF_LEGACY.
-// Sem heap: o PageText é estático no chamador (~3,3 KB: 1.024 × 3 B + 32 linhas × 6 B).
+// Sem heap: o PageText é estático no chamador (~4,3 KB: 1.024 × 4 B + 32 linhas × 6 B).
 #pragma once
 #include <cstdint>
 #include "core/Status.h"
@@ -19,11 +19,16 @@ namespace cyd::layout {
 // são desenhadas do fluxo (correto, só mais lento) — nunca há corte nem heap.
 constexpr uint16_t kMaxPageGlyphs = 1024;
 
+// Estilo de um glifo desenhado (fase 2c): negrito e itálico sintéticos (não há fontes bold/italic na flash).
+constexpr uint8_t kGlyphBold = 1;
+constexpr uint8_t kGlyphItalic = 2;
+
 class GlyphSink {
  public:
   virtual ~GlyphSink() = default;
   // y = topo da linha relativo à faixa (pode ser negativo: a linha começa na faixa de cima).
-  virtual void glyph(uint16_t cp, int16_t x, int16_t y) = 0;
+  // style = kGlyphBold | kGlyphItalic (negrito/itálico sintéticos; o x já conta o 1 px a mais do negrito).
+  virtual void glyph(uint16_t cp, int16_t x, int16_t y, uint8_t style) = 0;
 };
 
 struct LineText {
@@ -41,6 +46,7 @@ struct PageText {
   uint16_t cp[kMaxPageGlyphs] = {};  // glifo a desenhar (BMP; ausente -> U+FFFD ou '?')
   uint8_t x[kMaxPageGlyphs] = {};    // x absoluto do glifo; glifos com x > 255 (fora de uma tela de
                                      // até 256 px) não são guardados
+  uint8_t style[kMaxPageGlyphs] = {};  // kGlyphBold | kGlyphItalic (fase 2c, +1 KB)
   // A chave é só a página: quem troca fonte ou Params com o livro aberto precisa chamar invalidate()
   // (hoje o ReaderScreen invalida em open()/close(), únicos pontos onde fonte e Params mudam).
   bool matches(const Page& p) const { return valid && p.start == start && p.end == end && p.count == lineCount; }

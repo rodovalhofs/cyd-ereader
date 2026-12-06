@@ -20,10 +20,12 @@ constexpr flow::Offset kStartProbe = 256;  // até onde atStart sonda o 1º item
 
 inline bool isBreakSpace(char32_t cp) { return cp == U' ' || cp == U'\t'; }
 
-inline uint32_t advanceOf(const font::FontMetrics& fm, char32_t cp) {
-  if (cp == kSoftHyphen) return 0;
-  return fm.advance(cp == U'\t' ? U' ' : cp);
+inline uint32_t advanceOf(const font::FontMetrics& fm, const flow::Item& it) {
+  return glyphAdvance(fm, it.cp, itemBold(it));
 }
+
+constexpr uint16_t kQuoteInset = 16;  // recuo da citação, dos dois lados (px)
+constexpr uint16_t kListInset = 12;   // recuo do item de lista à esquerda (px)
 
 inline uint32_t contentWidth(const Params& p) {
   const uint32_t m = static_cast<uint32_t>(p.marginL) + p.marginR;
@@ -32,7 +34,7 @@ inline uint32_t contentWidth(const Params& p) {
 
 // Geometria vertical comum à ida e à volta: as duas PRECISAM usar exatamente a mesma conta.
 struct VGeom {
-  uint32_t top, avail, lh, adv, gap;
+  uint32_t top, avail, lh, adv;
   VGeom(const Params& p, const font::FontMetrics& fm) {
     top = p.marginT;
     const uint32_t used = static_cast<uint32_t>(p.marginT) + p.marginB + p.footerHeight;
@@ -40,10 +42,13 @@ struct VGeom {
     lh = fm.lineHeight();
     adv = lh * p.lineSpacingPct / 100u;
     if (adv == 0) adv = 1;
-    gap = p.paragraphGapPx;
+    params = &p;
   }
-  // Acréscimo de altura ao pôr uma linha depois de outra na mesma página.
-  uint32_t step(bool firstOfBlock) const { return adv + (firstOfBlock ? gap : 0); }
+  // Acréscimo de altura ao pôr `cur` depois de uma linha do bloco `prev` na mesma página.
+  uint32_t step(flow::BlockKind prev, const Line& cur) const {
+    return adv + gapBefore(*params, static_cast<uint16_t>(lh), prev, cur);
+  }
+  const Params* params;
 };
 
 inline uint8_t sat8(uint32_t v) { return v > 255 ? 255 : static_cast<uint8_t>(v); }
@@ -88,6 +93,56 @@ Status atFlowStart(flow::FlowSource& f, flow::Offset start, bool& atStart) {
 
 }  // namespace
 
+uint16_t glyphAdvance(const font::FontMetrics& fm, char32_t cp, bool bold) {
+  if (cp == kSoftHyphen) return 0;
+  if (cp == U'\t') cp = U' ';
+  const uint16_t a = fm.advance(cp);
+  return (bold && cp != U' ') ? static_cast<uint16_t>(a + 1) : a;
+}
+
+LineBox lineBox(const Params& p, flow::BlockKind k, bool firstOfBlock, bool continuation) {
+  const uint32_t cw = contentWidth(p);
+  uint32_t left = 0, right = 0;
+  LineBox b{};
+  switch (k) {
+    case flow::BlockKind::Quote:
+      if (cw > 6u * kQuoteInset) left = right = kQuoteInset;
+      b.justify = p.justify;
+      break;
+    case flow::BlockKind::ListItem:
+      if (cw > 6u * kListInset) left = kListInset;
+      b.justify = p.justify;
+      break;
+    case flow::BlockKind::Paragraph:
+      b.justify = p.justify;
+      break;
+    default:  // títulos, régua, imagem
+      b.center = true;
+      break;
+  }
+  const uint32_t area = cw - left - right;
+  const bool indentable = k == flow::BlockKind::Paragraph || k == flow::BlockKind::Quote;
+  const uint32_t indent = (indentable && firstOfBlock && !continuation && p.indentPx < area) ? p.indentPx : 0;
+  b.left = static_cast<uint16_t>(left);
+  b.indent = static_cast<uint16_t>(indent);
+  b.avail = static_cast<uint16_t>(area - indent);
+  return b;
+}
+
+uint16_t gapBefore(const Params& p, uint16_t lh, flow::BlockKind prev, const Line& cur) {
+  if (!cur.firstOfBlock || cur.continuation) return 0;
+  using flow::BlockKind;
+  const auto special = [](BlockKind k) { return k == BlockKind::Rule || k == BlockKind::Image; };
+  uint32_t g = 0;
+  if (flow::isHeading(cur.block)) g = flow::isHeading(prev) ? lh / 4u : lh;
+  else if (flow::isHeading(prev)) g = lh / 2u;
+  else if (special(cur.block) || special(prev)) g = lh / 2u;
+  else if ((cur.block == BlockKind::Quote) != (prev == BlockKind::Quote) ||
+           (cur.block == BlockKind::ListItem) != (prev == BlockKind::ListItem))
+    g = lh / 4u;
+  return static_cast<uint16_t>(g > p.paragraphGapPx ? g : p.paragraphGapPx);
+}
+
 Status startsBlock(flow::FlowSource& f, flow::Offset lineStart, bool& out) {
   out = false;
   const flow::Offset b = f.blockStartAtOrBefore(lineStart);
@@ -114,9 +169,7 @@ Status nextLine(flow::FlowSource& f, const font::FontMetrics& fm, const Params& 
   Status st = f.seek(start);
   if (st != Status::Ok) return st;
 
-  const uint32_t cw = contentWidth(p);
-  const uint32_t indent = (firstOfBlock && p.indentPx < cw) ? p.indentPx : 0;
-  const uint32_t avail = cw - indent;
+  uint32_t avail = 0;  // definido no 1º item desenhável (depende do tipo do bloco e da continuação)
 
   uint32_t x = 0;               // largura comprometida (até o fim da última palavra aceita)
   uint32_t spaces = 0;          // espaços internos comprometidos
@@ -128,6 +181,7 @@ Status nextLine(flow::FlowSource& f, const font::FontMetrics& fm, const Params& 
   flow::Offset wordStart = start;
   uint32_t wordW = 0;
   char32_t wcp[kMaxWord];
+  bool wbold[kMaxWord];
   flow::Offset woff[kMaxWord];
   uint8_t wlen = 0;
   bool wordTooLong = false;
@@ -160,7 +214,7 @@ Status nextLine(flow::FlowSource& f, const font::FontMetrics& fm, const Params& 
         inWord = false;
       }
       if (committed) {  // espaços no começo da linha não contam nem são desenhados
-        padW += advanceOf(fm, cp);
+        padW += advanceOf(fm, it);
         ++padN;
       }
       continue;
@@ -168,8 +222,11 @@ Status nextLine(flow::FlowSource& f, const font::FontMetrics& fm, const Params& 
     if (!started) {
       started = true;
       out.start = it.offset;
+      out.block = it.block;
+      out.continuation = firstOfBlock && it.continuation;
+      avail = lineBox(p, it.block, firstOfBlock, out.continuation).avail;
     }
-    const uint32_t w = advanceOf(fm, cp);
+    const uint32_t w = advanceOf(fm, it);
     if (!inWord) {
       inWord = true;
       wordStart = it.offset;
@@ -182,6 +239,7 @@ Status nextLine(flow::FlowSource& f, const font::FontMetrics& fm, const Params& 
       wordW += w;
       if (wlen < kMaxWord) {
         wcp[wlen] = cp;
+        wbold[wlen] = itemBold(it);
         woff[wlen] = it.offset;
         ++wlen;
       } else {
@@ -196,6 +254,7 @@ Status nextLine(flow::FlowSource& f, const font::FontMetrics& fm, const Params& 
     if (!wordTooLong) {
       if (wlen < kMaxWord) {
         wcp[wlen] = cp;
+        wbold[wlen] = itemBold(it);
         woff[wlen] = it.offset;
         ++wlen;
       } else {
@@ -209,6 +268,7 @@ Status nextLine(flow::FlowSource& f, const font::FontMetrics& fm, const Params& 
           more = false;
         } else if (wlen < kMaxWord) {
           wcp[wlen] = n.cp;
+          wbold[wlen] = itemBold(n);
           woff[wlen] = n.offset;
           ++wlen;
         } else {
@@ -222,9 +282,9 @@ Status nextLine(flow::FlowSource& f, const font::FontMetrics& fm, const Params& 
           const uint8_t k = brk[b - 1];
           if (k == 0 || k >= wlen) continue;
           uint32_t pw = 0;
-          for (uint8_t i = 0; i < k; ++i) pw += advanceOf(fm, wcp[i]);
+          for (uint8_t i = 0; i < k; ++i) pw += glyphAdvance(fm, wcp[i], wbold[i]);
           const bool explicitHyphen = wcp[k - 1] == U'-';
-          const uint32_t hw = explicitHyphen ? 0 : fm.advance(U'-');
+          const uint32_t hw = explicitHyphen ? 0 : glyphAdvance(fm, U'-', wbold[k - 1]);
           if (base + pw + hw <= avail) {
             out.end = woff[k];
             out.width = sat16(base + pw + hw);
@@ -301,7 +361,7 @@ Status pageFrom(flow::FlowSource& f, const font::FontMetrics& fm, const Params& 
       break;
     }
     if (out.count > 0) {
-      const uint32_t ny = y + g.step(l.firstOfBlock);
+      const uint32_t ny = y + g.step(out.lines[out.count - 1].block, l);
       if (ny - g.top + g.lh > g.avail) {
         nextExists = true;
         break;
@@ -341,8 +401,12 @@ Status pageBackward(flow::FlowSource& f, const font::FontMetrics& fm, const Para
   if (end == 0) return Status::End;
   const VGeom g(p, fm);
 
+  // Anel das últimas linhas do trecho: início, abre bloco, tipo e continuação (a conta de altura precisa
+  // do tipo da linha anterior e da linha em si — VGeom::step).
   flow::Offset ringStart[kMaxLines];
   bool ringFob[kMaxLines];
+  flow::BlockKind ringKind[kMaxLines];
+  bool ringCont[kMaxLines];
 
   flow::Offset target = end;   // fim efetivo (= end se end for início de linha normalizado)
   flow::Offset spanEnd = end;  // as linhas do trecho em análise começam antes de spanEnd
@@ -354,6 +418,7 @@ Status pageBackward(flow::FlowSource& f, const font::FontMetrics& fm, const Para
   uint32_t h = 0;              // altura da janela
   flow::Offset s = end;        // início da janela
   bool sFob = false;
+  Line sLine{};                // 1ª linha da janela (para a conta do espaço antes dela)
   bool done = false;
 
   while (!done) {
@@ -377,6 +442,8 @@ Status pageBackward(flow::FlowSource& f, const font::FontMetrics& fm, const Para
       }
       ringStart[c % kMaxLines] = l.start;
       ringFob[c % kMaxLines] = l.firstOfBlock;
+      ringKind[c % kMaxLines] = l.block;
+      ringCont[c % kMaxLines] = l.continuation;
       ++c;
       cur = l.end;
       fob = l.lastOfBlock;
@@ -391,7 +458,7 @@ Status pageBackward(flow::FlowSource& f, const font::FontMetrics& fm, const Para
         n = 1;
         h = g.lh;
       } else {
-        const uint32_t nh = h + g.step(sFob);  // a antiga 1ª linha passa a ter o seu espaçamento
+        const uint32_t nh = h + g.step(ringKind[idx], sLine);  // a antiga 1ª linha ganha o seu espaçamento
         if (n >= kMaxLines || nh > g.avail) {
           done = true;
           break;
@@ -401,6 +468,9 @@ Status pageBackward(flow::FlowSource& f, const font::FontMetrics& fm, const Para
       }
       s = ringStart[idx];
       sFob = ringFob[idx];
+      sLine.firstOfBlock = sFob;
+      sLine.block = ringKind[idx];
+      sLine.continuation = ringCont[idx];
     }
     if (done || n >= kMaxLines || b == 0) break;
     spanEnd = b;

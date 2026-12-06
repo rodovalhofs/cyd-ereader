@@ -1,0 +1,864 @@
+// test_epubflow — fase 2c (issue #12): EpubFlow (FlowSource sobre chNNNN.flw), cache do livro no cartão
+// (book.idx, flow/<versão>/chNNNN.flw via .tmp), integração layout + fluxo de EPUB sobre o corpus inteiro
+// (RF-06, RF-07), estilo por tipo de bloco (título, citação, lista, continuação, régua, imagem) e hifenização
+// de Liang no layout.
+#include <unity.h>
+
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "epub/BookCache.h"
+#include "epub/EpubFlow.h"
+#include "font/VlwMetrics.h"
+#include "hyphen/Liang.h"
+#include "layout/Hyphenator.h"
+#include "layout/Layout.h"
+#include "layout/PageText.h"
+#include "reader/ReaderSession.h"
+#include "store/BookFiles.h"
+#include "store/MemFileSystem.h"
+#include "text/Utf8.h"
+
+using cyd::Status;
+using cyd::flow::BlockKind;
+using cyd::flow::Item;
+using cyd::flow::ItemKind;
+using cyd::flow::Offset;
+using namespace cyd::layout;
+using cyd::epub::EpubFlow;
+using cyd::store::MemFileSystem;
+
+void setUp() {}
+void tearDown() {}
+
+namespace {
+constexpr cyd::store::BookId kId = 0x0123456789ABCDEFull;
+NoHyphenation gNoHyph;
+
+std::string readAll(const std::string& path) {
+  std::ifstream in(std::filesystem::u8path(path), std::ios::binary);
+  TEST_ASSERT_TRUE_MESSAGE(in.good(), path.c_str());
+  return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+
+size_t cpCount(const char* s) {
+  size_t n = 0;
+  for (; *s; ++s)
+    if ((static_cast<uint8_t>(*s) & 0xC0) != 0x80) ++n;
+  return n;
+}
+
+#define ASSERT_OK(x) TEST_ASSERT_EQUAL_MESSAGE(0, static_cast<int>(x), #x)
+
+// ---- fluxo sintético -------------------------------------------------------------------------------------
+// Corpo escrito à mão: B(tipo, continuação) abre bloco, S(bits) muda o estilo.
+struct Body {
+  std::string b;
+  Body& B(uint8_t type, bool cont = false) {
+    b += char(0x1E);
+    b += char(0x40 | type | (cont ? 0x20 : 0));
+    return *this;
+  }
+  Body& S(uint8_t bits) {
+    b += char(0x1F);
+    b += char(0x40 | bits);
+    return *this;
+  }
+  Body& T(const char* s) {
+    b += s;
+    return *this;
+  }
+  std::string file() const {
+    cyd::epub::FlowHeader h;
+    h.version = cyd::epub::kFlowVersion;
+    h.bodySize = static_cast<uint32_t>(b.size());
+    h.sourceCrc = 0xCAFEBABE;
+    uint8_t hb[cyd::epub::kFlowHeaderSize];
+    cyd::epub::writeFlowHeader(h, hb);
+    return std::string(reinterpret_cast<const char*>(hb), sizeof hb) + b;
+  }
+};
+constexpr uint8_t P = 1, H1 = 2, H2 = 3, Q = 8, LI = 9, HR = 10, IMG = 11;
+
+// Fluxo aberto sobre um arquivo em memória, com janela de tamanho escolhido.
+struct Flow {
+  MemFileSystem fs;
+  std::unique_ptr<cyd::store::File> file;
+  std::vector<uint8_t> win;
+  std::unique_ptr<EpubFlow> flow;
+  Flow(const std::string& bytes, size_t window = 8192) : win(window) {
+    fs.put("/c.flw", bytes);
+    file = fs.open("/c.flw", cyd::store::OpenMode::Read);
+    TEST_ASSERT_NOT_NULL(file.get());
+    flow = std::make_unique<EpubFlow>(*file, win.data(), win.size());
+  }
+};
+
+std::vector<Item> readAllItems(cyd::flow::FlowSource& f, Offset from = 0) {
+  std::vector<Item> v;
+  const Status st = f.seek(from);
+  TEST_ASSERT_TRUE(st == Status::Ok || st == Status::End);
+  for (;;) {
+    Item it = f.next();
+    v.push_back(it);
+    if (it.kind == ItemKind::End) break;
+    if (v.size() > 20000000) TEST_FAIL_MESSAGE("laço sem fim");
+  }
+  ASSERT_OK(f.lastError());
+  return v;
+}
+
+bool sameItem(const Item& a, const Item& b) {
+  return a.kind == b.kind && a.cp == b.cp && a.offset == b.offset && a.nextOffset == b.nextOffset &&
+         (a.kind != ItemKind::Char || (a.block == b.block && a.continuation == b.continuation &&
+                                       a.style.bold == b.style.bold && a.style.italic == b.style.italic));
+}
+
+// seek(offset de qualquer item) reproduz a mesma sequência a partir dele (estado reconstituído: tipo do
+// bloco, continuação, estilo, BlockEnd pendente). Testa também seeks fora de ordem (o reaproveitamento de
+// estado conhecido não pode mudar o resultado).
+void checkSeekReproduces(EpubFlow& f, const std::vector<Item>& all, size_t stride, size_t look) {
+  for (size_t i = 0; i + 1 < all.size(); i += stride) {
+    const size_t k = (i * 7919) % (all.size() - 1);  // ordem embaralhada
+    for (size_t idx : {i, k}) {
+      if (all[idx].offset >= f.size()) continue;  // seek(size()) -> End direto (contrato do TxtFlow)
+      ASSERT_OK(f.seek(all[idx].offset));
+      for (size_t j = idx; j < all.size() && j < idx + look; ++j) {
+        const Item it = f.next();
+        if (!sameItem(it, all[j])) {
+          char msg[160];
+          std::snprintf(msg, sizeof msg, "seek(%u) item %u: kind %d/%d cp %u/%u off %u/%u", unsigned(all[idx].offset),
+                        unsigned(j), int(it.kind), int(all[j].kind), unsigned(it.cp), unsigned(all[j].cp),
+                        unsigned(it.offset), unsigned(all[j].offset));
+          TEST_FAIL_MESSAGE(msg);
+        }
+      }
+    }
+  }
+}
+
+// Contrato do blockStartAtOrBefore: para cada caractere, o 1º caractere do seu bloco (0 antes do 1º).
+void checkBlockStarts(EpubFlow& f, const std::vector<Item>& all, size_t stride) {
+  Offset blockStart = 0;
+  bool atStart = true;
+  for (size_t i = 0; i < all.size(); ++i) {
+    const Item& it = all[i];
+    if (it.kind == ItemKind::Char) {
+      if (atStart) {
+        blockStart = it.offset;
+        atStart = false;
+      }
+      if (i % stride == 0 || it.offset == blockStart) {
+        TEST_ASSERT_EQUAL_UINT32(blockStart, f.blockStartAtOrBefore(it.offset));
+        ASSERT_OK(f.lastError());
+      }
+    } else if (it.kind == ItemKind::BlockEnd) {
+      // O marcador (offset do BlockEnd) pertence ao bloco anterior.
+      if (it.offset < f.size()) TEST_ASSERT_EQUAL_UINT32(blockStart, f.blockStartAtOrBefore(it.offset));
+      atStart = true;
+    }
+  }
+}
+
+// ---- livro inteiro: MemFileSystem + cache -----------------------------------------------------------------
+struct Ws {
+  uint8_t seg[cyd::inflate::kSegments][cyd::inflate::kSegmentSize];
+  cyd::epub::Workspace ws;
+  cyd::inflate::Window win() { return cyd::inflate::Window{{seg[0], seg[1], seg[2], seg[3]}}; }
+};
+Ws& W() {
+  static Ws w;
+  return w;
+}
+
+struct Book {
+  MemFileSystem fs;
+  std::unique_ptr<cyd::store::File> epub;
+  cyd::epub::BookInfo info{};
+  cyd::epub::IndexResult res{};
+  bool created = false;
+  explicit Book(const std::string& name) {
+    fs.put("/books/b.epub", readAll("test/fixtures/epub/" + name));
+    epub = fs.open("/books/b.epub", cyd::store::OpenMode::Read);
+    TEST_ASSERT_NOT_NULL(epub.get());
+    res = cyd::epub::ensureIndex(fs, kId, *epub, W().ws, W().win(), info, created);
+  }
+  cyd::epub::ChapterResult build(uint16_t ch) {
+    cyd::epub::SpineItem it;
+    ASSERT_OK(cyd::epub::spineItemOf(fs, kId, ch, it));
+    return cyd::epub::buildChapter(fs, kId, *epub, ch, it, W().ws, W().win());
+  }
+  std::string flw(uint16_t ch) {
+    char path[cyd::store::kBookPathMax];
+    cyd::store::chapterFlowPath(kId, cyd::epub::kFlowVersion, ch, path);
+    std::string s;
+    TEST_ASSERT_TRUE_MESSAGE(fs.get(path, s), path);
+    return s;
+  }
+};
+
+struct RealFont {
+  MemFileSystem fs;
+  std::vector<uint32_t> table = std::vector<uint32_t>(16384);
+  cyd::font::VlwMetrics metrics;
+  RealFont() {
+    fs.put("/f.vlw", readAll("test/fixtures/unit/font/teste-16.vlw"));
+    auto f = fs.open("/f.vlw", cyd::store::OpenMode::Read);
+    ASSERT_OK(metrics.load(*f, reinterpret_cast<uint8_t*>(table.data()), table.size() * 4));
+  }
+};
+RealFont& font() {
+  static RealFont f;
+  return f;
+}
+
+Params screen() {  // 240x320, padrões das configurações
+  Params p{};
+  p.width = 240;
+  p.height = 320;
+  p.marginL = p.marginR = 10;
+  p.marginT = 8;
+  p.marginB = 0;
+  p.footerHeight = 22;
+  p.lineSpacingPct = 120;
+  p.indentPx = 16;
+  p.paragraphGapPx = 0;
+  p.justify = true;
+  return p;
+}
+
+std::vector<Line> allLines(cyd::flow::FlowSource& f, const cyd::font::FontMetrics& fm, const Params& p,
+                           const Hyphenator& hy) {
+  std::vector<Line> v;
+  Offset cur = 0;
+  bool fob = true;
+  for (;;) {
+    Line l{};
+    const Status st = nextLine(f, fm, p, hy, cur, fob, l);
+    if (st == Status::End) break;
+    ASSERT_OK(st);
+    TEST_ASSERT_TRUE_MESSAGE(l.end > cur, "nextLine precisa progredir");
+    v.push_back(l);
+    cur = l.end;
+    fob = l.lastOfBlock;
+    if (v.size() > 2000000) TEST_FAIL_MESSAGE("laço sem fim");
+  }
+  return v;
+}
+
+std::string lineUtf8(cyd::flow::FlowSource& f, const Line& l) {
+  ASSERT_OK(f.seek(l.start));
+  std::string t;
+  for (;;) {
+    const Item it = f.next();
+    if (it.kind == ItemKind::End || it.offset >= l.end) break;
+    if (it.kind == ItemKind::Char && it.cp != 0xAD) {
+      char b[4];
+      t.append(b, cyd::text::encodeUtf8(it.cp, b));
+    }
+  }
+  while (!t.empty() && t.back() == ' ') t.pop_back();
+  if (l.hyphenated) t += '-';
+  return t;
+}
+
+// Avançar a página inteira e voltar exatamente (ADR-0005 §4) — o mesmo critério do test_integration.
+size_t checkForwardBackExact(cyd::flow::FlowSource& f, const cyd::font::FontMetrics& fm, const Params& p,
+                             const Hyphenator& hy, size_t maxBackChecks) {
+  std::vector<Offset> starts;
+  Offset cur = 0;
+  for (;;) {
+    Page pg{};
+    const Status st = pageForward(f, fm, p, hy, cur, pg);
+    if (st == Status::End) break;
+    ASSERT_OK(st);
+    starts.push_back(pg.start);
+    cur = pg.end;
+    if (pg.atEnd) break;
+    if (starts.size() > 100000) TEST_FAIL_MESSAGE("laço sem fim");
+  }
+  TEST_ASSERT_EQUAL_UINT32(f.size(), cur);
+  const size_t stride = starts.size() > maxBackChecks ? starts.size() / maxBackChecks : 1;
+  for (size_t k = 1; k < starts.size(); k += stride) {
+    Page back{};
+    ASSERT_OK(pageBackward(f, fm, p, hy, starts[k], back));
+    TEST_ASSERT_EQUAL_UINT32(starts[k], back.end);
+    TEST_ASSERT_TRUE(back.start <= starts[k - 1]);
+    Page fwd{};
+    ASSERT_OK(pageFrom(f, fm, p, hy, back.end, back.lines[back.count - 1].lastOfBlock, kNoStop, fwd));
+    TEST_ASSERT_EQUAL_UINT32(starts[k], fwd.start);
+    TEST_ASSERT_EQUAL_UINT32(k + 1 < starts.size() ? starts[k + 1] : f.size(), fwd.end);
+  }
+  return starts.size();
+}
+
+// Avançar N e voltar N com a sessão do leitor (histórico): as mesmas páginas, na ordem inversa.
+void checkSessionRoundTrip(cyd::flow::FlowSource& f, const cyd::font::FontMetrics& fm, const Params& p,
+                           const Hyphenator& hy, uint16_t n) {
+  cyd::reader::ReaderSession s(f, fm, p, hy);
+  ASSERT_OK(s.openAt(0));
+  std::vector<Offset> seen{s.page().start};
+  for (uint16_t i = 0; i < n; ++i) {
+    const Status st = s.next();
+    if (st == Status::End) break;
+    ASSERT_OK(st);
+    seen.push_back(s.page().start);
+  }
+  for (size_t i = seen.size() - 1; i > 0; --i) {
+    ASSERT_OK(s.prev());
+    TEST_ASSERT_EQUAL_UINT32(seen[i - 1], s.page().start);
+  }
+  // Chegar pelo capítulo seguinte (voltar): a última página termina no fim e é marcada como fim.
+  ASSERT_OK(s.openAtEnd());
+  TEST_ASSERT_EQUAL_UINT32(f.size(), s.page().end);
+  TEST_ASSERT_TRUE(s.page().atEnd);
+  if (s.page().atStart) TEST_ASSERT_EQUAL(int(Status::End), int(s.prev()));
+  else ASSERT_OK(s.prev());
+}
+
+struct Case {
+  std::string file, category, forbidden;
+};
+std::string jsonField(const std::string& obj, const char* key) {
+  const std::string k = std::string("\"") + key + "\": \"";
+  size_t p = obj.find(k);
+  if (p == std::string::npos) return std::string();
+  p += k.size();
+  std::string v;
+  while (p < obj.size() && obj[p] != '"') {
+    if (obj[p] == '\\' && p + 1 < obj.size()) ++p;
+    v += obj[p++];
+  }
+  return v;
+}
+std::vector<Case> loadManifest() {
+  const std::string s = readAll("test/fixtures/epub/manifest.json");
+  std::vector<Case> cases;
+  size_t p = 0;
+  while ((p = s.find("\"arquivo\"", p)) != std::string::npos) {
+    const size_t end = s.find('}', p);
+    const std::string obj = s.substr(p, end - p);
+    cases.push_back({jsonField(obj, "arquivo"), jsonField(obj, "categoria"), jsonField(obj, "texto_proibido")});
+    p = end;
+  }
+  return cases;
+}
+}  // namespace
+
+// ============================================ EpubFlow ======================================================
+
+void test_items_carry_block_kind_continuation_and_style() {
+  Body b;
+  b.B(H1).T("Cap").B(P).T("Um ").S(1).T("dois").S(0).T(" tres").B(P, true).T("quatro").B(Q).S(2).T("cit").B(LI).T(
+      "– item");
+  Flow fl(b.file());
+  ASSERT_OK(fl.flow->open());
+  auto v = readAllItems(*fl.flow);
+  std::string kinds;
+  for (const Item& it : v) {
+    if (it.kind == ItemKind::BlockEnd) kinds += '|';
+    else if (it.kind == ItemKind::End) kinds += '$';
+  }
+  TEST_ASSERT_EQUAL_STRING("|||||$", kinds.c_str());  // 5 blocos, um BlockEnd cada, End
+  // 1º caractere: título (H1), deslocamento logo depois do marcador.
+  TEST_ASSERT_EQUAL(int(ItemKind::Char), int(v[0].kind));
+  TEST_ASSERT_EQUAL(int(BlockKind::H1), int(v[0].block));
+  TEST_ASSERT_EQUAL_UINT32(cyd::epub::kFlowHeaderSize + 2, v[0].offset);
+  // BlockEnd no marcador do bloco seguinte.
+  TEST_ASSERT_EQUAL(int(ItemKind::BlockEnd), int(v[3].kind));
+  TEST_ASSERT_EQUAL_UINT32(cyd::epub::kFlowHeaderSize + 5, v[3].offset);
+  bool sawBold = false, sawCont = false, sawItalicQuote = false, sawList = false;
+  for (const Item& it : v) {
+    if (it.kind != ItemKind::Char) continue;
+    if (it.cp == U'd') sawBold = it.style.bold && !it.style.italic && it.block == BlockKind::Paragraph;
+    if (it.cp == U't' && it.style.bold) TEST_FAIL_MESSAGE("estilo vazou para depois do 0x1F 0x40");
+    if (it.cp == U'q') sawCont = it.continuation && it.block == BlockKind::Paragraph && !it.style.bold;
+    if (it.cp == U'c' && it.block == BlockKind::Quote) sawItalicQuote = it.style.italic;
+    if (it.cp == U'–') sawList = it.block == BlockKind::ListItem && !it.style.italic;
+  }
+  TEST_ASSERT_TRUE(sawBold);
+  TEST_ASSERT_TRUE(sawCont);
+  TEST_ASSERT_TRUE(sawItalicQuote);
+  TEST_ASSERT_TRUE(sawList);
+  TEST_ASSERT_EQUAL_UINT32(fl.flow->size(), v.back().offset);
+}
+
+void test_header_validation_and_empty_chapter() {
+  Body b;
+  b.B(P).T("abc");
+  std::string ok = b.file();
+  {
+    Flow fl(ok.substr(0, ok.size() - 1));  // arquivo menor que o bodySize declarado: incompleto
+    TEST_ASSERT_EQUAL(int(Status::Corrupt), int(fl.flow->open()));
+    TEST_ASSERT_EQUAL(int(ItemKind::End), int(fl.flow->next().kind));
+  }
+  {
+    std::string bad = ok;
+    bad[0] = 'X';
+    Flow fl(bad);
+    TEST_ASSERT_EQUAL(int(Status::Corrupt), int(fl.flow->open()));
+  }
+  {
+    std::string zeroBody = ok;  // cabeçalho provisório (bodySize = 0) com corpo: conversão interrompida
+    zeroBody[8] = zeroBody[9] = zeroBody[10] = zeroBody[11] = 0;
+    Flow fl(zeroBody);
+    TEST_ASSERT_EQUAL(int(Status::Corrupt), int(fl.flow->open()));
+  }
+  {
+    Flow fl(Body().file());  // capítulo vazio válido
+    ASSERT_OK(fl.flow->open());
+    TEST_ASSERT_TRUE(fl.flow->empty());
+    TEST_ASSERT_EQUAL(int(ItemKind::End), int(fl.flow->next().kind));
+    TEST_ASSERT_EQUAL_UINT32(0, fl.flow->blockStartAtOrBefore(cyd::epub::kFlowHeaderSize));
+  }
+  {
+    std::vector<uint8_t> tiny(8);
+    MemFileSystem fs;
+    fs.put("/c", ok);
+    auto f = fs.open("/c", cyd::store::OpenMode::Read);
+    EpubFlow e(*f, tiny.data(), tiny.size());
+    TEST_ASSERT_EQUAL(int(Status::NoMemory), int(e.open()));
+  }
+}
+
+void test_seek_and_block_start_on_synthetic_flow_with_small_windows() {
+  Body b;
+  std::string longText;
+  for (int i = 0; i < 300; ++i) longText += "palavra ação ";
+  longText.pop_back();
+  b.B(H2).T("Título").B(P).T(longText.c_str()).B(P, true).S(3).T("depois do br").S(0).T(" normal").B(HR).T("* * *");
+  b.B(IMG).T("[imagem: um farol]").B(P).S(2).T("fim");
+  for (size_t w : {size_t(64), size_t(257), size_t(8192)}) {
+    Flow fl(b.file(), w);
+    ASSERT_OK(fl.flow->open());
+    auto all = readAllItems(*fl.flow);
+    checkSeekReproduces(*fl.flow, all, 1, 24);
+    checkBlockStarts(*fl.flow, all, 1);
+    // Antes do 1º caractere: 0; seek(0) começa no corpo.
+    TEST_ASSERT_EQUAL_UINT32(0, fl.flow->blockStartAtOrBefore(cyd::epub::kFlowHeaderSize + 1));
+    TEST_ASSERT_EQUAL_UINT32(0, fl.flow->blockStartAtOrBefore(3));
+    ASSERT_OK(fl.flow->seek(0));
+    TEST_ASSERT_TRUE(sameItem(all[0], fl.flow->next()));
+    // Além do fim: End.
+    TEST_ASSERT_EQUAL(int(Status::End), int(fl.flow->seek(fl.flow->size() + 10)));
+    TEST_ASSERT_EQUAL(int(ItemKind::End), int(fl.flow->next().kind));
+  }
+}
+
+void test_io_error_is_reported_and_stops() {
+  Body b;
+  std::string t;
+  for (int i = 0; i < 2000; ++i) t += "abc ";
+  b.B(P).T(t.c_str());
+  Flow fl(b.file(), 256);
+  ASSERT_OK(fl.flow->open());
+  fl.fs.failNextOp(MemFileSystem::Op::Read);
+  Item last{};
+  for (int i = 0; i < 100000; ++i) {
+    last = fl.flow->next();
+    if (last.kind == ItemKind::End) break;
+  }
+  TEST_ASSERT_EQUAL(int(ItemKind::End), int(last.kind));
+  TEST_ASSERT_EQUAL(int(Status::IoError), int(fl.flow->lastError()));
+  // seek limpa o erro e volta a ler (o cartão "voltou").
+  ASSERT_OK(fl.flow->seek(cyd::epub::kFlowHeaderSize));
+  TEST_ASSERT_EQUAL(int(ItemKind::Char), int(fl.flow->next().kind));
+}
+
+// ============================================ cache no cartão ===============================================
+
+void test_cache_paths() {
+  char p[cyd::store::kBookPathMax];
+  cyd::store::bookIndexPath(kId, p);
+  TEST_ASSERT_EQUAL_STRING("/.cyd/books/0123456789abcdef/book.idx", p);
+  cyd::store::chapterFlowPath(kId, 1, 7, p);
+  TEST_ASSERT_EQUAL_STRING("/.cyd/books/0123456789abcdef/flow/1/ch0007.flw", p);
+  cyd::store::chapterFlowPath(kId, 1, 1023, p);
+  TEST_ASSERT_EQUAL_STRING("/.cyd/books/0123456789abcdef/flow/1/ch1023.flw", p);
+  cyd::store::bookThumbPath(kId, p);
+  TEST_ASSERT_EQUAL_STRING("/.cyd/books/0123456789abcdef/thumb.565", p);
+}
+
+void test_index_and_chapter_cache_use_tmp_and_rename() {
+  Book bk("v01_epub2_ncx.epub");
+  ASSERT_OK(bk.res.status);
+  TEST_ASSERT_TRUE(bk.created);
+  char idx[cyd::store::kBookPathMax];
+  cyd::store::bookIndexPath(kId, idx);
+  TEST_ASSERT_TRUE(bk.fs.exists(idx));
+  TEST_ASSERT_FALSE(bk.fs.exists((std::string(idx) + ".tmp").c_str()));
+  // 2ª abertura: lê o índice, não reindexa.
+  cyd::epub::BookInfo again{};
+  bool created = true;
+  ASSERT_OK(cyd::epub::ensureIndex(bk.fs, kId, *bk.epub, W().ws, W().win(), again, created).status);
+  TEST_ASSERT_FALSE(created);
+  TEST_ASSERT_EQUAL_STRING(bk.info.title, again.title);
+
+  cyd::epub::SpineItem it;
+  ASSERT_OK(cyd::epub::spineItemOf(bk.fs, kId, 0, it));
+  TEST_ASSERT_FALSE(cyd::epub::chapterReady(bk.fs, kId, 0, it));
+  // Falha de escrita no meio: nada definitivo, nenhum .tmp sobrando.
+  bk.fs.failNextOp(MemFileSystem::Op::Write, 1);
+  auto r = bk.build(0);
+  TEST_ASSERT_NOT_EQUAL(int(Status::Ok), int(r.status));
+  char flw[cyd::store::kBookPathMax];
+  cyd::store::chapterFlowPath(kId, cyd::epub::kFlowVersion, 0, flw);
+  TEST_ASSERT_FALSE(bk.fs.exists(flw));
+  TEST_ASSERT_FALSE(bk.fs.exists((std::string(flw) + ".tmp").c_str()));
+  TEST_ASSERT_FALSE(cyd::epub::chapterReady(bk.fs, kId, 0, it));
+  // Sucesso: pronto e válido.
+  r = bk.build(0);
+  ASSERT_OK(r.status);
+  TEST_ASSERT_TRUE(cyd::epub::chapterReady(bk.fs, kId, 0, it));
+  TEST_ASSERT_FALSE(bk.fs.exists((std::string(flw) + ".tmp").c_str()));
+  // Reconverter por cima (versão antiga presente) também funciona.
+  ASSERT_OK(bk.build(0).status);
+  // Arquivo truncado (cartão arrancado sem o protocolo): não está pronto.
+  std::string s = bk.flw(0);
+  bk.fs.put(flw, s.substr(0, s.size() - 3));
+  TEST_ASSERT_FALSE(cyd::epub::chapterReady(bk.fs, kId, 0, it));
+  // Tamanhos do spine para o percentual.
+  uint32_t sizes[8] = {};
+  ASSERT_OK(cyd::epub::spineSizes(bk.fs, kId, sizes, bk.info.spineCount));
+  uint32_t total = 0;
+  for (uint16_t i = 0; i < bk.info.spineCount; ++i) total += sizes[i];
+  TEST_ASSERT_EQUAL_UINT32(bk.info.totalUncompressed, total);
+}
+
+void test_failed_index_leaves_nothing_and_drm_is_reported() {
+  Book drm("r11_drm_adobe_adept.epub");
+  TEST_ASSERT_EQUAL(int(cyd::epub::Problem::Drm), int(drm.res.problem));
+  char idx[cyd::store::kBookPathMax];
+  cyd::store::bookIndexPath(kId, idx);
+  TEST_ASSERT_FALSE(drm.fs.exists(idx));
+  TEST_ASSERT_FALSE(drm.fs.exists((std::string(idx) + ".tmp").c_str()));
+  Book bad("r09_nao_e_zip.epub");
+  TEST_ASSERT_NOT_EQUAL(int(Status::Ok), int(bad.res.status));
+  TEST_ASSERT_FALSE(bad.fs.exists(idx));
+}
+
+void test_unavailable_chapters_report_issue() {
+  Book bomb("d12_zip_bomb_30mb.epub");
+  ASSERT_OK(bomb.res.status);
+  bool tooLarge = false;
+  for (uint16_t i = 0; i < bomb.info.spineCount; ++i) {
+    auto r = bomb.build(i);
+    if (r.status != Status::Ok) tooLarge = tooLarge || r.issue == cyd::epub::ChapterIssue::TooLarge;
+  }
+  TEST_ASSERT_TRUE(tooLarge);
+  Book lzma("d13_metodo_compressao_desconhecido.epub");
+  bool unsupported = false;
+  for (uint16_t i = 0; i < lzma.info.spineCount; ++i) {
+    auto r = lzma.build(i);
+    if (r.status != Status::Ok) unsupported = unsupported || r.issue == cyd::epub::ChapterIssue::UnsupportedMethod;
+  }
+  TEST_ASSERT_TRUE(unsupported);
+  Book missing("d02_manifest_arquivo_ausente.epub");
+  bool sawMissing = false;
+  for (uint16_t i = 0; i < missing.info.spineCount; ++i) {
+    auto r = missing.build(i);
+    if (r.status != Status::Ok) sawMissing = sawMissing || r.issue == cyd::epub::ChapterIssue::Missing;
+  }
+  TEST_ASSERT_TRUE(sawMissing);
+}
+
+// Gancho do HookedFile: devolver false cancela a conversão (tarefa em segundo plano parada).
+void test_hooked_file_cancels_conversion() {
+  Book bk("v06_epub3_sumario_aninhado_12cap.epub");
+  ASSERT_OK(bk.res.status);
+  struct Ctx {
+    int calls = 0;
+    int stopAt = 3;
+  } ctx;
+  cyd::epub::HookedFile hf(
+      *bk.epub, [](void* c, uint32_t, bool) { return ++static_cast<Ctx*>(c)->calls < static_cast<Ctx*>(c)->stopAt; },
+      &ctx);
+  cyd::epub::SpineItem it;
+  ASSERT_OK(cyd::epub::spineItemOf(bk.fs, kId, 1, it));
+  auto r = cyd::epub::buildChapter(bk.fs, kId, hf, 1, it, W().ws, W().win());
+  TEST_ASSERT_NOT_EQUAL(int(Status::Ok), int(r.status));
+  TEST_ASSERT_FALSE(cyd::epub::chapterReady(bk.fs, kId, 1, it));
+  ctx.stopAt = 1 << 30;
+  ASSERT_OK(cyd::epub::buildChapter(bk.fs, kId, hf, 1, it, W().ws, W().win()).status);
+  TEST_ASSERT_TRUE(cyd::epub::chapterReady(bk.fs, kId, 1, it));
+}
+
+void test_jpeg_probe() {
+  // Capa JPEG real do corpus (48x72, baseline).
+  Book bk("v05_epub2_capa_jpeg.epub");
+  ASSERT_OK(bk.res.status);
+  TEST_ASSERT_EQUAL(int(cyd::epub::CoverType::Jpeg), int(bk.info.coverType));
+  struct Collect : cyd::inflate::Sink {
+    std::string s;
+    bool write(const uint8_t* d, size_t n) override {
+      s.append(reinterpret_cast<const char*>(d), n);
+      return true;
+    }
+  } col;
+  cyd::epub::JpegProbe probe(&col);
+  ASSERT_OK(cyd::epub::extractCover(*bk.epub, bk.info, W().ws, W().win(), probe));
+  TEST_ASSERT_TRUE(probe.usable());
+  TEST_ASSERT_EQUAL_UINT16(48, probe.width());
+  TEST_ASSERT_EQUAL_UINT16(72, probe.height());
+  TEST_ASSERT_EQUAL_UINT32(bk.info.cover.uncompressedSize, col.s.size());
+  // Dimensão absurda (d19, SOF0 65000x65000): recusada antes de decodificar.
+  {
+    const uint8_t huge[] = {0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x04, 0x4A, 0x46, 0xFF, 0xC0, 0x00, 0x11,
+                            0x08, 0xFD, 0xE8, 0xFD, 0xE8, 0x03, 0x01, 0x22, 0x00};
+    cyd::epub::JpegProbe p(nullptr);
+    TEST_ASSERT_FALSE(p.write(huge, sizeof huge));
+    TEST_ASSERT_TRUE(p.done());
+    TEST_ASSERT_FALSE(p.usable());
+  }
+  // Progressivo (SOF2): o decodificador da LovyanGFX não suporta.
+  {
+    const uint8_t prog[] = {0xFF, 0xD8, 0xFF, 0xC2, 0x00, 0x11, 0x08, 0x00, 0x10, 0x00, 0x20, 0x03};
+    cyd::epub::JpegProbe p(nullptr);
+    TEST_ASSERT_FALSE(p.write(prog, sizeof prog));
+    TEST_ASSERT_FALSE(p.baseline());
+  }
+  // Não é JPEG (PNG).
+  {
+    const uint8_t png[] = {0x89, 'P', 'N', 'G'};
+    cyd::epub::JpegProbe p(nullptr);
+    TEST_ASSERT_FALSE(p.write(png, sizeof png));
+  }
+  // Byte a byte (pedaços de qualquer tamanho).
+  {
+    cyd::epub::JpegProbe p(nullptr);
+    for (char c : col.s) {
+      const uint8_t b = static_cast<uint8_t>(c);
+      if (!p.write(&b, 1)) break;
+      if (p.done()) break;
+    }
+    TEST_ASSERT_TRUE(p.usable());
+  }
+}
+
+// ============================================ layout + fluxo de EPUB ========================================
+
+// Corpus inteiro: todo capítulo convertido pagina para a frente e para trás exatamente (RF-07), nenhuma
+// linha passa da área do seu bloco (RF-06), o texto proibido nunca aparece e o seek reproduz o fluxo.
+void test_corpus_layout_roundtrip() {
+  const RealFont& rf = font();
+  const Params p = screen();
+  cyd::hyphen::LiangHyphenator pt(cyd::hyphen::patternsForLanguage("pt"));
+  auto cases = loadManifest();
+  TEST_ASSERT_EQUAL(59, cases.size());
+  size_t chapters = 0, pages = 0;
+  for (const Case& c : cases) {
+    if (c.category == "REJEITAR") continue;
+    Book bk(c.file);
+    TEST_ASSERT_EQUAL_MESSAGE(0, int(bk.res.status), c.file.c_str());
+    for (uint16_t ch = 0; ch < bk.info.spineCount; ++ch) {
+      if (bk.build(ch).status != Status::Ok) continue;
+      Flow fl(bk.flw(ch));
+      ASSERT_OK(fl.flow->open());
+      if (fl.flow->empty()) continue;
+      ++chapters;
+      const bool big = fl.flow->size() > 200000;
+      auto items = readAllItems(*fl.flow);
+      checkSeekReproduces(*fl.flow, items, big ? 997 : 3, 40);
+      checkBlockStarts(*fl.flow, items, big ? 101 : 1);
+      auto lines = allLines(*fl.flow, rf.metrics, p, pt);
+      TEST_ASSERT_TRUE_MESSAGE(!lines.empty(), c.file.c_str());
+      TEST_ASSERT_EQUAL_UINT32(fl.flow->size(), lines.back().end);
+      for (size_t i = 0; i < lines.size(); i += big ? 37 : 1) {
+        const Line& l = lines[i];
+        const LineBox b = lineBox(p, l.block, l.firstOfBlock, l.continuation);
+        if (l.width > b.avail) {
+          // Só um glifo mais largo que a área inteira pode passar (RF-06, garantia de progresso).
+          TEST_ASSERT_TRUE_MESSAGE(cpCount(lineUtf8(*fl.flow, l).c_str()) <= 2, c.file.c_str());
+        }
+        if (!c.forbidden.empty())
+          TEST_ASSERT_TRUE_MESSAGE(lineUtf8(*fl.flow, l).find(c.forbidden) == std::string::npos, c.file.c_str());
+      }
+      pages += checkForwardBackExact(*fl.flow, rf.metrics, p, pt, big ? 40 : 100000);
+      checkSessionRoundTrip(*fl.flow, rf.metrics, p, pt, big ? 30 : 400);
+    }
+  }
+  std::printf("corpus: %u capitulos, %u paginas\n", unsigned(chapters), unsigned(pages));
+  TEST_ASSERT_TRUE(chapters >= 80);
+}
+
+// Estilo por tipo de bloco: título centralizado e em negrito sintético, citação com recuo dos dois lados,
+// item de lista com recuo, continuação sem recuo de 1ª linha, régua e imagem centralizadas, espaço antes
+// do título.
+void test_block_styles_in_layout_and_page_text() {
+  Body b;
+  b.B(H1).T("Titulo").B(P).T("aaaa bbbb cccc dddd").B(P, true).T("eeee ffff").B(Q).T("gggg hhhh iiii jjjj kkkk");
+  b.B(LI).T("– llll").B(HR).T("* * *").B(IMG).T("[imagem: x]").B(P).S(1).T("negr").S(2).T(" ital");
+  Flow fl(b.file());
+  ASSERT_OK(fl.flow->open());
+  cyd::font::FixedMetrics mono(10, 20, 15);
+  Params p{};
+  p.width = 220;  // área útil 200 px = 20 colunas
+  p.height = 600;
+  p.marginL = p.marginR = 10;
+  p.marginT = 0;
+  p.lineSpacingPct = 100;
+  p.indentPx = 30;
+  p.justify = false;
+  Page pg{};
+  ASSERT_OK(pageForward(*fl.flow, mono, p, gNoHyph, 0, pg));
+  std::vector<std::string> t;
+  for (uint8_t i = 0; i < pg.count; ++i) t.push_back(lineUtf8(*fl.flow, pg.lines[i]));
+  // Linhas: título; parágrafo (recuo 30 => 17 colunas na 1ª); continuação; citação (área 168 px);
+  // lista; régua; imagem; parágrafo com estilos.
+  TEST_ASSERT_EQUAL_STRING("Titulo", t[0].c_str());
+  TEST_ASSERT_EQUAL(int(BlockKind::H1), int(pg.lines[0].block));
+  TEST_ASSERT_EQUAL_UINT16(6 * 11, pg.lines[0].width);  // negrito sintético: +1 px por glifo
+  TEST_ASSERT_EQUAL_STRING("aaaa bbbb cccc", t[1].c_str());
+  TEST_ASSERT_EQUAL_STRING("dddd", t[2].c_str());
+  TEST_ASSERT_EQUAL_STRING("eeee ffff", t[3].c_str());
+  TEST_ASSERT_TRUE(pg.lines[3].firstOfBlock);
+  TEST_ASSERT_TRUE(pg.lines[3].continuation);
+  TEST_ASSERT_EQUAL_STRING("gggg hhhh", t[4].c_str());  // 168 px - recuo 30 = 138 px: 13 colunas
+  size_t li = 0;
+  for (size_t i = 0; i < t.size(); ++i)
+    if (pg.lines[i].block == BlockKind::ListItem) li = i;
+  TEST_ASSERT_EQUAL_STRING("– llll", t[li].c_str());
+  TEST_ASSERT_EQUAL_STRING("* * *", t[li + 1].c_str());
+  TEST_ASSERT_EQUAL_STRING("[imagem: x]", t[li + 2].c_str());
+  TEST_ASSERT_EQUAL_STRING("negr ital", t[li + 3].c_str());
+
+  // Espaçamento vertical: 1ª linha do parágrafo depois do título ganha meia linha; a continuação nenhuma; a
+  // régua meia linha.
+  TEST_ASSERT_EQUAL_UINT16(pg.lines[0].y + 20 + 10, pg.lines[1].y);
+  TEST_ASSERT_EQUAL_UINT16(pg.lines[2].y + 20, pg.lines[3].y);
+  TEST_ASSERT_EQUAL_UINT16(pg.lines[3].y + 20 + 5, pg.lines[4].y);  // entra na citação: 1/4 de linha
+  TEST_ASSERT_EQUAL_UINT16(pg.lines[li].y + 20 + 10, pg.lines[li + 1].y);
+
+  // Posição horizontal dos glifos (cache da página).
+  static PageText pt;
+  ASSERT_OK(buildPageText(*fl.flow, mono, p, pg, pt));
+  const auto firstX = [&](size_t line) { return pt.x[pt.lines[line].first]; };
+  const auto firstStyle = [&](size_t line) { return pt.style[pt.lines[line].first]; };
+  TEST_ASSERT_EQUAL_UINT8(10 + (200 - 66) / 2, firstX(0));  // título centralizado
+  TEST_ASSERT_EQUAL_UINT8(kGlyphBold, firstStyle(0));
+  TEST_ASSERT_EQUAL_UINT8(10 + 30, firstX(1));  // recuo de 1ª linha
+  TEST_ASSERT_EQUAL_UINT8(10, firstX(2));
+  TEST_ASSERT_EQUAL_UINT8(10, firstX(3));       // continuação: sem recuo
+  TEST_ASSERT_EQUAL_UINT8(10 + 16 + 30, firstX(4));  // citação: recuo do bloco + 1ª linha
+  TEST_ASSERT_EQUAL_UINT8(10 + 12, firstX(li));      // lista
+  TEST_ASSERT_EQUAL_UINT8(10 + (200 - 50) / 2, firstX(li + 1));  // régua centralizada
+  const uint16_t last = pt.lines[li + 3].first;
+  TEST_ASSERT_EQUAL_UINT8(kGlyphBold, pt.style[last]);
+  TEST_ASSERT_EQUAL_UINT8(10 + 30 + 4 * 11 + 10, pt.x[last + 4]);  // recuo + "negr" em negrito (11 px) + espaço
+  TEST_ASSERT_EQUAL_UINT8(kGlyphItalic, pt.style[last + 4]);
+  TEST_ASSERT_EQUAL_UINT8(0, firstStyle(1));
+
+  // Voltar a partir do fim reproduz a mesma janela (mesma conta de espaçamento na ida e na volta).
+  Page back{};
+  ASSERT_OK(pageBackward(*fl.flow, mono, p, gNoHyph, pg.lines[li + 2].start, back));
+  TEST_ASSERT_EQUAL_UINT32(pg.lines[li + 2].start, back.end);
+  TEST_ASSERT_EQUAL_UINT32(pg.start, back.start);
+  for (uint8_t i = 0; i < back.count; ++i) TEST_ASSERT_EQUAL_UINT16(pg.lines[i].y, back.lines[i].y);
+}
+
+// Hifenização de Liang no layout (ADR-0007): com coluna estreita, palavras portuguesas se partem nos pontos
+// do hyph-pt (2 letras antes, 3 depois), o '-' entra na largura, nenhuma linha estoura e o texto se recompõe.
+void test_liang_hyphenation_in_layout() {
+  const char* text =
+      "A extraordinária responsabilidade da administração municipal exigia procedimentos "
+      "excepcionalmente cuidadosos, desburocratização imediata e transparência inquestionável.";
+  Body b;
+  b.B(P).T(text);
+  Flow fl(b.file());
+  ASSERT_OK(fl.flow->open());
+  const RealFont& rf = font();
+  Params p = screen();
+  p.width = 140;
+  p.indentPx = 0;
+  cyd::hyphen::LiangHyphenator pt(cyd::hyphen::patternsForLanguage("pt-BR"));
+  auto withHy = allLines(*fl.flow, rf.metrics, p, pt);
+  auto without = allLines(*fl.flow, rf.metrics, p, gNoHyph);
+  size_t hyphenated = 0;
+  std::string joined;
+  for (const Line& l : withHy) {
+    const LineBox box = lineBox(p, l.block, l.firstOfBlock, l.continuation);
+    TEST_ASSERT_TRUE_MESSAGE(l.width <= box.avail, "linha hifenizada estoura a largura");
+    std::string s = lineUtf8(*fl.flow, l);
+    if (l.hyphenated) {
+      ++hyphenated;
+      TEST_ASSERT_EQUAL_CHAR('-', s.back());
+      s.pop_back();
+      // Mínimos do português: >= 2 letras antes da quebra e >= 3 depois.
+      const size_t sp = s.rfind(' ');
+      const std::string left = sp == std::string::npos ? s : s.substr(sp + 1);
+      TEST_ASSERT_TRUE(cpCount(left.c_str()) >= 2);
+      joined += s;
+    } else {
+      joined += s + " ";
+    }
+  }
+  if (!joined.empty()) joined.pop_back();
+  TEST_ASSERT_TRUE_MESSAGE(hyphenated >= 3, "esperava palavras hifenizadas");
+  TEST_ASSERT_EQUAL_STRING(text, joined.c_str());
+  TEST_ASSERT_TRUE(withHy.size() <= without.size());
+  // Ida e volta exatas também com hifenização.
+  checkForwardBackExact(*fl.flow, rf.metrics, p, pt, 1000);
+}
+
+// Desempenho da virada (proxy no PC): paginar um capítulo inteiro + montar o cache de cada página, com a
+// janela de 8 KB do firmware, não relê o arquivo à toa (meta: virada no EPUB equivalente à do TXT).
+void test_turn_reads_bounded() {
+  Book bk("d08_paragrafo_gigante_3mb.epub");
+  ASSERT_OK(bk.res.status);
+  uint16_t ch = 0;
+  std::string flw;
+  for (uint16_t i = 0; i < bk.info.spineCount; ++i) {
+    if (bk.build(i).status != Status::Ok) continue;
+    std::string s = bk.flw(i);
+    if (s.size() > flw.size()) {
+      flw = s;
+      ch = i;
+    }
+  }
+  (void)ch;
+  TEST_ASSERT_TRUE(flw.size() > 1000000);
+  Flow fl(flw, 8192);
+  ASSERT_OK(fl.flow->open());
+  const RealFont& rf = font();
+  const Params p = screen();
+  cyd::hyphen::LiangHyphenator pt(cyd::hyphen::patternsForLanguage("pt"));
+  cyd::reader::ReaderSession s(*fl.flow, rf.metrics, p, pt);
+  ASSERT_OK(s.openAt(0));
+  static PageText ptxt;
+  const uint32_t before = fl.flow->bytesRead();
+  uint32_t turns = 0;
+  for (; turns < 400; ++turns) {
+    ASSERT_OK(buildPageText(*fl.flow, rf.metrics, p, s.page(), ptxt));
+    if (s.next() != Status::Ok) break;
+  }
+  const uint32_t covered = s.page().end - cyd::epub::kFlowHeaderSize;
+  const uint32_t read = fl.flow->bytesRead() - before;
+  std::printf("400 viradas: %u bytes de texto, %u lidos (%u recargas)\n", unsigned(covered), unsigned(read),
+              unsigned(fl.flow->loads()));
+  TEST_ASSERT_TRUE_MESSAGE(read <= 2 * covered + 16384, "janela relendo o arquivo demais");
+}
+
+int main(int, char**) {
+  UNITY_BEGIN();
+  RUN_TEST(test_items_carry_block_kind_continuation_and_style);
+  RUN_TEST(test_header_validation_and_empty_chapter);
+  RUN_TEST(test_seek_and_block_start_on_synthetic_flow_with_small_windows);
+  RUN_TEST(test_io_error_is_reported_and_stops);
+  RUN_TEST(test_cache_paths);
+  RUN_TEST(test_index_and_chapter_cache_use_tmp_and_rename);
+  RUN_TEST(test_failed_index_leaves_nothing_and_drm_is_reported);
+  RUN_TEST(test_unavailable_chapters_report_issue);
+  RUN_TEST(test_hooked_file_cancels_conversion);
+  RUN_TEST(test_jpeg_probe);
+  RUN_TEST(test_corpus_layout_roundtrip);
+  RUN_TEST(test_block_styles_in_layout_and_page_text);
+  RUN_TEST(test_liang_hyphenation_in_layout);
+  RUN_TEST(test_turn_reads_bounded);
+  return UNITY_END();
+}

@@ -21,7 +21,7 @@ class FolderListing {
   FolderListing(char* arena, size_t arenaBytes, Entry* entries, size_t maxEntries)
       : arena_(arena), arenaBytes_(arenaBytes), entries_(entries), maxEntries_(maxEntries) {}
   // Ordena: coleções primeiro, depois livros, por compareTitles. Ignora nomes que começam com "." e
-  // formatos não suportados (na F1, .epub aparece como Unsupported e fica oculto).
+  // formatos não suportados (.txt e, desde a 0.4.0, .epub aparecem).
   // Status::Truncated se a arena ou as entradas acabarem (o que coube fica disponível).
   Status load(store::FileSystem& fs, const char* folderPath);
   size_t count() const { return count_; }

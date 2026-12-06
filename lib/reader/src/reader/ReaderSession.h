@@ -60,6 +60,8 @@ class ReaderSession {
   // Erros: Empty (arquivo vazio / nada aberto), End (sem página nessa direção), IoError etc. do fluxo.
   // Em qualquer erro de next()/prev() a página atual fica intacta (cálculo numa segunda Page).
   Status openAt(flow::Offset pos);  // ajusta para o início da linha que contém pos; arquivo vazio -> Empty
+  // Abre na última página (termina no fim do fluxo) — voltar do capítulo seguinte (EPUB). Sem histórico.
+  Status openAtEnd();
   Status next();                    // End na última página (a página atual não muda)
   Status prev();                    // usa o anel de histórico; sem histórico -> pageBackward; End na 1ª página
   // Calcula ANTES da hora a página anterior à mais antiga conhecida (pageBackward) e a guarda no fundo do
