@@ -58,7 +58,8 @@ app; leaving it restarts back to where you were.
   server up).
 
 - **End of the book** (issue #25): tapping forward on the last page of a TXT or EPUB opens a "Fim do livro"
-  screen with the title, the author, the cover (EPUB) and 100%. "Recomeçar" opens the first page and saves
+  screen with the title, the author, the cover (or, for TXT and EPUBs without one, a generic cover
+  with the format) and 100%. "Recomeçar" opens the first page and saves
   that position; "Próximo" opens the next book of the same folder in the current library order (Título,
   Recentes or Autor; collections are skipped; disabled when it is the last book); "Biblioteca" goes to the
   book's folder, on the page that lists it; "Voltar" stays on the last page. Going back on the first page
@@ -97,9 +98,11 @@ app; leaving it restarts back to where you were.
 - Diagnostics, "Energia" page (issue #26): without an open book, the hint "Abra um livro antes" was drawn
   without a background over the "Viradas" and "Reinícios anormais" rows. It now sits in its own card in
   place of the disabled "Virada automática" button, and points to the current path ("Ajustes" › "Sistema" ›
-  "Diagnóstico"; the reading menu no longer has a "Diagnóstico" button). The "Heap" page also stops drawing rows under the
-  footer buttons when there are more probes than fit (the rest is summarized; `heap` on the console lists
-  them all).
+  "Diagnóstico"; the reading menu no longer has a "Diagnóstico" button). The "Heap" page also stops
+  drawing rows under the footer buttons when there are more probes than fit (the rest is summarized;
+  `heap` on the console lists them all).
+- Diagnostics, "Tempos" page: the title was cut off ("Tempos (..."); the unit moved to the table header
+  ("ms: últ / p95 / máx").
 
 ### Security
 
