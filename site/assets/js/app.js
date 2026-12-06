@@ -41,7 +41,7 @@ function applyTheme(theme, persist) {
   const surface = getComputedStyle(root).getPropertyValue("--md-sys-color-surface").trim();
   if (surface) {
     for (const m of document.querySelectorAll('meta[name="theme-color"]')) {
-      if (theme === "auto") m.content = m.media.includes("dark") ? "#19120c" : "#fff8f5";
+      if (theme === "auto") m.content = m.media.includes("dark") ? "#151312" : "#fef8f6";
       else m.content = surface;
     }
   }
