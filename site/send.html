@@ -26,7 +26,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700;800&amp;display=swap">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..24,400,0..1,-25..0&amp;icon_names=arrow_forward,auto_stories,block,brightness_auto,cancel,check_circle,close,dark_mode,description,do_not_disturb_on,error,home,info,install_desktop,library_books,light_mode,link_off,lock,menu_book,send,sync,translate,upload,upload_file,usb,usb_off,warning&amp;display=block">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..24,400,0..1,-25..0&amp;icon_names=arrow_forward,auto_stories,block,brightness_auto,cancel,check_circle,close,dark_mode,description,do_not_disturb_on,error,home,info,install_desktop,library_books,light_mode,link_off,lock,menu_book,send,sync,translate,upload,upload_file,usb,usb_off,warning,wifi&amp;display=block">
   <link rel="stylesheet" href="assets/css/tokens.css">
   <link rel="stylesheet" href="assets/css/md3.css">
   <link rel="stylesheet" href="assets/css/site.css">
@@ -63,6 +63,11 @@
         <div class="page-head">
           <h1 id="send-title" data-i18n="send.h1">Send books over USB</h1>
           <p class="lead" data-i18n="send.lead">Copies TXT and EPUB files to the microSD card while it stays in the device. Sending needs firmware 0.3.0 or newer; reading EPUB needs 0.4.0 or newer.</p>
+        </div>
+
+        <div class="md-notice md-notice--info" style="margin-bottom: 32px; max-width: 64ch">
+          <span class="msr" aria-hidden="true" translate="no">wifi</span>
+          <div><p data-i18n-html="send.wifi"><strong>Prefer Wi-Fi?</strong> With firmware 0.7.0 or newer, use <span class="cyd-btn" translate="no" lang="pt-BR">Receber livros por Wi-Fi</span> on the device: it's much faster than USB and needs no cable.</p></div>
         </div>
 
         <div id="serial-unsupported" class="md-notice md-notice--error" hidden style="margin-bottom: 32px; max-width: 64ch">

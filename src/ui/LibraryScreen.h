@@ -29,6 +29,8 @@ class LibraryScreen {
   // Lista a pasta atual (mantém a página se `keepPage`). IoError: cartão com problema.
   Status reload(bool keepPage = false);
   Status enterRoot();
+  // Abre a pasta `dir` (/books/...; fora disso, a raiz) — volta do modo rede (fase 3).
+  Status enterFolder(const char* dir);
   void draw();  // com o menu por cima, se aberto
   Nav onTap(int16_t x, int16_t y);
   void closeMenu() {
@@ -36,6 +38,10 @@ class LibraryScreen {
     sortOpen_ = false;
   }
   const char* selectedPath() const { return selected_; }
+  // Fim do livro (issue #25): lista a pasta do livro `bookPath` (na ordem atual), na página que o mostra, e põe
+  // o livro seguinte em selectedPath(). true se há um seguinte (coleções não contam). Livro fora de /books ou
+  // além de kMaxDepth: nada muda (false).
+  bool locateBook(const char* bookPath);
   // Console (lib list): itens da pasta atual, na ordem da tela (a linha "Continuar lendo" não conta).
   size_t count() const { return listing_.count(); }
   const library::Entry& at(size_t i) const { return listing_.at(i); }
@@ -64,7 +70,7 @@ class LibraryScreen {
   char folder_[kPathMax];
   char selected_[kPathMax];
   uint16_t page_ = 0;
-  bool menuOpen_ = false;  // janela "Menu" (ordem, configurações, diagnóstico, dormir, desligar)
+  bool menuOpen_ = false;  // janela "Menu" (ordem, catálogos, receber, configurações, diagnóstico, dormir, desligar)
   bool sortOpen_ = false;  // janela "Ordenar por" (Título, Recentes, Autor)
   bool hasContinue_ = false;         // raiz com last.txt de um livro que existe: 1ª linha "Continuar lendo"
   char continuePath_[kPathMax] = {0};

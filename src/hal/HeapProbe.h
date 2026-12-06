@@ -10,7 +10,7 @@ struct HeapSnapshot {
 
 class HeapProbe {
  public:
-  static constexpr uint8_t kMaxProbes = 10;
+  static constexpr uint8_t kMaxProbes = 14;
 
   static HeapSnapshot now();
   // Registra (ou atualiza, se o id já existe) e imprime a linha serial.

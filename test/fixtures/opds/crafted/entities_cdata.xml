@@ -1,0 +1,11 @@
+﻿<?xml version="1.0"?>
+<!-- comentário antes da raiz -->
+<feed xmlns='http://www.w3.org/2005/Atom'>
+<title>A &amp; B &lt;C&gt; &#233;&#xE9; &quot;q&quot; &apos;a&apos; [&nbsp;] &desconhecida; &#xD800; &#0;</title>
+<entry>
+  <title><![CDATA[Título <em>CDATA</em> ]] ]]]></title>
+  <summary>antes<!-- comentário -- dentro -->depois <?pi ignorada?>fim</summary>
+  <link rel='subsection' type='application/atom+xml' href='/a?x=1&amp;y=2' title='tem > dentro'/>
+</entry>
+<entry><title>Sem espaço</title><link href="/b" type="application/atom+xml;profile=opds-catalog"/></entry>
+</feed>

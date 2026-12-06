@@ -59,6 +59,20 @@ static void test_uint32_overflow() {
   TEST_ASSERT_EQUAL(PowerState::Active, p.tick(0xFFFFFF00u));
   TEST_ASSERT_EQUAL(PowerState::Dimmed, p.tick(0x100u));  // 1280 ms depois
 }
+// Regressão (0.7.0): o App lê `now` no início da volta e o toque marca atividade com um millis() posterior
+// (gravar as configurações leva ms). tick(now) com now < última atividade não pode virar "inativo há 49 dias".
+static void test_tick_before_last_activity_is_not_idle() {
+  PowerPolicy p(cfg());
+  p.onActivity(10000);
+  TEST_ASSERT_EQUAL(PowerState::Active, p.tick(9990));
+  TEST_ASSERT_EQUAL(PowerState::Active, p.tick(10000));
+  TEST_ASSERT_EQUAL(PowerState::Dimmed, p.tick(11000));
+  // o mesmo atravessando o estouro do uint32
+  PowerPolicy q(cfg());
+  q.onActivity(5);
+  TEST_ASSERT_EQUAL(PowerState::Active, q.tick(0xFFFFFFF0u));
+  TEST_ASSERT_EQUAL(PowerState::Dimmed, q.tick(1005));
+}
 static void test_battery_divider_and_percent() {
   BatteryGauge g(2000, 3500, 3300);
   BatteryReading r = g.update(2100);  // 4200 mV
@@ -166,6 +180,7 @@ int main(int, char**) {
   RUN_TEST(test_wake_touch);
   RUN_TEST(test_touch_while_dimmed_only_wakes);
   RUN_TEST(test_uint32_overflow);
+  RUN_TEST(test_tick_before_last_activity_is_not_idle);
   RUN_TEST(test_ldr_mapping_endpoints_and_middle);
   RUN_TEST(test_ldr_mapping_either_direction_and_degenerate);
   RUN_TEST(test_auto_brightness_filters_and_hysteresis);

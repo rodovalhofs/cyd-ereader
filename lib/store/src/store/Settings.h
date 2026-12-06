@@ -8,7 +8,8 @@ namespace cyd::store {
 // energia.dormir_s, bateria.instalada, bateria.divisor_x1000, biblioteca.abrir_ultimo; desde a 0.3.0
 // (fase 2b, chaves novas, formato ainda versao=1): fonte.tamanho, fonte.memoria, leitura.cores, tema,
 // brilho.auto, brilho.auto_min, brilho.ldr_claro, brilho.ldr_escuro; desde a fase 5 (issue #21):
-// biblioteca.ordem.
+// biblioteca.ordem; desde a 0.7.0 (fase 3): rede.ntp. O fuso não é configurável: horário de Brasília fixo
+// (core::kTimezone, src/hal/WallClock.h).
 // energia.*_s: 0..86400 (1 dia); fora da faixa a linha é ignorada (padrão).
 // fonte.leitura: OBSOLETA desde a 0.3.0 (a fonte vem da flash; o tamanho é fonte.tamanho). Continua lida e
 // gravada para o arquivo servir também a um firmware 0.2.0 (volta de versão), mas o firmware a ignora.
@@ -45,9 +46,10 @@ struct Settings {
   uint16_t ldrBright;            // brilho.ldr_claro: leitura bruta do LDR com luz forte (0..4095)
   uint16_t ldrDark;              // brilho.ldr_escuro: leitura bruta do LDR no escuro (0..4095)
   LibrarySort librarySort;       // biblioteca.ordem: titulo | recentes | autor
+  char     ntpServer[64];        // rede.ntp: servidor NTP do relógio ([A-Za-z0-9.-], até 63)
 };
 // literata-20.vlw, 10, 120, 16, false, 80, 60, 120, 0, false, 2000, false; 15, flash, tema, "classico",
-// false, 10, 100, 2500; titulo.
+// false, 10, 100, 2500; titulo; "pool.ntp.org".
 Settings defaultSettings();
 // Ausente ou corrompido -> `out` = padrões e Status informativo (NotFound / Corrupt); Ok se lido.
 Status loadSettings(FileSystem& fs, Settings& out);

@@ -60,7 +60,9 @@ def sha256(path: Path) -> str:
 
 
 def copy_firmware(src: Path, out: Path) -> str:
-    images = [p for p in src.glob("cyd-ereader-*.bin") if FULL_IMAGE.match(p.name) and not p.name.endswith("-app.bin")]
+    # Só a imagem completa: os apps avulsos (-app até a 0.6.0; -leitor e -rede desde a 0.7.0) ficam de fora.
+    images = [p for p in src.glob("cyd-ereader-*.bin")
+              if FULL_IMAGE.match(p.name) and not p.name.endswith(("-app.bin", "-leitor.bin", "-rede.bin"))]
     if len(images) != 1:
         sys.exit(f"erro: esperava UMA imagem completa cyd-ereader-X.Y.Z.bin em {src}, achei {[p.name for p in images]}")
     image = images[0]

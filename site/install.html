@@ -26,7 +26,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700;800&amp;display=swap">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..24,400,0..1,-25..0&amp;icon_names=arrow_forward,auto_stories,block,brightness_auto,cancel,check_circle,close,dark_mode,description,do_not_disturb_on,error,home,info,install_desktop,library_books,light_mode,link_off,lock,menu_book,send,sync,translate,upload,upload_file,usb,usb_off,warning&amp;display=block">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..24,400,0..1,-25..0&amp;icon_names=arrow_forward,auto_stories,block,brightness_auto,cancel,check_circle,close,dark_mode,description,do_not_disturb_on,error,home,info,install_desktop,library_books,light_mode,link_off,lock,menu_book,send,sync,translate,upload,upload_file,usb,usb_off,warning,wifi&amp;display=block">
   <link rel="stylesheet" href="assets/css/tokens.css">
   <link rel="stylesheet" href="assets/css/md3.css">
   <link rel="stylesheet" href="assets/css/site.css">
@@ -83,6 +83,7 @@
                 <span class="msr" aria-hidden="true" translate="no">warning</span>
                 <div><p data-i18n-html="install.missing">No firmware was published with this copy of the site. Download it from the <a href="https://github.com/rodovalhofs/cyd-ereader/releases/latest">latest release</a> and flash it by hand (below).</p></div>
               </div>
+              <p data-i18n="install.both">The installer writes both firmwares at once, the reader and the Network app (“Rede”), because the full image holds the two.</p>
               <p class="note" data-i18n="install.browser">Firefox, Safari and phones can't reach USB devices from a web page (Web Serial), so the button only works in Chrome or Edge on a computer.</p>
               <div class="md-notice md-notice--warn">
                 <span class="msr" aria-hidden="true" translate="no">warning</span>
@@ -125,10 +126,14 @@
     <section class="section" aria-labelledby="manual-title">
       <div class="container prose">
         <h2 class="h2" id="manual-title" data-i18n="install.manualTitle">Command line</h2>
-        <p data-i18n-html="install.manual">Download <code>cyd-ereader-&lt;version&gt;.bin</code> from the <a href="https://github.com/rodovalhofs/cyd-ereader/releases/latest">latest release</a> and flash it at offset <code>0x0</code> with esptool:</p>
+        <p data-i18n-html="install.manual">Download <code>cyd-ereader-&lt;version&gt;.bin</code> from the <a href="https://github.com/rodovalhofs/cyd-ereader/releases/latest">latest release</a> and flash it at offset <code>0x0</code> with esptool. The full image writes both firmwares, the reader and the Network app:</p>
         <pre><code id="esptool-cmd" translate="no">pip install esptool
 esptool --chip esp32 --port COM3 write-flash 0x0 cyd-ereader-&lt;version&gt;.bin</code></pre>
         <p class="note" data-i18n="install.manualPort">On Linux and macOS the port looks like /dev/ttyUSB0.</p>
+        <h3 class="h3" data-i18n="install.otaTitle">Updating over USB</h3>
+        <p data-i18n-html="install.ota">With firmware 0.7.0 or newer on the board, updates go over USB without BOOT or RST, using <code>tools/ota/serial_ota.py</code> from the repository and the two images of the release. The tool writes one firmware at a time, on its own:</p>
+        <pre><code translate="no">pip install pyserial
+python tools/ota/serial_ota.py --port COM3 flash cyd-ereader-X.Y.Z-leitor.bin cyd-ereader-X.Y.Z-rede.bin</code></pre>
       </div>
     </section>
   </main>

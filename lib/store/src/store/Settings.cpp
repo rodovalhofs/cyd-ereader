@@ -19,6 +19,19 @@ constexpr uint32_t kMaxEnergyS = 86400;
 const char* const kColorNames[] = {"tema", "claro", "sepia", "escuro"};
 const char* const kSortNames[kLibrarySortCount] = {"titulo", "recentes", "autor"};
 
+// 1..cap-1 caracteres, só letras/dígitos ASCII e os de `extra` (nada de espaço: o valor vai inteiro para o
+// configTzTime/servidor NTP).
+bool validChars(const char* v, size_t cap, const char* extra) {
+  const size_t n = std::strlen(v);
+  if (n == 0 || n >= cap) return false;
+  for (const char* p = v; *p; ++p) {
+    const char c = *p;
+    const bool alnum = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+    if (!alnum && !std::strchr(extra, c)) return false;
+  }
+  return true;
+}
+
 bool validThemeId(const char* v) {
   const size_t n = std::strlen(v);
   if (n == 0 || n >= sizeof(Settings::theme)) return false;
@@ -82,6 +95,8 @@ void onPair(const char* k, const char* v, void* c) {
     if (detail::parseU32(v, 4095, n)) s.ldrBright = static_cast<uint16_t>(n);
   } else if (!std::strcmp(k, "brilho.ldr_escuro")) {
     if (detail::parseU32(v, 4095, n)) s.ldrDark = static_cast<uint16_t>(n);
+  } else if (!std::strcmp(k, "rede.ntp")) {
+    if (validChars(v, sizeof(Settings::ntpServer), "-.")) std::strcpy(s.ntpServer, v);
   } else if (!std::strcmp(k, "biblioteca.ordem")) {
     parseLibrarySort(v, s.librarySort);
   }
@@ -125,6 +140,7 @@ Settings defaultSettings() {
   s.autoMinPct = 10;
   s.ldrBright = 100;
   s.ldrDark = 2500;
+  std::strcpy(s.ntpServer, "pool.ntp.org");
   s.librarySort = LibrarySort::Title;
   return s;
 }
@@ -159,7 +175,7 @@ Status saveSettings(FileSystem& fs, const Settings& s) {
       "layout.justificar=%u\nbrilho.nivel=%u\nenergia.escurecer_s=%lu\nenergia.apagar_s=%lu\n"
       "energia.dormir_s=%lu\nbateria.instalada=%u\nbateria.divisor_x1000=%u\nbiblioteca.abrir_ultimo=%u\n"
       "fonte.tamanho=%u\nfonte.memoria=%s\nleitura.cores=%s\ntema=%s\nbrilho.auto=%u\nbrilho.auto_min=%u\n"
-      "brilho.ldr_claro=%u\nbrilho.ldr_escuro=%u\nbiblioteca.ordem=%s\n",
+      "brilho.ldr_claro=%u\nbrilho.ldr_escuro=%u\nbiblioteca.ordem=%s\nrede.ntp=%s\n",
       static_cast<unsigned>(kFormatVersion), s.readingFont, static_cast<unsigned>(s.marginPx),
       static_cast<unsigned>(s.lineSpacingPct), static_cast<unsigned>(s.indentPx), s.justify ? 1u : 0u,
       static_cast<unsigned>(s.brightness), static_cast<unsigned long>(s.dimAfterS),
@@ -167,7 +183,7 @@ Status saveSettings(FileSystem& fs, const Settings& s) {
       s.batteryInstalled ? 1u : 0u, static_cast<unsigned>(s.batteryDividerX1000), s.openLastBook ? 1u : 0u,
       static_cast<unsigned>(s.fontPx), s.fontInRam ? "ram" : "flash", kColorNames[colors], s.theme,
       s.autoBrightness ? 1u : 0u, static_cast<unsigned>(s.autoMinPct), static_cast<unsigned>(s.ldrBright),
-      static_cast<unsigned>(s.ldrDark), librarySortName(s.librarySort));
+      static_cast<unsigned>(s.ldrDark), librarySortName(s.librarySort), s.ntpServer);
   if (n < 0 || static_cast<size_t>(n) >= sizeof text) return Status::IoError;
   if (!fs.mkdirs(kDir)) return Status::IoError;
   return writeAtomically(fs, kPath, reinterpret_cast<const uint8_t*>(text), static_cast<size_t>(n));

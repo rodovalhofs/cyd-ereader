@@ -446,4 +446,38 @@ void drawClipped(lgfx::LovyanGFX& g, const char* s, int16_t x, int16_t y, int16_
   g.drawString(ellipsize(g, s, maxW, buf, sizeof buf), x, y);
 }
 
+// Como drawWrapped, mas com a fonte atual, altura de linha lh e no máximo maxLines (a última corta com "...").
+int16_t drawLines(lgfx::LovyanGFX& g, const char* s, int16_t x, int16_t y, int16_t w, uint8_t maxLines,
+                  int16_t lh) {
+  char line[96];
+  for (uint8_t n = 0; *s && n < maxLines; ++n) {
+    const char* end = s;
+    if (n + 1 < maxLines) {
+      for (const char* p = s; *p;) {  // cresce palavra por palavra enquanto couber
+        const char* we = p;
+        while (*we == ' ') ++we;
+        while (*we && *we != ' ') ++we;
+        const size_t len = size_t(we - s);
+        if (len >= sizeof line) break;
+        memcpy(line, s, len);
+        line[len] = '\0';
+        if (g.textWidth(line) > w) break;
+        end = p = we;
+      }
+    }
+    if (end == s) {  // última linha permitida (ou uma palavra maior que a linha): corta
+      drawClipped(g, s, x, y, w);
+      return int16_t(y + lh);
+    }
+    const size_t len = size_t(end - s);
+    memcpy(line, s, len);
+    line[len] = '\0';
+    g.drawString(line, x, y);
+    y = int16_t(y + lh);
+    s = end;
+    while (*s == ' ') ++s;
+  }
+  return y;
+}
+
 }  // namespace cyd::ui

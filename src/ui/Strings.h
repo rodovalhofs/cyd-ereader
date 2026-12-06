@@ -36,6 +36,7 @@ constexpr const char* kSortTitle = "Ordenar por";
 constexpr const char* kSortByTitle = "Título";
 constexpr const char* kSortByRecent = "Recentes";
 constexpr const char* kSortByAuthor = "Autor";
+constexpr const char* kReadMark = "Lido";  // livro lido até o fim (issue #25), na 2ª linha da biblioteca
 
 // Leitura (RF-07..RF-10, RF-48)
 constexpr const char* kMenuTitle = "Menu";
@@ -54,6 +55,11 @@ constexpr const char* kPowerOffTitle = "Desligado";
 constexpr const char* kPowerOffText = "Para ligar, aperte o botão BOOT ou o RST da placa.";
 constexpr const char* kPercentFmt = "%u%%";
 constexpr const char* kOpening = "Abrindo...";
+
+// Fim do livro (issue #25)
+constexpr const char* kBookEndTitle = "Fim do livro";
+constexpr const char* kBookEndRestart = "Recomeçar";
+constexpr const char* kBookEndNext = "Próximo";
 
 // EPUB (fase 2c, issue #12): sumário, preparação do cache e capítulos indisponíveis (RF-17, RF-20)
 constexpr const char* kMenuToc = "Sumário";
@@ -117,6 +123,9 @@ constexpr const char* kBtnApply = "Aplicar";
 constexpr const char* kLblDimAfter = "Escurecer após";
 constexpr const char* kLblOffAfter = "Apagar após";
 constexpr const char* kLblSleepAfter = "Dormir após";
+// Explicação embaixo dos três tempos (o que cada um faz e como voltar).
+constexpr const char* kPowerHelp =
+    "Sem uso, a tela escurece e depois apaga; um toque acende. Do sono, acorda com toque ou BOOT.";
 constexpr const char* kNever = "nunca";
 constexpr const char* kSecondsFmt = "%u s";
 constexpr const char* kMinutesFmt = "%u min";
@@ -158,7 +167,7 @@ constexpr const char* kSecDisplay = "Tela";
 constexpr const char* kSecTouch = "Toque";
 constexpr const char* kSecSd = "Cartão SD";
 constexpr const char* kSecHeap = "Heap";
-constexpr const char* kSecTimes = "Tempos (ms)";
+constexpr const char* kSecTimes = "Tempos";
 constexpr const char* kSecEnergy = "Energia";
 constexpr const char* kSecAutoTurn = "Virada automática";
 
@@ -186,7 +195,7 @@ constexpr const char* kLblTurn = "Virada";
 constexpr const char* kLblLayout = "Layout";
 constexpr const char* kLblDraw = "Desenho";
 constexpr const char* kLblSend = "Envio";
-constexpr const char* kLblStatsHdr = "últ / p95 / máx";
+constexpr const char* kLblStatsHdr = "ms: últ / p95 / máx";
 constexpr const char* kLblBacklight = "Backlight";
 constexpr const char* kLblPowerState = "Estado";
 constexpr const char* kLblAdc = "ADC GPIO35";
@@ -204,7 +213,9 @@ constexpr const char* kBtnColorTest = "Teste de cores";
 constexpr const char* kBtnRecalibrate = "Recalibrar";
 constexpr const char* kBtnPrecision = "Teste de precisão";
 constexpr const char* kBtnAutoTurn = "Virada automática";
-constexpr const char* kNeedOpenBook = "Abra um livro antes (menu de leitura > Diagnóstico).";
+constexpr const char* kNeedOpenBook = "Abra um livro e entre por Ajustes > Sistema > Diagnóstico.";
+constexpr const char* kMoreLabel = "…";
+constexpr const char* kMoreHeapFmt = "+%u (comando heap)";
 constexpr const char* kAutoTurnRunning = "Virada automática: toque para parar";
 
 constexpr const char* kColorRed = "Vermelho";
@@ -216,5 +227,99 @@ constexpr const char* kTapToContinue = "Toque para continuar";
 
 constexpr const char* kPrecisionHint = "Toque no centro do alvo";
 constexpr const char* kPrecisionResultFmt = "Acertos: %u/%u (meta: 19/20)";
+
+// Modo rede (fase 3, ADR-0009): Wi-Fi, catálogos OPDS e envio de livros pelo Wi-Fi (RF-22..RF-27)
+constexpr const char* kMenuCatalogs = "Catálogos";
+constexpr const char* kMenuReceive = "Receber livros por Wi-Fi";
+constexpr const char* kNetTitle = "Rede";
+constexpr const char* kNetPreparing = "Preparando a rede...";
+constexpr const char* kNetScanning = "Procurando redes Wi-Fi...";
+constexpr const char* kNetConnectingFmt = "Conectando a %s...";
+constexpr const char* kNetWifiTitle = "Redes Wi-Fi";
+constexpr const char* kNetNoNetworks = "Nenhuma rede encontrada. Toque em Buscar.";
+constexpr const char* kNetSavedMark = "salva";
+constexpr const char* kNetSavedTitle = "Redes salvas";
+constexpr const char* kNetNoSaved = "Nenhuma rede salva.";
+constexpr const char* kNetForget = "Esquecer";
+constexpr const char* kNetScan = "Buscar";
+constexpr const char* kNetSaved = "Salvas";
+constexpr const char* kNetExit = "Sair";
+constexpr const char* kNetCancel = "Cancelar";
+constexpr const char* kNetPasswordFmt = "Senha de %s";
+constexpr const char* kNetShow = "Mostrar";
+constexpr const char* kNetHide = "Ocultar";
+constexpr const char* kNetFailWrongPass = "Senha incorreta para %s.";
+constexpr const char* kNetFailNotFound = "A rede %s não foi encontrada.";
+constexpr const char* kNetFailTimeout = "A rede %s não respondeu.";
+constexpr const char* kNetFailOther = "Não foi possível conectar a %s.";
+constexpr const char* kNetLost = "A conexão Wi-Fi caiu. Reconectando...";
+constexpr const char* kNetInfoTitle = "Wi-Fi";
+constexpr const char* kNetInfoFmt = "Rede: %s\nEndereço: %s\nSinal: %d dBm";
+constexpr const char* kNetChange = "Trocar rede";
+constexpr const char* kNetClockFmt = "Hora: %s";
+constexpr const char* kNetLeaving = "Voltando ao Leitor...";
+// Troca de firmware (0.7.0): o Leitor e a Rede são dois apps na mesma placa.
+constexpr const char* kNetOpening = "Abrindo a Rede...";
+constexpr const char* kNetNeedCalibration = "O toque não está calibrado. Voltando ao Leitor para calibrar...";
+constexpr const char* kNetNeedCard = "Sem cartão microSD: a Rede grava os livros nele. Voltando ao Leitor...";
+constexpr const char* kNetAppTitle = "Rede";
+constexpr const char* kNetAppMissing =
+    "O firmware Rede não está instalado nesta placa. Grave a versão completa (Leitor e Rede) pelo site ou pela "
+    "USB.";
+constexpr const char* kNetAppInvalid =
+    "O firmware Rede está com defeito (gravação interrompida?). Grave a Rede de novo pela serial ou pela USB.";
+constexpr const char* kReaderMissing =
+    "O Leitor não está disponível nesta placa (ausente ou com defeito). Grave o Leitor pela serial ou pela USB; "
+    "toque na tela para tentar de novo.";
+constexpr const char* kNetNoMemory = "Memória insuficiente para a rede.";
+constexpr const char* kNetWifiFail = "O Wi-Fi não iniciou.";
+
+constexpr const char* kCatTitle = "Catálogos";
+constexpr const char* kCatEmpty = "Nenhum catálogo. Edite /.cyd/catalogs.txt no cartão.";
+constexpr const char* kCatLoading = "Carregando...";
+constexpr const char* kCatEmptyFeed = "Nada nesta página do catálogo.";
+constexpr const char* kCatSearch = "Buscar";
+constexpr const char* kCatSearchFmt = "Buscar em %s";
+constexpr const char* kCatMore = "Mais";
+constexpr const char* kCatNav = "Rede";
+constexpr const char* kCatBook = "Livro";
+constexpr const char* kCatDownload = "Baixar";
+constexpr const char* kCatSizeFmt = "%s · %s";
+constexpr const char* kCatNoDownload = "Sem arquivo para baixar (só .epub ou .txt).";
+constexpr const char* kCatDownloading = "Baixando";
+constexpr const char* kCatDoneTitle = "Livro baixado";
+constexpr const char* kCatDoneFmt = "Salvo em %s";
+constexpr const char* kCatReadNow = "Ler agora";
+constexpr const char* kCatContinue = "Continuar";
+constexpr const char* kCatOfFmt = "%s de %s";
+constexpr const char* kCatErrTitle = "Não foi possível";
+constexpr const char* kCatRetry = "Tentar de novo";
+
+// Erros de rede (RF-27): netmode::ErrorKind
+constexpr const char* kErrNetNoWifi = "Sem conexão Wi-Fi.";
+constexpr const char* kErrNetDns = "Endereço não encontrado (DNS). Confira a URL do catálogo.";
+constexpr const char* kErrNetConnect = "O servidor não respondeu ou recusou a conexão.";
+constexpr const char* kErrNetTls = "A conexão segura (TLS) falhou: certificado inválido ou memória insuficiente.";
+constexpr const char* kErrNetTimeout = "O servidor demorou demais para responder.";
+constexpr const char* kErrNetNotFound = "Página não encontrada no servidor (HTTP 404).";
+constexpr const char* kErrNetDenied = "O catálogo exige login (HTTP 401/403).";
+constexpr const char* kErrNetClient = "O servidor recusou o pedido (HTTP 4xx).";
+constexpr const char* kErrNetServer = "Erro no servidor do catálogo (HTTP 5xx). Tente mais tarde.";
+constexpr const char* kErrNetBadUrl = "Endereço inválido ou não suportado.";
+constexpr const char* kErrNetRedirect = "Redirecionamento inválido ou inseguro.";
+constexpr const char* kErrNetContent = "Resposta inesperada (não é um catálogo OPDS ou um EPUB).";
+constexpr const char* kErrNetTooLarge = "Arquivo grande demais.";
+constexpr const char* kErrNetCardFull = "Cartão cheio ou falha de escrita.";
+constexpr const char* kErrNetIncomplete = "A conexão caiu no meio. Tente de novo.";
+constexpr const char* kErrNetCancelled = "Cancelado.";
+
+constexpr const char* kRecvTitle = "Receber livros";
+constexpr const char* kRecvHint = "No computador ou celular, na mesma rede, abra:";
+constexpr const char* kRecvWaiting = "Aguardando arquivos...";
+constexpr const char* kRecvReceivingFmt = "Recebendo %s";
+constexpr const char* kRecvCountFmt = "Recebidos: %u";
+constexpr const char* kRecvFailFmt = "%s: falhou (%s)";
+constexpr const char* kRecvDone = "Concluir";
+constexpr const char* kRecvServerFail = "O servidor de envio não iniciou.";
 
 }  // namespace cyd::ui::str

@@ -6,6 +6,117 @@ All notable changes to the cyd-ereader firmware are documented here. The format 
 
 ## [Unreleased]
 
+## [0.7.0] — 07/12/2026
+
+Wi-Fi (issue #7): network set up on the device, OPDS catalogs with downloads, and sending books from a
+phone or computer over Wi-Fi. The network features are a second firmware, the **Network app** ("Rede"),
+installed next to the **Reader** ("Leitor") on the same board: the Reader stays as lean as 0.6.0 and the
+Network app gets the whole memory for Wi-Fi and TLS. Entering a network feature restarts into the Network
+app; leaving it restarts back to where you were.
+
+### Added
+
+- **Two firmwares on the board** (ADR-0009): the Reader in `app0` (env `cyd2usb`) and the Network app in
+  `app1` (env `cyd2usb_net`), on the same `min_spiffs` partition table. **Catálogos** and **Receber livros
+  por Wi-Fi** in the library menu record the screen to open and where you were in RTC memory, point the
+  boot partition to the Network app and restart ("Abrindo a Rede..."). **Sair** / **Concluir** / **Ler
+  agora** restart back into the same collection, the open book at the same page, or the book just
+  downloaded. The Network app points the boot partition back to the Reader as soon as it starts, so any
+  reset, power loss, crash, sleep or power-off returns to the Reader. If the Network app is missing or
+  damaged, the Reader shows a message instead of restarting.
+- **Wi-Fi on the device**: network list sorted by signal, with signal bars (unlit bars dimmed) and a
+  padlock on protected networks; on-screen QWERTY keyboard with accents, upper case, symbols and
+  **Mostrar** (show password); saved networks (up to three, most recent first) are joined automatically,
+  best signal first, and can be forgotten (**Salvas > Esquecer**). Wrong password, missing network and
+  timeouts are shown in Portuguese. Credentials live in a dedicated NVS namespace, never on the card or in
+  logs.
+- **OPDS 1.x catalogs** from `/.cyd/catalogs.txt` (written with the two Project Gutenberg defaults when
+  missing): feed pages with local paging and the server's "next" link, a back stack, entry details (title,
+  author, format, size, summary), search (catalog template, feed template or OpenSearch), and downloads to
+  `/books/Downloads/<title>.epub` with a progress bar and **Cancelar**. Errors are specific (no Wi-Fi, DNS,
+  connection, TLS, HTTP 404/401/403/4xx/5xx, card full, interrupted).
+- **HTTPS** with the firmware's built-in CA bundle only (no insecure mode); DNS, TCP and TLS failures are
+  told apart, and the heap before and during the handshake is measured.
+- **Receive books over Wi-Fi**: a small HTTP server on port 80 with an embedded page (gzip, amber/sepia
+  Material style, Portuguese and English, no CDN): drag and drop `.txt`/`.epub`, pick or create a
+  collection, per-file progress, list of the books already in the collection. Files are streamed straight
+  to a `.part` file on the card in 4 KB blocks and renamed only when complete; names follow the same
+  FAT32 rule as the USB sender. The screen shows `http://<ip>/`, `http://cyd-ereader.local/` (mDNS), a QR
+  code of the address, the file being received and the last results.
+- **Network time** from NTP in the Network app header when connected (server in `rede.ntp` in
+  `settings.txt`), in Brasília time (UTC−3).
+- **Serial**: `PING` answers `PONG cyd-ereader <version> app=<leitor|rede> slot=<app0|app1> outro=...`;
+  `APP leitor|rede` switches firmware; `OTA <bytes> <md5> [leitor|rede]` refuses the running firmware and
+  an image of the wrong role (each firmware carries a role marker right after the app descriptor).
+  `tools/ota/serial_ota.py flash <leitor.bin> <rede.bin> [--app leitor|rede|ambos]` reads the role from
+  each image, switches firmware when the target is running, writes, and returns to the firmware that was
+  running; `serial_ota.py app leitor|rede` switches by hand.
+- **Network app console**: `wifi scan|status|join|forget`, `net get <url>` (status, bytes, heap during
+  TLS), `opds <url> [n]`, `recv on|off`, `hora`. `wifi` lines are never echoed and are wiped from memory
+  after use. In the Reader these commands answer that they belong to the Network app.
+- Heap probes `H7` (Network app ready), `H7c` (connected), `H8` (before the first TLS) and `H9` (receive
+  server up).
+
+- **End of the book** (issue #25): tapping forward on the last page of a TXT or EPUB opens a "Fim do livro"
+  screen with the title, the author, the cover (or, for TXT and EPUBs without one, a generic cover
+  with the format) and 100%. "Recomeçar" opens the first page and saves
+  that position; "Próximo" opens the next book of the same folder in the current library order (Título,
+  Recentes or Autor; collections are skipped; disabled when it is the last book); "Biblioteca" goes to the
+  book's folder, on the page that lists it; "Voltar" stays on the last page. Going back on the first page
+  still does nothing. Normal page turns take the same path as before: the new screen only runs when the
+  last page refuses to turn. Static RAM +16 B.
+- **"Lido" in the library**: reaching the end marks the book as read in `/.cyd/library.txt`, and the library
+  shows a small "Lido" on the book's second line. The mark is an optional fifth field (`L`) on the book's
+  line; the header stays `versao=1`, so 0.6.0 catalogs are read as they are, and a 0.6.0 firmware still
+  reads the new file (it ignores the extra field, and drops it the next time it writes the catalog).
+  "Recomeçar" keeps the mark.
+- Serial console: `fim` jumps to the last page of the open book (to test the end screen with `tap`).
+
+### Changed
+
+- **Energia** explains the three timeouts under them ("Sem uso, a tela escurece e depois apaga; um
+  toque acende. Do sono, acorda com toque ou BOOT.").
+- The library menu has eight items in six rows: Ordem, Catálogos, Receber livros por Wi-Fi,
+  Configurações, Dormir | Desligar and Diagnóstico | Fechar (side by side).
+- Release assets: `cyd-ereader-X.Y.Z.bin` (full image at `0x0`, now with both firmwares),
+  `cyd-ereader-X.Y.Z-leitor.bin` and `cyd-ereader-X.Y.Z-rede.bin` (replace `-app.bin`), and the converter
+  zip. `pio run -e cyd2usb_net -t upload` writes the Network app to `app1`.
+- Memory: the Reader keeps the 0.6.0 footprint (static RAM 84.5 KB, flash 49%); linking Wi-Fi into one
+  firmware had cost about 54 KB of free heap and taken flash to 97%. The Network app uses 79.4 KB of static
+  RAM and 76% of its slot.
+
+### Removed
+
+- The clock in the reading menu header (the board loses the time without power and drifts while asleep),
+  and the Reader's `hora` console command.
+
+### Notes
+
+- Each firmware writes the other one, so there is no longer a spare A/B copy: a failed update leaves the
+  running firmware intact, and the full image over USB restores both.
+
+### Fixed
+
+- Diagnostics, "Energia" page (issue #26): without an open book, the hint "Abra um livro antes" was drawn
+  without a background over the "Viradas" and "Reinícios anormais" rows. It now sits in its own card in
+  place of the disabled "Virada automática" button, and points to the current path ("Ajustes" › "Sistema" ›
+  "Diagnóstico"; the reading menu no longer has a "Diagnóstico" button). The "Heap" page also stops
+  drawing rows under the footer buttons when there are more probes than fit (the rest is summarized;
+  `heap` on the console lists them all).
+- Diagnostics, "Tempos" page: the title was cut off ("Tempos (..."); the unit moved to the table header
+  ("ms: últ / p95 / máx").
+- Power (issue #29): changing "Dormir após" put the board to sleep at once, and changing "Escurecer após" or
+  "Apagar após" dimmed or blanked the screen at once (since 0.3.0). The tap marked activity a few ms after
+  the time the main loop had read, and the idle time, computed in unsigned arithmetic, became about 49
+  days. The idle time is now signed: a time before the last activity counts as zero.
+
+### Security
+
+- Uploads only land under `/books`, never overwrite, have a 32 MB limit and must fit on the card with a
+  256 KB reserve; the server only accepts `PUT` (a page on another site cannot send files without CORS,
+  which the device never answers) and checks the `Host` header against the device address and
+  `cyd-ereader.local` (DNS rebinding).
+
 ## [0.6.0] — 06/12/2026
 
 Reading refinements (issue #21): bookmarks, a sortable library with "Continue reading", three levels of
@@ -295,7 +406,10 @@ Foundation.
 - Native unit tests (Unity) for the pure logic, TXT and EPUB test corpus, and VLW fonts generated by
   `tools/fontgen`.
 
-[Unreleased]: https://github.com/rodovalhofs/cyd-ereader/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/rodovalhofs/cyd-ereader/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/rodovalhofs/cyd-ereader/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/rodovalhofs/cyd-ereader/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/rodovalhofs/cyd-ereader/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/rodovalhofs/cyd-ereader/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/rodovalhofs/cyd-ereader/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/rodovalhofs/cyd-ereader/compare/v0.1.0...v0.2.0

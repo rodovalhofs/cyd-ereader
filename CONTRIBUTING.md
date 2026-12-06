@@ -14,8 +14,10 @@ Thanks for your interest! Bug reports, ideas and pull requests are welcome.
 You need Python 3.10+ and [PlatformIO Core](https://docs.platformio.org/en/latest/core/installation/index.html).
 
 ```sh
-pio run -e cyd2usb              # build the firmware
-pio run -e cyd2usb -t upload    # flash over USB
+pio run -e cyd2usb              # build the Reader (app0)
+pio run -e cyd2usb_net          # build the Network app (app1, ADR-0009)
+pio run -e cyd2usb -t upload    # flash the Reader over USB
+pio run -e cyd2usb_net -t upload  # flash the Network app over USB (app1)
 pio device monitor -b 115200    # serial monitor
 pio test -e native              # unit tests on your computer
 ```
@@ -26,8 +28,11 @@ The `native` environment needs a host GCC. On Windows, install [MSYS2](https://w
 Once a board runs the firmware, you can update it over USB without pressing BOOT/RST:
 
 ```sh
-python tools/ota/serial_ota.py --port COM5 flash .pio/build/cyd2usb/firmware.bin
+python tools/ota/serial_ota.py --port COM5 flash .pio/build/cyd2usb/firmware.bin .pio/build/cyd2usb_net/firmware.bin
 ```
+
+Each firmware only writes the other one; the tool reads the role from each image and switches between the
+Reader and the Network app by itself. `--app leitor|rede` writes only one.
 
 ## Project layout
 

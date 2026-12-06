@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/terms/">
+  <title>Mais recentes</title>
+  <link rel="next" type="application/atom+xml;profile=opds-catalog;kind=acquisition" href="/opds/navcatalog/4f6e6577?offset=2&amp;library_id=Livros"/>
+  <link rel="previous" type="application/atom+xml;profile=opds-catalog;kind=acquisition" href="/opds/navcatalog/4f6e6577?offset=0&amp;library_id=Livros"/>
+  <entry>
+    <title>Memórias Póstumas de Brás Cubas</title>
+    <author><name>Machado de Assis</name></author>
+    <author><name>Outro Autor</name></author>
+    <dc:language>por</dc:language>
+    <summary type="html">&lt;p&gt;Um &lt;b&gt;defunto&lt;/b&gt; autor &amp;amp; um&lt;br/&gt;autor defunto.&lt;/p&gt;</summary>
+    <link rel="http://opds-spec.org/acquisition/buy" type="application/epub+zip" href="/loja/1.epub"/>
+    <link rel="http://opds-spec.org/acquisition" type="text/plain; charset=utf-8" length="1000" href="/get/txt/1/Livros"/>
+    <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" length="  52341" href="/get/epub/1/Livros"/>
+    <link rel="http://opds-spec.org/acquisition" type="application/x-mobipocket-ebook" href="/get/mobi/1/Livros"/>
+    <link rel="http://opds-spec.org/image/thumbnail" type="image/jpeg" href="/get/thumb/1/Livros"/>
+    <link rel="related" type="application/atom+xml;profile=opds-catalog" href="/opds/autor/1"/>
+  </entry>
+  <entry>
+    <title>Só texto</title>
+    <dc:creator>Autora Desconhecida</dc:creator>
+    <link rel="http://opds-spec.org/acquisition/open-access" type="text/plain" length="abc" href="/get/txt/2/Livros"/>
+  </entry>
+  <entry>
+    <link rel="http://opds-spec.org/acquisition/open-access" type="application/epub+zip" href="/sem-titulo.epub"/>
+  </entry>
+  <entry>
+    <title>Nada para baixar</title>
+    <link rel="http://opds-spec.org/acquisition/borrow" type="application/epub+zip" href="/emprestimo.epub"/>
+  </entry>
+</feed>

@@ -9,7 +9,8 @@
 //   fonte <flash|ram>                    memória da fonte de leitura (A/B da bancada)
 //   bm add | bm list | bm go <n> | bm del <n>   marcadores do livro aberto (fase 5)
 //   lib sort <recent|title|author> | lib list    ordem da biblioteca / itens da pasta atual (fase 5)
-//   hora [<epoch>]                       mostra / acerta o relógio (testar o HH:MM do menu antes do NTP)
+// Os comandos de rede (wifi, net get, opds, recv, hora) são da Rede, o outro firmware: "APP rede" troca de app.
+//   fim                                  vai à última página do livro aberto (testar "Fim do livro" com tap)
 // Saída em linhas "CHAVE k=v ..." fáceis de copiar (docs/teste-hardware.md). A bancada roda no laço, bloqueando
 // até terminar (toques nesse intervalo são ignorados), não grava nada do estado de leitura (progresso,
 // last.txt) e, no fim, volta à tela e ao livro que estavam antes.
@@ -18,7 +19,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/time.h>
 
 #include <memory>
 #include <new>
@@ -26,7 +26,6 @@
 #include "app/App.h"
 #include "diag/LatencyHistogram.h"
 #include "diag/ShotCodec.h"
-#include "hal/WallClock.h"
 #include "library/FolderListing.h"
 #include "perf_flags.h"
 #include "store/Bookmarks.h"
@@ -120,7 +119,7 @@ void App::serialTick(SerialScope scope) {
     const char* line = serialIn_.line();
     if (!*line) continue;
     noteSerialActivity(scope);
-    if (ota_.handleLine(line, serialIn_.endedWithCr())) {  // PING / OTA / REBOOT
+    if (ota_.handleLine(line, serialIn_.endedWithCr())) {  // PING / OTA / REBOOT / APP
       noteSerialActivity(scope);  // uma OTA que falhou pode ter levado minutos: o sono não vem logo depois
       continue;
     }
@@ -128,18 +127,32 @@ void App::serialTick(SerialScope scope) {
       if (printable(line)) Serial.println("ERRO display falhou: so PING | OTA <bytes> <md5> | REBOOT");
       continue;
     }
+    // "wifi join" leva senha: a linha nunca é ecoada (nem em erro) e é apagada da memória depois de usada.
+    const bool secret = diag::isSecretLine(line);
     diag::Command c;
     if (!diag::parseCommand(line, c)) {
-      if (printable(line)) Serial.printf("ERRO comando '%s' (digite help)\n", line);
+      if (secret) Serial.println("ERRO comando wifi (digite help)");
+      else if (printable(line)) Serial.printf("ERRO comando '%s' (digite help)\n", line);
+      if (secret) serialIn_.wipe();
       continue;
     }
+    if (secret) serialIn_.wipe();
     const bool limited = c.kind == diag::CmdKind::Bench || c.kind == diag::CmdKind::BenchBack ||
                          c.kind == diag::CmdKind::Sleep || c.kind == diag::CmdKind::Tap ||
                          c.kind == diag::CmdKind::Put || c.kind == diag::CmdKind::Font ||
                          c.kind == diag::CmdKind::Glyphs || c.kind == diag::CmdKind::Bookmark ||
-                         c.kind == diag::CmdKind::Library;
+                         c.kind == diag::CmdKind::Library || c.kind == diag::CmdKind::BookEnd;
+    // Rede é o outro firmware (o Command de "wifi join" leva senha: apagado sem uso).
+    const bool network = c.kind == diag::CmdKind::Wifi || c.kind == diag::CmdKind::NetGet ||
+                         c.kind == diag::CmdKind::Opds || c.kind == diag::CmdKind::Recv ||
+                         c.kind == diag::CmdKind::Clock;
+    if (network) {
+      diag::wipeCommand(c);
+      Serial.println("ERRO comando da Rede: o Leitor nao tem Wi-Fi (APP rede troca de firmware)");
+      continue;
+    }
     if (scope == SerialScope::NoReader && limited) {
-      Serial.println("ERRO ocupado (calibracao do toque): so PING | OTA | REBOOT | help | heap | irq | shot | ldr");
+      Serial.println("ERRO ocupado (calibracao do toque): so PING | OTA | REBOOT | APP | help | heap | irq | shot | ldr");
       continue;
     }
     runCommand(c);
@@ -155,7 +168,7 @@ void App::runCommand(const diag::Command& c) {
       Serial.println(
           "comandos: bench <caminho> <n> [deslocamento] | benchb <caminho> <n> [deslocamento] | heap | irq | sleep "
           "| tap <x> <y> | shot | put <caminho> <bytes> <md5> | ldr | fonte <flash|ram> | glifos <rapido|lgfx> "
-          "| bm add|list|go <n>|del <n> | lib sort <recent|title|author> | lib list | hora [<epoch>] | help");
+          "| bm add|list|go <n>|del <n> | lib sort <recent|title|author> | lib list | fim | help");
       Serial.println("  bench: abre o livro (deslocamento 0 = inicio) e vira n paginas (n <= 65535); benchb volta n");
       Serial.println("  a bancada nao grava progresso nem last.txt e volta a tela anterior no fim");
       Serial.println("  irq: nivel do GPIO36 (PENIRQ do toque); sleep: o mesmo que \"Dormir\" no menu");
@@ -166,8 +179,9 @@ void App::runCommand(const diag::Command& c) {
       Serial.println("  glifos <rapido|lgfx>: desenho dos glifos da pagina (A/B; volta a rapido no boot)");
       Serial.println("  bm: marcadores do livro aberto (tela de leitura); n = numero na lista de bm list (1..)");
       Serial.println("  lib sort: ordem da biblioteca (gravada em biblioteca.ordem); lib list: itens da pasta atual");
-      Serial.println("  hora [<epoch>]: mostra/acerta o relogio (epoch UTC, exibido em horario de Brasilia); o menu de leitura so mostra HH:MM com hora valida");
-      Serial.println("  OTA: PING | OTA <bytes> <md5> | REBOOT (tools/ota/serial_ota.py)");
+      Serial.println("  fim: vai a ultima pagina do livro aberto; avancar (tap 200 160) abre a tela Fim do livro");
+      Serial.println("  OTA: PING | OTA <bytes> <md5> [leitor|rede] | REBOOT | APP leitor|rede (tools/ota/serial_ota.py)");
+      Serial.println("  wifi/net/opds/recv/hora: so na Rede (APP rede)");
       return;
     case diag::CmdKind::Tap:
       injectTap(c.x, c.y);
@@ -197,20 +211,9 @@ void App::runCommand(const diag::Command& c) {
     case diag::CmdKind::Library:
       runLibrary(c);
       return;
-    case diag::CmdKind::Clock: {
-      // Teste do relógio do menu antes do NTP (fase 3): acerta a hora do sistema (epoch UTC; mostrada em
-      // horário de Brasília); some no boot.
-      if (c.setClock) {
-        struct timeval tv{};
-        tv.tv_sec = time_t(c.epoch);
-        settimeofday(&tv, nullptr);
-      }
-      char hhmm[6];
-      const bool valid = hal::wallclock::hhmm(hhmm, sizeof hhmm);
-      Serial.printf("HORA ok valida=%d agora=%s epoch=%lu\n", int(valid), valid ? hhmm : "-",
-                    (unsigned long)time(nullptr));
+    case diag::CmdKind::BookEnd:
+      runBookEnd();
       return;
-    }
     case diag::CmdKind::Heap:
       printHeap();
       return;
@@ -224,6 +227,12 @@ void App::runCommand(const diag::Command& c) {
     case diag::CmdKind::BenchBack:
       runBench(c);
       return;
+    case diag::CmdKind::Wifi:
+    case diag::CmdKind::NetGet:
+    case diag::CmdKind::Opds:
+    case diag::CmdKind::Recv:
+    case diag::CmdKind::Clock:
+      return;  // da Rede (serialTick já respondeu)
   }
 }
 
@@ -345,6 +354,7 @@ void App::restoreAfterBench(Screen prevScreen, const char* prevPath, reader::Pos
   }
   switch (prevScreen) {
     case Screen::Reader:
+    case Screen::BookEnd:  // volta à página (a última) do livro reaberto
       if (!reopened) goLibrary();
       break;
     case Screen::Library:
@@ -381,6 +391,7 @@ const char* App::screenName() const {
     case Screen::Message: return "mensagem";
     case Screen::AutoTurn: return "virada_automatica";
     case Screen::Settings: return "configuracoes";
+    case Screen::BookEnd: return "fim_do_livro";
   }
   return "?";
 }
@@ -421,6 +432,7 @@ void App::drawForCapture(uint8_t band) {
     case Screen::Message: message_.draw(); break;
     case Screen::NoCard: noCard_.draw(); break;
     case Screen::Settings: settingsScreen_.draw(); break;
+    case Screen::BookEnd: bookEnd_.draw(); break;
     case Screen::None: g.fillScreen(TFT_BLACK); break;
   }
 }
@@ -645,6 +657,23 @@ void App::runLibrary(const diag::Command& c) {
   }
   Serial.printf("LIB fim pasta=\"%s\" ordem=%s n=%u\n", library_.folder(),
                 store::librarySortName(settings_.librarySort), unsigned(library_.count()));
+}
+
+// ---- fim: última página do livro aberto (issue #25) -----------------------------------------------------------
+//   FIM ok cap=<c> off=<o> | FIM erro=<motivo>. Depois, "tap 200 160" avança e abre a tela "Fim do livro".
+void App::runBookEnd() {
+  if (screen_ != Screen::Reader || !reader_.isOpen()) {
+    Serial.printf("FIM erro=sem_livro tela=%s\n", screenName());
+    return;
+  }
+  const Status st = reader_.goToEnd();
+  if (st != Status::Ok) {
+    Serial.printf("FIM erro=cartao status=%u\n", unsigned(st));
+    navigate(ui::Nav::CardError, millis());
+    return;
+  }
+  const reader::Position p = reader_.position();
+  Serial.printf("FIM ok cap=%u off=%lu\n", unsigned(p.chapter), (unsigned long)p.offset);
 }
 
 void App::printLdr() {

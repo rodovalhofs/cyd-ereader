@@ -54,13 +54,29 @@ int32_t s_cardsKey = -1;  // página carregada (-1: nenhuma); reload() invalida
 // Memória da listagem alocada uma vez (estática): arena de nomes + vetor de entradas.
 char s_arena[LibraryScreen::kArenaBytes];
 library::Entry s_entries[LibraryScreen::kMaxEntries];
+static_assert(sizeof(library::Entry) <= 12, "Entry cresceu: 256 entradas estaticas (a marca de lido fica no preenchimento)");
 
 enum FooterBtn : uint8_t { kBtnUp, kBtnPrev, kBtnNext, kBtnMenu, kBtnCount };
 
-// Janela do menu da biblioteca: 6 botões de 40 px (RNF-12).
-constexpr Rect kMenuWin{16, 8, 208, 304};
-enum MenuItem : uint8_t { kMiSort, kMiSettings, kMiDiag, kMiSleep, kMiPowerOff, kMiClose, kMiCount };
-Rect menuButton(uint8_t i) { return Rect{int16_t(kMenuWin.x + 6), int16_t(kMenuWin.y + 34 + i * 44), int16_t(kMenuWin.w - 12), 40}; }
+// Janela do menu da biblioteca: 6 linhas de botões de 40 px (RNF-12); as duas últimas são divididas ao meio
+// (metades de 104 px: "Diagnóstico" mede 87 px na Noto Sans 16; "Configurações", 107, fica inteira).
+//   y:  42 Ordem | 86 Catálogos | 130 Receber livros por Wi-Fi | 174 Configurações
+//       218 Dormir (x 14..117) / Desligar (x 122..225) | 262 Diagnóstico (x 14..117) / Fechar (x 122..225)
+constexpr Rect kMenuWin{8, 8, 224, 304};
+enum MenuItem : uint8_t {
+  kMiSort, kMiCatalogs, kMiReceive, kMiSettings, kMiSleep, kMiPowerOff, kMiDiag, kMiClose, kMiCount
+};
+Rect menuButton(uint8_t i) {
+  const int16_t x = int16_t(kMenuWin.x + 6), w = int16_t(kMenuWin.w - 12), half = int16_t(w / 2 - 2);
+  auto row = [](uint8_t r) { return int16_t(kMenuWin.y + 34 + r * 44); };
+  switch (i) {
+    case kMiSleep: return Rect{x, row(4), half, 40};
+    case kMiPowerOff: return Rect{int16_t(x + w / 2 + 2), row(4), half, 40};
+    case kMiDiag: return Rect{x, row(5), half, 40};
+    case kMiClose: return Rect{int16_t(x + w / 2 + 2), row(5), half, 40};
+    default: return Rect{x, row(i), w, 40};
+  }
+}
 
 // Janela "Ordenar por" (fase 5): as 3 ordens, a atual destacada; tocar aplica e volta à lista.
 constexpr Rect kSortWin{16, 60, 208, 172};
@@ -93,6 +109,17 @@ uint8_t LibraryScreen::depth() const {
 Status LibraryScreen::enterRoot() {
   strcpy(folder_, kRoot);
   page_ = 0;
+  return reload(false);
+}
+
+Status LibraryScreen::enterFolder(const char* dir) {
+  const size_t rootLen = strlen(kRoot);
+  const bool inside = dir && strncmp(dir, kRoot, rootLen) == 0 && (dir[rootLen] == '\0' || dir[rootLen] == '/') &&
+                      strlen(dir) < kPathMax && !strstr(dir, "/..");
+  if (!inside) return enterRoot();
+  strcpy(folder_, dir);
+  page_ = 0;
+  if (depth() > kMaxDepth) strcpy(folder_, kRoot);
   return reload(false);
 }
 
@@ -185,6 +212,32 @@ void LibraryScreen::drawContinueRow(int16_t y, bool alt) {
   useUiFont(g);
 }
 
+bool LibraryScreen::locateBook(const char* bookPath) {
+  const char* slash = bookPath ? strrchr(bookPath, '/') : nullptr;
+  if (!slash) return false;
+  const size_t dirLen = size_t(slash - bookPath), rootLen = strlen(kRoot);
+  if (dirLen >= kPathMax || dirLen < rootLen || strncmp(bookPath, kRoot, rootLen) != 0 ||
+      (dirLen > rootLen && bookPath[rootLen] != '/'))
+    return false;
+  uint8_t d = 0;
+  for (size_t i = rootLen; i < dirLen; ++i)
+    if (bookPath[i] == '/') ++d;
+  if (d > kMaxDepth) return false;
+  memcpy(folder_, bookPath, dirLen);
+  folder_[dirLen] = '\0';
+  page_ = 0;
+  const uint32_t t0 = millis();
+  if (reload(false) == Status::IoError) return false;
+  if (strncmp(folder_, bookPath, dirLen) != 0 || folder_[dirLen] != '\0') return false;  // a pasta sumiu
+  const int self = library::indexOfBook(listing_, slash + 1);
+  if (self >= 0) page_ = uint16_t((size_t(self) + (hasContinue_ ? 1 : 0)) / rowsPerPage());
+  const int next = library::nextBookIndex(listing_, slash + 1);
+  log_i("biblioteca: fim do livro, pasta %s proximo=%d em %lu ms", folder_, next, (unsigned long)(millis() - t0));
+  if (next < 0) return false;
+  const library::Entry& e = listing_.at(size_t(next));
+  return snprintf(selected_, sizeof selected_, "%s/%s", folder_, e.name) < int(sizeof selected_);
+}
+
 bool LibraryScreen::goUp() {
   if (strcmp(folder_, kRoot) == 0) return false;
   char* slash = strrchr(folder_, '/');
@@ -233,20 +286,34 @@ void LibraryScreen::draw() {
     if (coll) drawFolderIcon(g, 10, y + 8, fill);
     else if (!card || !card->thumb || !drawThumb(card->id, y)) drawBookIcon(g, 10, y + 8, fill);
     useUiFont(g, coll ? p.collection : p.fg, fill);
+    // Título (fonte normal) e, se couber, uma 2ª linha (fonte pequena): "Lido" (issue #25) e o autor.
+    const int16_t lh = int16_t(uiLineHeight());
+    const char* author = card ? card->author : "";
+    const bool read = !coll && e.read;
+    const bool two = (author[0] || read) && lh + 15 <= kRowH - 4;
     if (card && card->title[0]) {
-      // Título (fonte normal) e, se couber, o autor embaixo (fonte pequena, cor secundária).
-      const int16_t lh = int16_t(uiLineHeight());
-      const bool two = card->author[0] && lh + 15 <= kRowH - 4;
       drawClipped(g, card->title, 40, two ? y + 2 : y + 2 + ty, 190);
-      if (two) {
-        g.setFont(uiFontSmall());
-        g.setTextColor(p.muted, fill);
-        drawClipped(g, card->author, 40, y + 2 + lh - 3, 190);
-      }
     } else {
       char name[136];
       displayName(e, name, sizeof name);
-      drawClipped(g, name, 40, y + 2 + ty, 190);  // corta com "..." o que não couber
+      drawClipped(g, name, 40, two ? y + 2 : y + 2 + ty, 190);  // corta com "..." o que não couber
+    }
+    if (two) {
+      int16_t x2 = 40;
+      const int16_t y2 = int16_t(y + 2 + lh - 3);
+      g.setFont(uiFontSmall());
+      if (read) {
+        g.setTextColor(p.accent, fill);
+        g.drawString(str::kReadMark, x2, y2);
+        x2 = int16_t(x2 + g.textWidth(str::kReadMark));
+        if (author[0]) {
+          g.setTextColor(p.muted, fill);
+          g.drawString(str::kMenuHeadSep, x2, y2);
+          x2 = int16_t(x2 + g.textWidth(str::kMenuHeadSep));
+        }
+      }
+      g.setTextColor(p.muted, fill);
+      if (author[0]) drawClipped(g, author, x2, y2, int16_t(230 - x2));
     }
   }
   if (lastStatus_ == Status::Truncated) {
@@ -321,8 +388,9 @@ void LibraryScreen::drawMenu() {
   drawWindow(g, kMenuWin, str::kMenuTitle);
   char sortLabel[32];
   snprintf(sortLabel, sizeof sortLabel, str::kSortFmt, sortName(ctx_.settings.librarySort));
-  const char* const labels[kMiCount] = {sortLabel, str::kSettingsTitle, str::kBtnDiagnostic, str::kMenuSleep,
-                                        str::kMenuPowerOff, str::kMenuClose};
+  const char* const labels[kMiCount] = {sortLabel,         str::kMenuCatalogs, str::kMenuReceive,
+                                        str::kSettingsTitle, str::kMenuSleep,  str::kMenuPowerOff,
+                                        str::kBtnDiagnostic, str::kMenuClose};
   for (uint8_t i = 0; i < kMiCount; ++i) drawButtonOn(g, menuButton(i), labels[i], pal().panel);
   useUiFont(g);
 }
@@ -363,6 +431,8 @@ Nav LibraryScreen::menuTap(int16_t x, int16_t y) {
     if (!menuButton(i).contains(x, y)) continue;
     menuOpen_ = false;
     switch (i) {
+      case kMiCatalogs: return Nav::Catalogs;
+      case kMiReceive: return Nav::Receive;
       case kMiSort:
         sortOpen_ = true;
         draw();  // a lista por baixo, sem o menu; a janela "Ordenar por" por cima

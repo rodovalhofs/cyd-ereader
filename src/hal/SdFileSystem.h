@@ -9,7 +9,10 @@ namespace cyd::hal {
 
 class SdFileSystem : public store::FileSystem {
  public:
-  bool begin();  // monta (ou remonta) o cartão; false se ausente/ilegível (RF-03)
+  // Monta (ou remonta) o cartão; false se ausente/ilegível (RF-03). maxFiles: arquivos abertos ao mesmo tempo
+  // (cada um custa ~4,5 KB de heap); o modo rede remonta com menos para sobrar memória ao TLS.
+  static constexpr uint8_t kDefaultMaxFiles = 5;
+  bool begin(uint8_t maxFiles = kDefaultMaxFiles);
   void end();
   bool mounted() const { return mounted_; }
 

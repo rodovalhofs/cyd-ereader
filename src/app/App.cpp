@@ -1,14 +1,16 @@
 #include "app/App.h"
 
 #include <Arduino.h>
+#include <esp_system.h>
 #include <string.h>
 
 #include "fw_version.h"
-#include "hal/WallClock.h"
+#include "hal/AppSlots.h"
 #include "perf_flags.h"
 #include "store/AtomicWrite.h"
 #include "store/BookFiles.h"
 #include "ui/ReadingFonts.h"
+#include "ui/EpubBook.h"
 #include "ui/Strings.h"
 #include "ui/ThemeRuntime.h"
 #include "ui/UiFont.h"
@@ -65,6 +67,7 @@ App::App()
       message_(ctx_),
       library_(ctx_),
       reader_(ctx_),
+      bookEnd_(ctx_, reader_),
       diag_(ctx_),
       settingsScreen_(ctx_),
       autoBright_(power::AutoBrightnessConfig{100, 2500, 10, 80}) {}
@@ -72,15 +75,22 @@ App::App()
 void App::setup() {
   bootStartMs_ = millis();
   Serial.begin(115200);
-  hal::wallclock::applyTimezone();  // relógio do menu em horário de Brasília
   heap_.mark("H0");
   ota_.setBeforeRestart(&App::beforeRestart, this);
-  Serial.printf("cyd-ereader %s reset=%s\n", CYD_FW_BUILD, hal::PowerHal::resetReasonName());
+  ota_.setSwitchHandler(&App::switchFromSerial, this);
+  Serial.printf("cyd-ereader %s app=leitor slot=%s reset=%s\n", CYD_FW_BUILD, hal::apps::runningSlot(),
+                hal::PowerHal::resetReasonName());
 
   nvs_.begin();
   power_.begin();
   pinMode(board::kTouchIrq, INPUT);
   const hal::WakeCause wake = power_.wakeCause(resume_, hasResume_);
+  // Volta da Rede (esp_restart no outro app): biblioteca na mesma coleção, o livro aberto ou o recém-baixado.
+  hasIntent_ = hal::takeRestartIntent(intent_);
+  if (hasIntent_) {
+    hasResume_ = false;
+    Serial.printf("REDE volta tipo=%u caminho=\"%s\"\n", unsigned(intent_.kind), intent_.path);
+  }
 
   // Guarda de boot (RNF-08): reinício por panic/WDT com livro aberto -> não reabre e marca o livro.
   store::BookId guard = 0;
@@ -107,7 +117,7 @@ void App::setup() {
 
   ui::loadUiFont();
   // Estruturas permanentes do EPUB (Workspace ~12 KB, pilha da tarefa de preparação) agora, com o heap ainda
-  // inteiro e fora do maior bloco: abrir livros depois não fatia o bloco que o TLS da fase 3 precisa (40-50 KB).
+  // inteiro e fora do maior bloco: abrir livros depois não fatia o maior bloco (inflate, capas).
   ui::EpubBook::reserveEarly();
   heap_.mark("H1e");
   const bool calibrated = touch_.begin(nvs_);
@@ -268,6 +278,24 @@ void App::afterMount(bool allowRemount) {
 
   if (!firstMountDone_) {
     firstMountDone_ = true;
+    if (hasIntent_) {
+      hasIntent_ = false;
+      if (intent_.kind == hal::IntentKind::Book) {
+        openBook(intent_.path, intent_.useOffset, reader::Position{intent_.chapter, intent_.offset}, bootStartMs_,
+                 true);
+        if (screen_ == Screen::Reader) return;
+        // Não abriu: a biblioteca fica na pasta do livro (a mensagem de erro, se houver, volta para lá).
+        char* slash = strrchr(intent_.path, '/');
+        if (slash && slash != intent_.path) *slash = '\0';
+      }
+      library_.enterFolder(intent_.path);
+      if (screen_ == Screen::Message) {
+        bootDone();
+        return;
+      }
+      goLibrary(allowRemount);
+      return;
+    }
     // Aberturas automáticas recusam livro marcado como problemático (RNF-08).
     if (hasResume_) {
       hasResume_ = false;
@@ -459,6 +487,28 @@ void App::navigate(ui::Nav nav, uint32_t tapMs) {
       screen_ = Screen::AutoTurn;
       lastAutoMs_ = millis();
       return;
+    case ui::Nav::Catalogs:
+      enterNetApp(hal::NetTarget::Catalogs);
+      return;
+    case ui::Nav::Receive:
+      enterNetApp(hal::NetTarget::Receive);
+      return;
+    case ui::Nav::BookEnd: {
+      // Fim do livro (issue #25): marca como lido, lista a pasta do livro (o próximo e a página dele na
+      // biblioteca) e mostra a tela. Só aqui: a virada normal não passa por nada disto.
+      reader_.markFinished();
+      const bool hasNext = library_.locateBook(reader_.path());
+      bookEnd_.show(hasNext);
+      screen_ = Screen::BookEnd;
+      return;
+    }
+    case ui::Nav::Restart:
+      if (reader_.restart() != Status::Ok) {
+        navigate(ui::Nav::CardError, tapMs);
+        return;
+      }
+      screen_ = Screen::Reader;
+      return;
     case ui::Nav::CardError: {
       const char* msg = reader_.lastError() ? reader_.lastError() : ui::str::kErrReadSd;
       reader_.close();
@@ -478,6 +528,7 @@ void App::handleTap(int16_t x, int16_t y, uint32_t tapMs) {
     case Screen::Diagnostic: nav = diag_.onTap(x, y); break;
     case Screen::Message: nav = message_.onTap(x, y); break;
     case Screen::Settings: nav = settingsScreen_.onTap(x, y); break;
+    case Screen::BookEnd: nav = bookEnd_.onTap(x, y); break;
     case Screen::AutoTurn: stopAutoTurn(false); return;
     case Screen::None: return;
   }
@@ -650,7 +701,79 @@ void App::tick() {
     applyPower(st);
   }
   confirmImageOnce();  // 1º tick completo: a imagem OTA nova é validada (senão o bootloader volta à anterior)
-  delay(tapGate_.down() ? kPollDownMs : kPollMs);  // sem espera ativa (ADR-0010 §9); mais rápido com o dedo
+  // Sem espera ativa (ADR-0010 §9); mais rápido com o dedo na tela.
+  delay(tapGate_.down() ? kPollDownMs : kPollMs);
+}
+
+// ---- Rede (fase 3, 0.7.0): o outro firmware da placa ------------------------------------------------
+
+hal::RestartIntent App::originIntent() const {
+  hal::RestartIntent in{};
+  if (reader_.isOpen()) {
+    in.kind = hal::IntentKind::Book;
+    in.useOffset = true;
+    const reader::Position pos = reader_.position();
+    in.chapter = pos.chapter;
+    in.offset = pos.offset;
+    strlcpy(in.path, reader_.path(), sizeof in.path);
+  } else {
+    in.kind = hal::IntentKind::Library;
+    strlcpy(in.path, library_.folder(), sizeof in.path);
+  }
+  return in;
+}
+
+void App::enterNetApp(hal::NetTarget t) {
+  // Confere antes de mexer em qualquer coisa: sem a Rede no outro slot, mensagem e nada mais.
+  const hal::apps::SlotInfo o = hal::apps::other();
+  if (o.role != hal::apps::Role::Net) {
+    library_.closeMenu();
+    message_.show(ui::str::kNetAppTitle, ui::str::kNetAppMissing, ui::Nav::Library);
+    screen_ = Screen::Message;
+    Serial.printf("APP FAIL %s\n", o.hasImage ? "outro_firmware" : "ausente");
+    return;
+  }
+  auto& g = display_.gfx();
+  ui::drawHeader(g, ui::str::kNetTitle);
+  ui::useUiFont(g);
+  g.fillRect(0, ui::kHeaderH, ui::kScreenW, ui::kScreenH - ui::kHeaderH, ui::pal().bg);
+  ui::drawCentered(g, ui::str::kNetOpening, 140);
+  hal::RestartIntent in = originIntent();
+  in.netTarget = t;
+  reader_.close();  // grava o progresso e apaga a guarda de boot
+  library_.closeMenu();
+  saveSettingsNow();
+  hal::saveRestartIntent(in);
+  confirmImageOnce();
+  readingFont_.unload();
+  sd_.end();
+  const char* why = hal::apps::switchTo(hal::apps::Role::Net);  // só volta em erro
+  hal::RestartIntent drop;
+  hal::takeRestartIntent(drop);  // a intenção não vale para este app
+  Serial.printf("APP FAIL %s\n", why);
+  if (mountCard()) {
+    afterMount();
+  } else {
+    showNoCard();
+  }
+  message_.show(ui::str::kNetAppTitle, ui::str::kNetAppInvalid, ui::Nav::Library);
+  screen_ = Screen::Message;
+}
+
+const char* App::switchFromSerial(void* self, uint8_t role) {
+  App* app = static_cast<App*>(self);
+  if (hal::apps::Role(role) != hal::apps::Role::Net) return "papel";
+  if (app->screen_ == Screen::AutoTurn) return "ocupado";
+  hal::RestartIntent in = app->originIntent();
+  in.netTarget = hal::NetTarget::Networks;
+  app->reader_.close();
+  app->saveSettingsNow();
+  hal::saveRestartIntent(in);
+  const char* why = hal::apps::switchTo(hal::apps::Role::Net);
+  hal::RestartIntent drop;
+  hal::takeRestartIntent(drop);
+  if (app->screen_ == Screen::Reader) app->goLibrary();  // o livro foi fechado
+  return why;
 }
 
 }  // namespace cyd::app

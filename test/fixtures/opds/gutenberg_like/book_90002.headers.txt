@@ -1,0 +1,11 @@
+HTTP/1.1 200 OK
+date: Sat, 05 Dec 2026 12:00:00 GMT
+server: exemplo
+strict-transport-security: max-age=7776000; includeSubDomains
+content-type: application/atom+xml; charset=UTF-8
+access-control-allow-origin: *
+vary: Accept-Language
+cache-control: no-cache, must-revalidate
+content-length: 5809
+x-backend: exemplo1
+

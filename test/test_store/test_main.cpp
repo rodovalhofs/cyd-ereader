@@ -610,6 +610,26 @@ void test_settings_roundtrip() {
   TEST_ASSERT_TRUE(b.openLastBook);
 }
 
+// Fase 3: servidor NTP do relógio — padrão, ida e volta e valores inválidos ignorados. O fuso não é
+// configurável (core::kTimezone): uma linha rede.fuso antiga é ignorada.
+void test_settings_clock_keys() {
+  const Settings d = defaultSettings();
+  TEST_ASSERT_EQUAL_STRING("pool.ntp.org", d.ntpServer);
+  MemFileSystem fs;
+  Settings a = defaultSettings();
+  std::strcpy(a.ntpServer, "a.st1.ntp.br");
+  TEST_ASSERT_EQUAL((int)Status::Ok, (int)saveSettings(fs, a));
+  Settings b{};
+  TEST_ASSERT_EQUAL((int)Status::Ok, (int)loadSettings(fs, b));
+  TEST_ASSERT_EQUAL_STRING("a.st1.ntp.br", b.ntpServer);
+  fs.put("/.cyd/settings.txt", "versao=1\nrede.ntp=tem espaco\nrede.fuso=EST5EDT\n");
+  TEST_ASSERT_EQUAL((int)Status::Ok, (int)loadSettings(fs, b));
+  TEST_ASSERT_EQUAL_STRING("pool.ntp.org", b.ntpServer);
+  fs.put("/.cyd/settings.txt", "versao=1\nrede.ntp=\n");
+  TEST_ASSERT_EQUAL((int)Status::Ok, (int)loadSettings(fs, b));
+  TEST_ASSERT_EQUAL_STRING("pool.ntp.org", b.ntpServer);
+}
+
 void test_settings_unknown_keys_ignored_missing_keys_default() {
   MemFileSystem fs;
   fs.put("/.cyd/settings.txt", "versao=1\nfuturo.chave=9\nbrilho.nivel=55\nlinha ruim\n");
@@ -980,6 +1000,7 @@ int main() {
   RUN_TEST(test_settings_defaults);
   RUN_TEST(test_settings_missing_gives_defaults_and_notfound);
   RUN_TEST(test_settings_roundtrip);
+  RUN_TEST(test_settings_clock_keys);
   RUN_TEST(test_settings_unknown_keys_ignored_missing_keys_default);
   RUN_TEST(test_settings_invalid_values_keep_default);
   RUN_TEST(test_settings_energy_timeouts_limited_to_one_day);

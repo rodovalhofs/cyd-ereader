@@ -115,6 +115,15 @@ class ReaderScreen {
   Status goToBookmark(uint8_t index);
   Status deleteBookmark(uint8_t index);
 
+  // Fim do livro (issue #25). goToEnd: última página (console "fim"); restart: 1ª página, com o progresso já
+  // gravado; markFinished: o livro entra no catálogo como lido (grava o progresso pendente antes).
+  Status goToEnd();
+  Status restart();
+  void markFinished();
+  void bookTitle(char* out, size_t cap) const;  // EPUB: título dos metadados; senão o nome do arquivo
+  const char* bookAuthor() const;               // EPUB: autor dos metadados; TXT: ""
+  bool hasCover();                              // EPUB com cover.jpg no cache
+
   const char* path() const { return path_; }
   store::BookId bookId() const { return id_; }
   uint32_t offset() const;
@@ -142,6 +151,7 @@ class ReaderScreen {
   Status goToChapter(uint16_t ch, uint32_t fragment);  // salto pelo sumário (fragment: âncora #id, 0 = início)
   // Salto para (capítulo, deslocamento) — sumário e marcadores. TXT: ch ignorado. Desenha a página.
   Status goToPosition(uint16_t ch, uint32_t off);
+  Status showJump(Status st);  // depois de um salto: desenha a página nova (ou registra o erro)
   // Marcadores: a página atual tem marcador? / liga-desliga o marcador da página (added: true se marcou).
   // NoMemory: lista cheia (ou sem RAM para carregá-la).
   bool pageMarked();
@@ -196,7 +206,6 @@ class ReaderScreen {
   char path_[kPathMax] = {0};
   bool menuOpen_ = false;
   char menuHead_[112] = {0};  // cabeçalho do menu: "14% · <entrada do sumário>" (TXT: "14% · <arquivo>")
-  char menuClock_[6] = {0};   // "HH:MM" à direita do cabeçalho, só com hora válida (hal::wallclock)
   uint32_t lastShownMs_ = 0;  // última página desenhada (o pré-cálculo espera a página "parar")
   bool problem_ = false;  // problema=1 no progress.txt: preservado em cada gravação (RNF-08)
   bool bench_ = false;    // sessão aberta pela bancada: nada do estado de leitura é gravado

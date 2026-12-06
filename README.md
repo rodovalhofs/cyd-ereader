@@ -10,8 +10,8 @@
 **English** | [Português](README.pt-BR.md)
 
 > [!WARNING]
-> **Work in progress (pre-1.0).** TXT and EPUB reading is usable today. Wi-Fi catalogs are on the way:
-> see the [roadmap](#roadmap).
+> **Work in progress (pre-1.0).** TXT and EPUB reading is usable today. Wi-Fi (OPDS catalogs and sending
+> books from your phone or computer) is new in 0.7.0: see the [roadmap](#roadmap).
 
 cyd-ereader turns a cheap ESP32 board with a 2.8" touchscreen into a dedicated reading device. Your
 library lives on the microSD card, pages turn instantly, and the device remembers where you stopped in
@@ -43,7 +43,18 @@ every book.
 - **Settings on the device**: reading, appearance, brightness, power timings and system information.
 - **Battery friendly.** The screen dims and the device sleeps automatically; a touch wakes it up on the
   same page. **Power off** puts it to sleep until you press BOOT or RST.
-- **Updates over USB** without pressing BOOT/RST, once the firmware is installed.
+- **Wi-Fi set up on the device** (0.7.0): pick your network from a list with signal strength, type the
+  password on an on-screen keyboard with accents and symbols, and up to three networks are remembered. The
+  Wi-Fi features live in a separate firmware on the same board (see [The Network app](#the-network-app));
+  leaving them brings you back where you were.
+- **OPDS catalogs** (0.7.0): browse Project Gutenberg (Portuguese and full catalog) or your own catalogs
+  (calibre, for example) listed in `/.cyd/catalogs.txt`, search, see the summary and size, and download a
+  book straight to `/books/Downloads` with a progress bar. HTTPS is always verified. See
+  [docs/opds.md](docs/opds.md).
+- **Send books over Wi-Fi** (0.7.0): "Receber livros por Wi-Fi" shows an address (and a QR code) to open on
+  any phone or computer on the same network; drag `.txt` and `.epub` files onto the page, pick a collection
+  and they go straight to the microSD. No app or internet connection needed.
+- **Updates over USB** without pressing BOOT/RST, once the firmware is installed (see [Updating](#updating)).
 - **PC converter**: prepares a whole folder of EPUB, TXT and HTML files for the card in one go, repairing
   broken books and converting old TXT encodings: see [docs/converter.md](docs/converter.md).
 
@@ -60,6 +71,7 @@ The styles are inspired by those systems; no official logos or assets are used.
 | **ESP32-2432S028 "CYD2USB"** | The version with **two USB ports** (micro-USB and USB-C), 240 × 320 screen, resistive touch |
 | **microSD card** | FAT32, up to 32 GB |
 | **USB cable with data lines** | A USB-C ↔ USB-C cable does not work on this board; use USB-A ↔ USB-C or micro-USB |
+| **2.4 GHz Wi-Fi** (optional) | For catalogs and sending books over Wi-Fi (WPA2 or open; the ESP32 has no 5 GHz) |
 
 ## Install
 
@@ -68,11 +80,11 @@ Install from your browser: https://rodovalhofs.github.io/cyd-ereader
 Or install by hand:
 
 1. Download `cyd-ereader-<version>.bin` from the [latest release](https://github.com/rodovalhofs/cyd-ereader/releases).
-2. Flash it at offset `0x0`:
+2. Flash it at offset `0x0` (the image holds both firmwares, the reader and the Network app):
 
    ```sh
    pip install esptool
-   esptool --chip esp32 --port COM5 write-flash 0x0 cyd-ereader-0.6.0.bin
+   esptool --chip esp32 --port COM5 write-flash 0x0 cyd-ereader-0.7.0.bin
    ```
 
    On Linux and macOS the port looks like `/dev/ttyUSB0`. If the tool cannot connect, hold **BOOT**, tap
@@ -88,8 +100,39 @@ Or install by hand:
 
 4. Insert the card and power the board on. On first boot, the device asks you to calibrate the touch.
 
-> You can also send books to the device over USB from your browser:
-> https://rodovalhofs.github.io/cyd-ereader/send.html (firmware 0.3.0 or newer, Chrome or Edge).
+> You can also send books to the device from your browser: over USB at
+> https://rodovalhofs.github.io/cyd-ereader/send.html (firmware 0.3.0 or newer, Chrome or Edge), or over
+> Wi-Fi with **Menu > Receber livros por Wi-Fi** (firmware 0.7.0 or newer, any browser).
+
+## The Network app
+
+Since 0.7.0 the board carries two firmwares side by side: the **Reader** (library, reading, settings) and the
+**Network app** (Wi-Fi, OPDS catalogs, downloads and receiving books over Wi-Fi). Keeping the network code out
+of the reader leaves all of its memory for books, and gives the Wi-Fi and HTTPS code the whole memory when it
+runs.
+
+- **Menu > Catálogos** or **Menu > Receber livros por Wi-Fi** restarts the board into the Network app, which
+  opens the chosen screen. The switch takes a few seconds and shows "Abrindo a Rede...".
+- **Sair** (or **Concluir**, or **Ler agora** after a download) restarts back into the Reader: the same
+  collection, the open book at the same page, or the book you just downloaded.
+- Any reset, power loss, crash or sleep in the Network app comes back to the Reader. If the Network app is
+  missing or damaged, the Reader shows a message and keeps working.
+
+## Updating
+
+Once 0.7.0 is installed, update both firmwares over USB, no buttons needed:
+
+```sh
+pip install pyserial
+python tools/ota/serial_ota.py --port COM5 flash cyd-ereader-<version>-leitor.bin cyd-ereader-<version>-rede.bin
+```
+
+Each firmware can only write the other one, so the tool switches between them by itself (it may restart the
+board two or three times) and ends in the firmware that was running. `--app leitor` or `--app rede` writes
+only one. `python tools/ota/serial_ota.py --port COM5 app rede` switches firmware by hand, and `ping` shows
+which one is running. Coming from 0.6.0 or older, run the same command: the first image goes in as before
+and the second one is written by the new firmware. Writing the full image at `0x0` (see [Install](#install))
+also works and always restores both.
 
 ## Roadmap
 
@@ -99,10 +142,9 @@ Or install by hand:
   reading colors, sleep and power-off
 - [x] **0.4.0**: EPUB 2 and 3 (no DRM), table of contents, Portuguese hyphenation, covers in the library
 - [x] **0.5.0**: PC converter
-- [x] **0.6.0**: bookmarks, library sorting and "Continue reading", margins and line spacing, clock in the
-  reading menu
-- [ ] **0.7.0**: Wi-Fi, OPDS catalogs (Project Gutenberg and others), send books from your phone over
-  Wi-Fi
+- [x] **0.6.0**: bookmarks, library sorting and "Continue reading", margins and line spacing
+- [x] **0.7.0**: Wi-Fi, OPDS catalogs (Project Gutenberg and others), send books from your phone or
+  computer over Wi-Fi, in a separate Network app
 - [ ] **1.0.0**: browser installer, user guide, ready-to-flash binaries
 
 Not planned for 1.0: DRM, PDF, MOBI, images inside the text, OPDS 2.0 and catalogs with login.
@@ -113,8 +155,10 @@ The firmware uses [PlatformIO](https://platformio.org/), the Arduino-ESP32 frame
 [LovyanGFX](https://github.com/lovyan03/LovyanGFX).
 
 ```sh
-pio run -e cyd2usb                 # build
-pio run -e cyd2usb -t upload       # flash over USB
+pio run -e cyd2usb                 # build the Reader (app0)
+pio run -e cyd2usb_net             # build the Network app (app1)
+pio run -e cyd2usb -t upload       # flash the Reader over USB
+pio run -e cyd2usb_net -t upload   # flash the Network app over USB (goes to app1)
 pio test -e native                 # unit tests on your computer (needs GCC)
 ```
 

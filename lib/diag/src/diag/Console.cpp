@@ -111,6 +111,74 @@ bool parseTap(const char* b, const char* e, Command& out) {
   return parseCoord(b, xe, Command::kScreenW, out.x) && parseCoord(yb, ye, Command::kScreenH, out.y);
 }
 
+// Token em [b, e): "entre aspas" (com \" e \) ou uma sequência sem espaços. Copia para out (cap com NUL)
+// e devolve o fim do token; nullptr se malformado ou longo demais.
+const char* token(const char* b, const char* e, char* out, size_t cap) {
+  size_t w = 0;
+  if (b < e && *b == '"') {
+    const char* p = b + 1;
+    for (; p < e && *p != '"'; ++p) {
+      char c = *p;
+      if (c == '\\' && p + 1 < e && (p[1] == '"' || p[1] == '\\')) c = *++p;
+      if (w + 1 >= cap) return nullptr;
+      out[w++] = c;
+    }
+    if (p >= e) return nullptr;  // aspas sem fechar
+    out[w] = '\0';
+    return p + 1;
+  }
+  const char* p = b;
+  for (; p < e && !isSpace(*p); ++p) {
+    if (w + 1 >= cap) return nullptr;
+    out[w++] = *p;
+  }
+  out[w] = '\0';
+  return p;
+}
+
+// Resto de [b, e) aparado; aspas nas duas pontas são tiradas. false se longo demais.
+bool rest(const char* b, const char* e, char* out, size_t cap) {
+  while (b < e && isSpace(*b)) ++b;
+  e = trimEnd(b, e);
+  if (e - b >= 2 && *b == '"' && e[-1] == '"') {
+    const char* t = token(b, e, out, cap);
+    return t == e;
+  }
+  const size_t n = size_t(e - b);
+  if (n >= cap) return false;
+  std::memcpy(out, b, n);
+  out[n] = '\0';
+  return true;
+}
+
+bool parseWifi(const char* b, const char* e, Command& out) {
+  const char* w = b;
+  while (w < e && !isSpace(*w)) ++w;
+  const size_t n = size_t(w - b);
+  while (w < e && isSpace(*w)) ++w;
+  auto is = [&](const char* s) { return std::strlen(s) == n && std::memcmp(b, s, n) == 0; };
+  if (is("scan")) {
+    out.wifiOp = WifiOp::Scan;
+    return w == e;
+  }
+  if (is("status")) {
+    out.wifiOp = WifiOp::Status;
+    return w == e;
+  }
+  if (is("forget")) {
+    out.wifiOp = WifiOp::Forget;
+    return rest(w, e, out.ssid, sizeof out.ssid) && out.ssid[0];
+  }
+  if (is("join")) {
+    out.wifiOp = WifiOp::Join;
+    const char* t = token(w, e, out.ssid, sizeof out.ssid);
+    if (!t || !out.ssid[0]) return false;
+    if (t < e && !isSpace(*t)) return false;
+    return rest(t, e, out.secret, sizeof out.secret);
+  }
+  return false;
+}
+
 // Próxima palavra de [b, e) em [wb, we); b avança para depois dela (e dos espaços).
 void nextWord(const char*& b, const char* e, const char*& wb, const char*& we) {
   while (b < e && isSpace(*b)) ++b;
@@ -159,6 +227,22 @@ bool parseLibrary(const char* b, const char* e, Command& out) {
 }
 
 }  // namespace
+
+bool isSecretLine(const char* line) {
+  while (isSpace(*line)) ++line;
+  return std::strncmp(line, "wifi", 4) == 0 && (line[4] == '\0' || isSpace(line[4]));
+}
+
+void wipeCommand(Command& c) {
+  volatile uint8_t* p = reinterpret_cast<volatile uint8_t*>(&c);
+  for (size_t i = 0; i < sizeof c; ++i) p[i] = 0;
+}
+
+void LineReader::wipe() {
+  volatile char* p = buf_;
+  for (size_t i = 0; i < sizeof buf_; ++i) p[i] = 0;
+  len_ = 0;
+}
 
 bool LineReader::push(char c) {
   if (c == '\n' || c == '\r') {
@@ -241,6 +325,39 @@ bool parseCommand(const char* line, Command& out) {
     else return false;
     return true;
   }
+  if (is("wifi")) {
+    out.kind = CmdKind::Wifi;
+    if (parseWifi(w, e, out)) return true;
+    wipeCommand(out);
+    out.kind = CmdKind::Wifi;
+    return false;
+  }
+  if (is("net")) {
+    out.kind = CmdKind::NetGet;
+    if (e - w < 4 || std::memcmp(w, "get", 3) != 0 || !isSpace(w[3])) return false;
+    return rest(w + 4, e, out.url, sizeof out.url) && out.url[0] && !std::strchr(out.url, ' ');
+  }
+  if (is("opds")) {
+    out.kind = CmdKind::Opds;
+    out.count = Command::kOpdsDefault;
+    const char* t = token(w, e, out.url, sizeof out.url);
+    if (!t || !out.url[0]) return false;
+    while (t < e && isSpace(*t)) ++t;
+    if (t < e) {
+      uint32_t v;
+      if (!parseU32(t, e, v) || v == 0 || v > Command::kOpdsMax) return false;
+      out.count = uint16_t(v);
+    }
+    return true;
+  }
+  if (is("recv")) {
+    out.kind = CmdKind::Recv;
+    const size_t m = size_t(e - w);
+    if (m == 2 && std::memcmp(w, "on", 2) == 0) out.on = true;
+    else if (m == 3 && std::memcmp(w, "off", 3) == 0) out.on = false;
+    else return false;
+    return true;
+  }
   if (is("bm")) {
     out.kind = CmdKind::Bookmark;
     return parseBookmark(w, e, out);
@@ -254,6 +371,10 @@ bool parseCommand(const char* line, Command& out) {
     if (w == e) return true;
     out.setClock = true;
     return parseU32(w, e, out.epoch);
+  }
+  if (is("fim")) {
+    out.kind = CmdKind::BookEnd;
+    return w == e;
   }
   if (is("bench") || is("benchb")) {
     out.kind = is("bench") ? CmdKind::Bench : CmdKind::BenchBack;

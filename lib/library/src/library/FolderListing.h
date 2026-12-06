@@ -10,6 +10,8 @@ enum class BookFormat : uint8_t { Txt, Epub, Unsupported };
 struct Entry {
   EntryKind kind;
   BookFormat format;
+  bool read;         // lido até o fim (catálogo, issue #25): só vale depois de library::sortListing. Fica no
+                     // preenchimento depois de format: a struct não cresce (256 entradas estáticas).
   const char* name;  // aponta para a arena
   uint32_t size;
 };
@@ -29,6 +31,7 @@ class FolderListing {
   // Reordena: a posição i passa a ter a entrada que estava em order[i] (order é uma permutação de 0..count-1,
   // count <= 32768). Sem memória extra: order é destruído (usado para marcar os ciclos já feitos).
   void permute(uint16_t* order);
+  void setRead(size_t i, bool read) { entries_[i].read = read; }
 
  private:
   char* arena_;
@@ -38,4 +41,9 @@ class FolderListing {
   size_t arenaUsed_ = 0;
   size_t count_ = 0;
 };
+// Fim do livro (issue #25): posição do livro `name` na listagem (-1 se não está) e o livro seguinte a ele na
+// ordem atual, pulando coleções (-1 se é o último ou se não está na listagem).
+int indexOfBook(const FolderListing& listing, const char* name);
+int nextBookIndex(const FolderListing& listing, const char* name);
+
 }  // namespace cyd::library
