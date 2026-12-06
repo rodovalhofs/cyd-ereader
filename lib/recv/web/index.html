@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>cyd-ereader</title>
+<!-- Página de envio servida pelo próprio aparelho (fase 3). Sem CDN nem fontes externas: a rede pode não ter
+     internet. Gerada para src com tools/web/embed_recv_page.py (gzip). Cores: tokens MD3 do site (âmbar). -->
+<style>
+:root{--p:#855318;--op:#fff;--pc:#ffdcbe;--opc:#693c00;--s:#fff8f5;--os:#211a14;--osv:#51453a;--sc:#faebe0;--sch:#f4e5db;--o:#837468;--ov:#d5c3b5;--e:#ba1a1a;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--p:#fcb975;--op:#4a2800;--pc:#693c00;--opc:#ffdcbe;--s:#19120c;--os:#efe0d5;--osv:#d5c3b5;--sc:#261e18;--sch:#302822;--o:#9d8e81;--ov:#51453a;--e:#ffb4ab}}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--s);color:var(--os)}
+header{background:var(--sc);padding:16px 20px}
+h1{margin:0;font:600 22px/1.3 Georgia,serif}
+h1 small{display:block;font:14px system-ui,sans-serif;color:var(--osv)}
+main{max-width:720px;margin:0 auto;padding:16px 20px 40px}
+.card{background:var(--sc);border-radius:16px;padding:16px;margin:16px 0}
+h2{margin:0 0 8px;font-size:16px;font-weight:600}
+label{display:block;font-size:14px;color:var(--osv);margin-bottom:4px}
+select,input[type=text]{width:100%;font:inherit;color:inherit;background:var(--s);border:1px solid var(--o);border-radius:8px;padding:10px 12px}
+#new{margin-top:8px}
+#drop{display:block;border:2px dashed var(--o);border-radius:16px;padding:28px 16px;text-align:center;cursor:pointer;margin-top:16px}
+#drop.over{border-color:var(--p);background:var(--pc);color:var(--opc)}
+#drop b{color:var(--p)}
+#pick{display:none}
+ul{list-style:none;margin:0;padding:0}
+li{padding:10px 0;border-top:1px solid var(--ov)}
+li:first-child{border-top:0}
+.row{display:flex;gap:8px;justify-content:space-between;align-items:baseline}
+.name{overflow-wrap:anywhere}
+.meta{font-size:13px;color:var(--osv);white-space:nowrap}
+.bar{height:6px;border-radius:3px;background:var(--sch);margin-top:6px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--p);transition:width .2s}
+.ok{color:var(--p)}.err{color:var(--e)}
+.hint{font-size:14px;color:var(--osv)}
+</style>
+</head>
+<body>
+<header><h1>cyd-ereader <small id="sub"></small></h1></header>
+<main>
+<section class="card">
+<label for="col" id="lcol"></label>
+<select id="col"></select>
+<input type="text" id="new" hidden maxlength="120">
+<label id="drop" for="pick"><span id="tdrop"></span><input type="file" id="pick" multiple accept=".txt,.epub"></label>
+</section>
+<section class="card" id="qcard" hidden><h2 id="tq"></h2><ul id="queue"></ul></section>
+<section class="card"><h2 id="tdev"></h2><ul id="books"></ul><p class="hint" id="free"></p></section>
+<p class="hint" id="done"></p>
+</main>
+<script>
+"use strict";
+const T={pt:{sub:"Enviar livros pelo Wi-Fi",col:"Coleção (pasta em /books)",root:"(sem coleção: /books)",nw:"Nova coleção…",ph:"Nome da coleção",
+drop:"Arraste arquivos <b>.txt</b> ou <b>.epub</b> aqui, ou toque para escolher",q:"Envios",dev:"No aparelho",empty:"Nenhum livro nesta coleção.",
+free:"Livre no cartão: ",done:"Quando terminar, toque em Concluir no aparelho: ele reinicia e os livros aparecem na biblioteca.",
+wait:"na fila",send:"enviando",ok:"enviado como ",same:"já está no aparelho",fmt:"só .txt ou .epub",big:"grande demais (máx. ",net:"falha de conexão",
+e:{sem_espaco:"cartão cheio",escrita:"erro ao gravar no cartão (cheio?)",grande_demais:"grande demais",formato:"só .txt ou .epub",nome_invalido:"nome inválido",
+colecao_invalida:"coleção inválida (até 4 níveis)",caminho_longo:"nome ou coleção longos demais",nome_ocupado:"já existem 99 cópias com esse nome",
+incompleto:"envio interrompido",ocupado:"aparelho ocupado, tente de novo",host:"endereço não permitido"}},
+en:{sub:"Send books over Wi-Fi",col:"Collection (folder in /books)",root:"(no collection: /books)",nw:"New collection…",ph:"Collection name",
+drop:"Drop <b>.txt</b> or <b>.epub</b> files here, or tap to choose",q:"Uploads",dev:"On the device",empty:"No books in this collection.",
+free:"Free on the card: ",done:"When you are done, tap Done on the device: it restarts and the books show up in the library.",
+wait:"queued",send:"sending",ok:"sent as ",same:"already on the device",fmt:".txt or .epub only",big:"too large (max. ",net:"connection failed",
+e:{sem_espaco:"card full",escrita:"error writing to the card (full?)",grande_demais:"too large",formato:".txt or .epub only",nome_invalido:"invalid name",
+colecao_invalida:"invalid collection (up to 4 levels)",caminho_longo:"name or collection too long",nome_ocupado:"99 copies with this name already exist",
+incompleto:"upload interrupted",ocupado:"device busy, try again",host:"address not allowed"}}};
+const L=T[(navigator.language||"").toLowerCase().startsWith("pt")?"pt":"en"];
+const $=id=>document.getElementById(id);
+document.documentElement.lang=L===T.pt?"pt-BR":"en";
+$("sub").textContent=L.sub;$("lcol").textContent=L.col;$("tdrop").innerHTML=L.drop;$("tq").textContent=L.q;
+$("tdev").textContent=L.dev;$("done").textContent=L.done;$("new").placeholder=L.ph;
+let info={max:33554432,free:0,collections:[]},busy=false,queue=[],books=[];
+const kb=n=>n<1048576?Math.max(1,Math.round(n/1024))+" KB":(n/1048576).toFixed(1).replace(".",L===T.pt?",":".")+" MB";
+// Mesma regra do site (fatname.js) e do aparelho (lib/recv/FatName): só para reconhecer o que já foi enviado.
+const seg=s=>{s=String(s).normalize("NFC").replace(/[\u0000-\u001f\u007f]/g," ").replace(/[\\/:*?"<>|]/g,"_").replace(/\s+/g," ").replace(/^[\s.]+/,"").replace(/[\s.]+$/,"");return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(s)?"_"+s:s};
+const safe=n=>{const d=n.lastIndexOf(".");const b=d>0?n.slice(0,d):n,x=d>0?n.slice(d).toLowerCase():"";return(seg(b)||"book")+x};
+const col=()=>$("col").value==="\u0001"?$("new").value.trim():$("col").value;
+function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+async function getJson(u){const r=await fetch(u,{cache:"no-store"});if(!r.ok)throw new Error(r.status);return r.json()}
+async function loadInfo(){
+  info=await getJson("/api/info");
+  const s=$("col"),cur=s.value;s.textContent="";
+  s.append(new Option(L.root,""));
+  for(const c of info.collections)s.append(new Option(c,c));
+  s.append(new Option(L.nw,"\u0001"));
+  if([...s.options].some(o=>o.value===cur))s.value=cur;
+  $("free").textContent=L.free+kb(info.free);
+}
+async function loadBooks(){
+  const ul=$("books");ul.textContent="";books=[];
+  if($("col").value==="\u0001"&&!col())return;
+  try{const j=await getJson("/api/list?col="+encodeURIComponent(col()));books=j.books;
+    if(!books.length)ul.append(el("li","hint",L.empty));
+    for(const b of books){const li=el("li"),r=el("div","row");r.append(el("span","name",b.n),el("span","meta",kb(b.s)));li.append(r);ul.append(li)}
+  }catch(e){ul.append(el("li","err",L.net))}
+}
+function add(files){
+  for(const f of files){
+    const li=el("li"),r=el("div","row"),st=el("span","meta",L.wait),bar=el("div","bar"),fill=el("i");
+    r.append(el("span","name",f.name),st);bar.append(fill);li.append(r,bar);$("queue").append(li);$("qcard").hidden=false;
+    const it={f,st,fill,col:col()};
+    if(!/\.(txt|epub)$/i.test(f.name)){st.textContent=L.fmt;st.className="meta err";continue}
+    if(f.size>info.max){st.textContent=L.big+kb(info.max)+")";st.className="meta err";continue}
+    queue.push(it);
+  }
+  pump();
+}
+function put(it){return new Promise(res=>{
+  const x=new XMLHttpRequest();
+  x.open("PUT","/api/upload?col="+encodeURIComponent(it.col)+"&name="+encodeURIComponent(it.f.name.normalize("NFC")));
+  x.setRequestHeader("Content-Type","application/octet-stream");
+  x.upload.onprogress=e=>{if(e.lengthComputable){const p=Math.round(e.loaded*100/e.total);it.fill.style.width=p+"%";it.st.textContent=L.send+" "+p+"%"}};
+  x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch(e){}
+    if(x.status===201){it.fill.style.width="100%";it.st.textContent=L.ok+j.name;it.st.className="meta ok"}
+    else{it.st.textContent=(L.e[j.error]||("HTTP "+x.status));it.st.className="meta err"}res()};
+  x.onerror=()=>{it.st.textContent=L.net;it.st.className="meta err";res()};
+  x.send(it.f);
+})}
+async function pump(){
+  if(busy)return;busy=true;
+  while(queue.length){const it=queue.shift();
+    if(it.col===col()&&books.some(b=>b.n.toLowerCase()===safe(it.f.name).toLowerCase()&&b.s===it.f.size)){it.st.textContent=L.same;it.fill.style.width="100%";continue}
+    it.st.textContent=L.send;await put(it);
+  }
+  busy=false;await loadInfo().catch(()=>{});await loadBooks();
+}
+$("col").onchange=()=>{$("new").hidden=$("col").value!=="\u0001";loadBooks()};
+$("new").onchange=loadBooks;
+$("pick").onchange=e=>{add(e.target.files);e.target.value=""};
+const d=$("drop");
+["dragenter","dragover"].forEach(t=>d.addEventListener(t,e=>{e.preventDefault();d.classList.add("over")}));
+["dragleave","drop"].forEach(t=>d.addEventListener(t,e=>{e.preventDefault();d.classList.remove("over")}));
+d.addEventListener("drop",e=>add(e.dataTransfer.files));
+loadInfo().then(loadBooks).catch(()=>{$("books").append(el("li","err",L.net))});
+</script>
+</body>
+</html>

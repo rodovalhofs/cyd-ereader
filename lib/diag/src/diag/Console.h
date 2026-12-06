@@ -21,7 +21,14 @@ class LineReader {
   bool lastCr_ = false;
 };
 
-enum class CmdKind : uint8_t { None, Help, Heap, Irq, Sleep, Bench, BenchBack, Tap, Shot, Put, Ldr, Font, Glyphs, Unknown };
+enum class CmdKind : uint8_t {
+  None, Help, Heap, Irq, Sleep, Bench, BenchBack, Tap, Shot, Put, Ldr, Font, Glyphs,
+  Wifi, NetGet, Opds, Recv,  // fase 3 (modo rede)
+  Unknown
+};
+
+// Subcomandos de "wifi".
+enum class WifiOp : uint8_t { Scan, Status, Join, Forget };
 
 // Memória da fonte de leitura (comando "fonte"): flash = lida direto da flash (padrão 0.3.0); ram = cópia na RAM
 // (o caminho da 0.2.0, para a comparação A/B com a bancada).
@@ -39,6 +46,17 @@ struct Command {
   char md5[33] = {0};    // put: MD5 em hexadecimal minúsculo (32 dígitos)
   FontMem fontMem = FontMem::Flash;  // fonte
   bool fastGlyphs = true;            // glifos rapido|lgfx
+  // Fase 3. secret = senha do "wifi join": NUNCA ecoar nem registrar; o App apaga o Command depois de usar.
+  static constexpr size_t kUrlMax = 192;      // a linha inteira tem até LineReader::kMax (200)
+  static constexpr size_t kSsidMax = 32;
+  static constexpr size_t kSecretMax = 64;
+  static constexpr uint16_t kOpdsDefault = 10, kOpdsMax = 32;
+  WifiOp wifiOp = WifiOp::Status;
+  char ssid[kSsidMax + 1] = {0};
+  char secret[kSecretMax + 1] = {0};
+  char url[kUrlMax] = {0};
+  uint16_t count = 0;  // opds: quantas entradas listar
+  bool on = false;     // recv on|off
   static constexpr uint32_t kPutMax = 16u * 1024u * 1024u;
   static constexpr uint32_t kScreenW = 240, kScreenH = 320;  // limites do tap (retrato)
 };
@@ -51,8 +69,21 @@ struct Command {
 //   put <caminho> <bytes> <md5>           grava um arquivo no cartão (o binário vem depois, em blocos)
 //   fonte <flash|ram>                     memória da fonte de leitura (A/B da bancada)
 //   glifos <rapido|lgfx>                  desenho dos glifos da página (A/B da bancada; não é gravado)
+//   wifi scan | wifi status               redes visíveis | estado da conexão
+//   wifi join <ssid> [senha]              conecta (e salva se der certo); SSID com espaço entre aspas;
+//                                         a senha é o resto da linha (aspas opcionais)
+//   wifi forget <ssid>                    esquece a rede salva (SSID inteiro: o resto da linha ou entre aspas)
+//   net get <url>                         baixa sem gravar e mede (status, bytes, heap no TLS)
+//   opds <url> [n]                        lista as n primeiras entradas do feed (padrão 10, até 32)
+//   recv on | recv off                    servidor de envio pelo Wi-Fi (off = sai do modo rede: reinicia)
 // O caminho pode ter espaços (os números são lidos do fim da linha) ou vir entre aspas.
 // false em erro de sintaxe (kind = Unknown para comando desconhecido). Linha vazia -> true, kind None.
 bool parseCommand(const char* line, Command& out);
+
+// A linha é um comando "wifi ..." (pode ter senha): o App nunca a ecoa, nem em erro de sintaxe.
+bool isSecretLine(const char* line);
+
+// Apaga um Command (a senha não fica na pilha/memória).
+void wipeCommand(Command& c);
 
 }  // namespace cyd::diag

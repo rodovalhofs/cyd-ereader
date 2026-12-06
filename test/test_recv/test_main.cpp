@@ -3,14 +3,18 @@
 // streaming (.part, tamanho, cartão cheio, cancelamento) e as rotas/utilidades do servidor.
 #include <unity.h>
 
+#include <cstdio>
 #include <cstring>
 #include <string>
 #include <vector>
 
+#include "inflate/Crc32.h"
+#include "inflate/Inflater.h"
 #include "recv/FatName.h"
 #include "recv/HttpRequest.h"
 #include "recv/Routes.h"
 #include "recv/Upload.h"
+#include "recv/generated/RecvPage.h"
 #include "store/MemFileSystem.h"
 
 using namespace cyd;
@@ -465,6 +469,72 @@ void test_json_escape() {
   TEST_ASSERT_EQUAL_STRING("Insufficient Storage", reasonPhrase(507));
 }
 
+
+// A página embutida (generated/RecvPage.h) é o gzip do lib/recv/web/index.html atual: descomprime com o
+// próprio lib/inflate, confere CRC32/ISIZE do trailer e compara byte a byte com o HTML.
+bool readFile(const std::string& path, std::string& out) {
+  FILE* f = std::fopen(path.c_str(), "rb");
+  if (!f) return false;
+  out.clear();
+  char buf[4096];
+  size_t n;
+  while ((n = std::fread(buf, 1, sizeof buf, f)) > 0) out.append(buf, n);
+  std::fclose(f);
+  return true;
+}
+
+struct MemSource : inflate::Source {
+  const uint8_t* p;
+  size_t n;
+  int32_t read(uint8_t* dst, size_t want) override {
+    const size_t k = want < n ? want : n;
+    std::memcpy(dst, p, k);
+    p += k;
+    n -= k;
+    return int32_t(k);
+  }
+};
+struct StrSink : inflate::Sink {
+  std::string out;
+  bool write(const uint8_t* d, size_t k) override {
+    out.append(reinterpret_cast<const char*>(d), k);
+    return true;
+  }
+};
+
+void test_embedded_page_matches_source() {
+  std::string html;
+  std::string here = __FILE__;
+  const size_t cut = here.find_last_of("/\\");
+  if (!readFile("lib/recv/web/index.html", html) &&
+      !(cut != std::string::npos && readFile(here.substr(0, cut) + "/../../lib/recv/web/index.html", html))) {
+    TEST_FAIL_MESSAGE("lib/recv/web/index.html nao encontrado");
+  }
+  const uint8_t* gz = kRecvPageGz;
+  TEST_ASSERT_TRUE(kRecvPageGzSize > 18);
+  TEST_ASSERT_EQUAL_HEX8(0x1F, gz[0]);
+  TEST_ASSERT_EQUAL_HEX8(0x8B, gz[1]);
+  TEST_ASSERT_EQUAL_HEX8(8, gz[2]);
+  TEST_ASSERT_EQUAL_HEX8(0, gz[3]);  // sem FNAME/FEXTRA: o deflate começa no byte 10
+  std::vector<uint8_t> seg(inflate::kWindowSize);
+  inflate::Window w{};
+  for (size_t i = 0; i < inflate::kSegments; ++i) w.seg[i] = seg.data() + i * inflate::kSegmentSize;
+  MemSource src;
+  src.p = gz + 10;
+  src.n = kRecvPageGzSize - 18;
+  StrSink sink;
+  inflate::Inflater inf;
+  TEST_ASSERT_EQUAL(int(inflate::Outcome::Done), int(inf.run(src, w, sink, 1u << 20)));
+  const uint8_t* t = gz + kRecvPageGzSize - 8;
+  const uint32_t crc = uint32_t(t[0]) | uint32_t(t[1]) << 8 | uint32_t(t[2]) << 16 | uint32_t(t[3]) << 24;
+  const uint32_t isize = uint32_t(t[4]) | uint32_t(t[5]) << 8 | uint32_t(t[6]) << 16 | uint32_t(t[7]) << 24;
+  TEST_ASSERT_EQUAL_UINT32(sink.out.size(), isize);
+  TEST_ASSERT_EQUAL_UINT32(kRecvPageHtmlSize, isize);
+  TEST_ASSERT_EQUAL_HEX32(crc, inflate::crc32Update(0, reinterpret_cast<const uint8_t*>(sink.out.data()),
+                                                    sink.out.size()));
+  TEST_ASSERT_TRUE_MESSAGE(sink.out == html, "RecvPage.h desatualizado: rode tools/web/embed_recv_page.py");
+}
+
 }  // namespace
 
 void setUp() {}
@@ -495,5 +565,6 @@ int main(int, char**) {
   RUN_TEST(test_host_allowed);
   RUN_TEST(test_query_and_decode);
   RUN_TEST(test_json_escape);
+  RUN_TEST(test_embedded_page_matches_source);
   return UNITY_END();
 }

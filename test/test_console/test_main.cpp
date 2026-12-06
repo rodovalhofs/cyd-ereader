@@ -184,6 +184,66 @@ static void test_put_errors() {
   TEST_ASSERT_TRUE(parseCommand(line, c));
 }
 
+// ---- Fase 3: modo rede -----------------------------------------------------------------------------
+
+static void test_wifi_commands() {
+  Command c;
+  TEST_ASSERT_TRUE(parseCommand("wifi scan", c));
+  TEST_ASSERT_TRUE(c.kind == CmdKind::Wifi && c.wifiOp == WifiOp::Scan);
+  TEST_ASSERT_TRUE(parseCommand("wifi status", c));
+  TEST_ASSERT_TRUE(c.wifiOp == WifiOp::Status);
+  TEST_ASSERT_TRUE(parseCommand("wifi join Casa minha senha secreta", c));
+  TEST_ASSERT_TRUE(c.wifiOp == WifiOp::Join);
+  TEST_ASSERT_EQUAL_STRING("Casa", c.ssid);
+  TEST_ASSERT_EQUAL_STRING("minha senha secreta", c.secret);  // o resto da linha
+  TEST_ASSERT_TRUE(parseCommand("wifi join \"Rede da Sala\" \"  com espa\xC3\xA7os  \"", c));
+  TEST_ASSERT_EQUAL_STRING("Rede da Sala", c.ssid);
+  TEST_ASSERT_EQUAL_STRING("  com espa\xC3\xA7os  ", c.secret);
+  TEST_ASSERT_TRUE(parseCommand("wifi join \"a\\\"b\"", c));  // aspas escapadas; sem senha = rede aberta
+  TEST_ASSERT_EQUAL_STRING("a\"b", c.ssid);
+  TEST_ASSERT_EQUAL_STRING("", c.secret);
+  TEST_ASSERT_TRUE(parseCommand("wifi forget Rede da Sala", c));
+  TEST_ASSERT_TRUE(c.wifiOp == WifiOp::Forget);
+  TEST_ASSERT_EQUAL_STRING("Rede da Sala", c.ssid);
+  TEST_ASSERT_FALSE(parseCommand("wifi join", c));
+  TEST_ASSERT_FALSE(parseCommand("wifi join \"sem fim", c));
+  TEST_ASSERT_FALSE(parseCommand("wifi join 123456789012345678901234567890123 x", c));  // SSID > 32
+  TEST_ASSERT_FALSE(parseCommand("wifi jion Casa senha", c));
+  TEST_ASSERT_EQUAL_STRING("", c.secret);  // erro: nada da senha fica no Command
+  TEST_ASSERT_FALSE(parseCommand("wifi scan agora", c));
+  TEST_ASSERT_TRUE(isSecretLine("  wifi jion Casa senha"));
+  TEST_ASSERT_TRUE(isSecretLine("wifi"));
+  TEST_ASSERT_FALSE(isSecretLine("wifix"));
+  TEST_ASSERT_FALSE(isSecretLine("heap"));
+  parseCommand("wifi join a b", c);
+  wipeCommand(c);
+  TEST_ASSERT_EQUAL_STRING("", c.secret);
+}
+
+static void test_net_opds_recv_commands() {
+  Command c;
+  TEST_ASSERT_TRUE(parseCommand("net get https://www.gutenberg.org/ebooks.opds/", c));
+  TEST_ASSERT_TRUE(c.kind == CmdKind::NetGet);
+  TEST_ASSERT_EQUAL_STRING("https://www.gutenberg.org/ebooks.opds/", c.url);
+  TEST_ASSERT_FALSE(parseCommand("net get", c));
+  TEST_ASSERT_FALSE(parseCommand("net put x", c));
+  TEST_ASSERT_FALSE(parseCommand("net get a b", c));
+  TEST_ASSERT_TRUE(parseCommand("opds https://x/feed", c));
+  TEST_ASSERT_TRUE(c.kind == CmdKind::Opds);
+  TEST_ASSERT_EQUAL(Command::kOpdsDefault, c.count);
+  TEST_ASSERT_TRUE(parseCommand("opds https://x/feed 25", c));
+  TEST_ASSERT_EQUAL(25, c.count);
+  TEST_ASSERT_FALSE(parseCommand("opds https://x/feed 0", c));
+  TEST_ASSERT_FALSE(parseCommand("opds https://x/feed 33", c));
+  TEST_ASSERT_FALSE(parseCommand("opds", c));
+  TEST_ASSERT_TRUE(parseCommand("recv on", c));
+  TEST_ASSERT_TRUE(c.kind == CmdKind::Recv && c.on);
+  TEST_ASSERT_TRUE(parseCommand("recv off", c));
+  TEST_ASSERT_FALSE(c.on);
+  TEST_ASSERT_FALSE(parseCommand("recv", c));
+  TEST_ASSERT_FALSE(parseCommand("recv talvez", c));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_line_reader_splits_on_cr_lf);
@@ -199,5 +259,7 @@ int main(int, char**) {
   RUN_TEST(test_shot_ldr_and_font_commands);
   RUN_TEST(test_put_command);
   RUN_TEST(test_put_errors);
+  RUN_TEST(test_wifi_commands);
+  RUN_TEST(test_net_opds_recv_commands);
   return UNITY_END();
 }
