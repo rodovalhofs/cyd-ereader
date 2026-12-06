@@ -225,6 +225,18 @@ static void test_library_commands() {
   TEST_ASSERT_FALSE(parseCommand("lib list 2", c));
 }
 
+static void test_clock_command() {
+  Command c;
+  TEST_ASSERT_TRUE(parseCommand("hora", c));
+  TEST_ASSERT_EQUAL(static_cast<int>(CmdKind::Clock), static_cast<int>(c.kind));
+  TEST_ASSERT_FALSE(c.setClock);
+  TEST_ASSERT_TRUE(parseCommand("hora 1796083200", c));
+  TEST_ASSERT_TRUE(c.setClock);
+  TEST_ASSERT_EQUAL_UINT32(1796083200u, c.epoch);
+  TEST_ASSERT_FALSE(parseCommand("hora 12:30", c));
+  TEST_ASSERT_FALSE(parseCommand("hora 99999999999", c));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_line_reader_splits_on_cr_lf);
@@ -242,5 +254,6 @@ int main(int, char**) {
   RUN_TEST(test_put_errors);
   RUN_TEST(test_bookmark_commands);
   RUN_TEST(test_library_commands);
+  RUN_TEST(test_clock_command);
   return UNITY_END();
 }

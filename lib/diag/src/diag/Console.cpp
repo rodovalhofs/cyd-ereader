@@ -249,6 +249,12 @@ bool parseCommand(const char* line, Command& out) {
     out.kind = CmdKind::Library;
     return parseLibrary(w, e, out);
   }
+  if (is("hora")) {
+    out.kind = CmdKind::Clock;
+    if (w == e) return true;
+    out.setClock = true;
+    return parseU32(w, e, out.epoch);
+  }
   if (is("bench") || is("benchb")) {
     out.kind = is("bench") ? CmdKind::Bench : CmdKind::BenchBack;
     if (parseBench(w, e, out)) return true;

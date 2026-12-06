@@ -9,6 +9,7 @@
 //   fonte <flash|ram>                    memória da fonte de leitura (A/B da bancada)
 //   bm add | bm list | bm go <n> | bm del <n>   marcadores do livro aberto (fase 5)
 //   lib sort <recent|title|author> | lib list    ordem da biblioteca / itens da pasta atual (fase 5)
+//   hora [<epoch>]                       mostra / acerta o relógio (testar o HH:MM do menu antes do NTP)
 // Saída em linhas "CHAVE k=v ..." fáceis de copiar (docs/teste-hardware.md). A bancada roda no laço, bloqueando
 // até terminar (toques nesse intervalo são ignorados), não grava nada do estado de leitura (progresso,
 // last.txt) e, no fim, volta à tela e ao livro que estavam antes.
@@ -17,6 +18,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/time.h>
 
 #include <memory>
 #include <new>
@@ -24,6 +26,7 @@
 #include "app/App.h"
 #include "diag/LatencyHistogram.h"
 #include "diag/ShotCodec.h"
+#include "hal/WallClock.h"
 #include "library/FolderListing.h"
 #include "perf_flags.h"
 #include "store/Bookmarks.h"
@@ -152,7 +155,7 @@ void App::runCommand(const diag::Command& c) {
       Serial.println(
           "comandos: bench <caminho> <n> [deslocamento] | benchb <caminho> <n> [deslocamento] | heap | irq | sleep "
           "| tap <x> <y> | shot | put <caminho> <bytes> <md5> | ldr | fonte <flash|ram> | glifos <rapido|lgfx> "
-          "| bm add|list|go <n>|del <n> | lib sort <recent|title|author> | lib list | help");
+          "| bm add|list|go <n>|del <n> | lib sort <recent|title|author> | lib list | hora [<epoch>] | help");
       Serial.println("  bench: abre o livro (deslocamento 0 = inicio) e vira n paginas (n <= 65535); benchb volta n");
       Serial.println("  a bancada nao grava progresso nem last.txt e volta a tela anterior no fim");
       Serial.println("  irq: nivel do GPIO36 (PENIRQ do toque); sleep: o mesmo que \"Dormir\" no menu");
@@ -163,6 +166,7 @@ void App::runCommand(const diag::Command& c) {
       Serial.println("  glifos <rapido|lgfx>: desenho dos glifos da pagina (A/B; volta a rapido no boot)");
       Serial.println("  bm: marcadores do livro aberto (tela de leitura); n = numero na lista de bm list (1..)");
       Serial.println("  lib sort: ordem da biblioteca (gravada em biblioteca.ordem); lib list: itens da pasta atual");
+      Serial.println("  hora [<epoch>]: mostra/acerta o relogio (UTC); o menu de leitura so mostra HH:MM com hora valida");
       Serial.println("  OTA: PING | OTA <bytes> <md5> | REBOOT (tools/ota/serial_ota.py)");
       return;
     case diag::CmdKind::Tap:
@@ -193,6 +197,19 @@ void App::runCommand(const diag::Command& c) {
     case diag::CmdKind::Library:
       runLibrary(c);
       return;
+    case diag::CmdKind::Clock: {
+      // Teste do relógio do menu antes do NTP (fase 3): acerta a hora do sistema (UTC, sem fuso); some no boot.
+      if (c.setClock) {
+        struct timeval tv{};
+        tv.tv_sec = time_t(c.epoch);
+        settimeofday(&tv, nullptr);
+      }
+      char hhmm[6];
+      const bool valid = hal::wallclock::hhmm(hhmm, sizeof hhmm);
+      Serial.printf("HORA ok valida=%d agora=%s epoch=%lu\n", int(valid), valid ? hhmm : "-",
+                    (unsigned long)time(nullptr));
+      return;
+    }
     case diag::CmdKind::Heap:
       printHeap();
       return;

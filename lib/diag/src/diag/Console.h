@@ -25,6 +25,7 @@ enum class CmdKind : uint8_t {
   None, Help, Heap, Irq, Sleep, Bench, BenchBack, Tap, Shot, Put, Ldr, Font, Glyphs,
   Bookmark,  // bm add | list | go N | del N (fase 5)
   Library,   // lib sort recent|title|author | lib list (fase 5)
+  Clock,     // hora [<epoch UTC>] (fase 5: testar o relógio do menu antes do NTP)
   Unknown
 };
 
@@ -54,6 +55,8 @@ struct Command {
   uint32_t index = 0;                // bm go/del: número na lista (1..)
   LibOp libOp = LibOp::List;         // lib
   LibSortKey libSort = LibSortKey::Title;
+  bool setClock = false;             // hora <epoch>: acerta o relógio (false: só mostra)
+  uint32_t epoch = 0;                // segundos desde 1970 (UTC)
   static constexpr uint32_t kPutMax = 16u * 1024u * 1024u;
   static constexpr uint32_t kScreenW = 240, kScreenH = 320;  // limites do tap (retrato)
 };
@@ -68,6 +71,7 @@ struct Command {
 //   glifos <rapido|lgfx>                  desenho dos glifos da página (A/B da bancada; não é gravado)
 //   bm add | bm list | bm go <n> | bm del <n>   marcadores do livro aberto (n = número da lista, 1..)
 //   lib sort <recent|title|author> | lib list    ordem da biblioteca / itens da pasta atual, na ordem
+//   hora [<epoch>]                        mostra / acerta o relógio do sistema (UTC; some no próximo boot)
 // O caminho pode ter espaços (os números são lidos do fim da linha) ou vir entre aspas.
 // false em erro de sintaxe (kind = Unknown para comando desconhecido). Linha vazia -> true, kind None.
 bool parseCommand(const char* line, Command& out);

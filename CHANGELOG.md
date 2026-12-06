@@ -31,7 +31,8 @@ path as before: nothing new runs while turning a page.
 - **Reading menu header**: percentage plus the chapter (EPUB) or the file name (TXT), and the time on the
   right only when the system clock is valid (year 2025 or later). There is no clock source yet, so the time
   stays hidden until network time arrives (0.6.0). No status bar on the page.
-- Serial console: `bm add | list | go <n> | del <n>`, `lib sort recent|title|author` and `lib list`.
+- Serial console: `bm add | list | go <n> | del <n>`, `lib sort recent|title|author`, `lib list` and
+  `hora [<epoch>]` (shows or sets the system clock, to check the header clock before network time).
 
 ### Changed
 
