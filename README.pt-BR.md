@@ -24,6 +24,10 @@ cada livro.
 - **Leitura rápida.** A página vira em cerca de 20 ms (95% das viradas abaixo de 45 ms, para frente ou para
   trás) e o livro abre em cerca de 45 ms, medidos na placa.
 - **Biblioteca no microSD.** Subpastas viram coleções, e o aparelho retoma cada livro de onde você parou.
+  "Continuar lendo", no alto, abre o último livro, e os livros podem ser ordenados por título, pelos lidos
+  mais recentemente ou por autor.
+- **Marcadores** em TXT e EPUB: marque uma página pelo menu de leitura e volte a ela pela lista de
+  marcadores.
 - **EPUB 2 e 3** (sem DRM): títulos, citações, listas, negrito e itálico, sumário para saltar entre
   capítulos e progresso do livro inteiro. Na primeira abertura o livro é preparado uma vez (alguns
   segundos, com barra de progresso); depois abre na hora. A biblioteca mostra o título, o autor e a capa
@@ -31,8 +35,8 @@ cada livro.
 - **TXT em UTF-8 e Windows-1252**, com detecção automática.
 - **Hifenização em português** (padrões de Liang do hyph-pt) nos EPUBs em português e nos TXT.
 - **Tipografia confortável.** Literata na leitura em cinco tamanhos (13 a 22 px) e Noto Sans nos menus,
-  as duas embutidas no firmware e com todos os acentos. Margens, entrelinha e justificação são
-  ajustáveis, e trocar o tamanho mantém a sua página.
+  as duas embutidas no firmware e com todos os acentos. Margens e entrelinha (três níveis cada) e
+  justificação são ajustáveis, e mudar o layout mantém a sua página.
 - **Cores de leitura.** Claro, sépia ou escuro, trocadas a qualquer momento pelo menu de leitura.
 - **Sete temas** para a biblioteca e os menus (Clássico, macOS, Windows 10, Windows 7, Windows Vista,
   Natal e Noturno), personalizáveis com as suas cores e imagens: veja

@@ -24,7 +24,9 @@ every book.
 - **Fast reading.** A page turns in about 20 ms (95% of turns under 45 ms, forward or back) and a book opens
   in about 45 ms, measured on the board.
 - **Your library on the microSD.** Subfolders become collections, and the device resumes every book
-  where you left off.
+  where you left off. "Continue reading" at the top opens the last book, and books can be sorted by title,
+  most recently read or author.
+- **Bookmarks** in TXT and EPUB: mark a page from the reading menu and jump back from the bookmark list.
 - **EPUB 2 and 3** (without DRM): headings, quotes, lists, bold and italic, a table of contents to jump
   between chapters, and progress for the whole book. The first time you open a book it is prepared once
   (a few seconds, with a progress bar); after that it opens instantly. The library shows the title, author
@@ -32,8 +34,8 @@ every book.
 - **TXT in UTF-8 and Windows-1252**, detected automatically.
 - **Portuguese hyphenation** (Liang patterns from hyph-pt) for EPUBs in Portuguese and for TXT files.
 - **Comfortable typography.** Literata for reading in five sizes (13 to 22 px) and Noto Sans for menus,
-  both built into the firmware with full Portuguese accents. Margins, line spacing and justification are
-  adjustable, and changing the size keeps your page.
+  both built into the firmware with full Portuguese accents. Margins and line spacing (three levels each)
+  and justification are adjustable, and changing the layout keeps your page.
 - **Reading colors.** Light, sepia or dark, switchable at any time from the reading menu.
 - **Seven themes** for the library and menus (Classic, macOS, Windows 10, Windows 7 and Vista styles, Christmas
   and Night), customizable with your own colors and images: see [docs/themes.md](docs/themes.md).
