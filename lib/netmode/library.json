@@ -1,0 +1,5 @@
+{
+  "name": "netmode",
+  "version": "0.1.0",
+  "dependencies": [{"name":"core"},{"name":"net"}]
+}
