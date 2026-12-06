@@ -67,6 +67,23 @@ BookFormat formatFromName(const char* name) {
   return BookFormat::Unsupported;
 }
 
+int indexOfBook(const FolderListing& listing, const char* name) {
+  if (!name) return -1;
+  for (size_t i = 0; i < listing.count(); ++i) {
+    const Entry& e = listing.at(i);
+    if (e.kind == EntryKind::Book && std::strcmp(e.name, name) == 0) return int(i);
+  }
+  return -1;
+}
+
+int nextBookIndex(const FolderListing& listing, const char* name) {
+  const int self = indexOfBook(listing, name);
+  if (self < 0) return -1;
+  for (size_t i = size_t(self) + 1; i < listing.count(); ++i)
+    if (listing.at(i).kind == EntryKind::Book) return int(i);
+  return -1;
+}
+
 void FolderListing::permute(uint16_t* order) {
   constexpr uint16_t kDone = 0x8000;
   for (size_t i = 0; i < count_; ++i) {

@@ -64,21 +64,22 @@ class LineScanner {
   bool err_ = false;
 };
 
-// "<carimbo>\t<caminho>\t<titulo>\t<autor>" -> registro (aponta para dentro de line, que é modificada).
+// "<carimbo>\t<caminho>\t<titulo>\t<autor>[\t<marcas>]" -> registro (aponta para dentro de line, que é
+// modificada).
 bool parseRecord(char* line, CatalogRecord& r) {
-  char* f[4];
+  char* f[5];
   int nf = 0;
   f[nf++] = line;
-  for (char* p = line; *p && nf < 4; ++p) {
+  for (char* p = line; *p && nf < 5; ++p) {
     if (*p == '\t') {
       *p = '\0';
       f[nf++] = p + 1;
     }
   }
   if (nf < 2) return false;
-  // O autor é o último campo: um TAB a mais nele é lixo (corta).
-  if (nf == 4) {
-    char* t = std::strchr(f[3], '\t');
+  // As marcas são o último campo: um TAB a mais nelas é lixo (corta).
+  if (nf == 5) {
+    char* t = std::strchr(f[4], '\t');
     if (t) *t = '\0';
   }
   uint32_t stamp;
@@ -87,6 +88,17 @@ bool parseRecord(char* line, CatalogRecord& r) {
   r.path = f[1];
   r.title = nf > 2 ? f[2] : "";
   r.author = nf > 3 ? f[3] : "";
+  r.read = nf > 4 && std::strchr(f[4], 'L') != nullptr;
+  return true;
+}
+
+// Linha do catálogo em out (com o LF); false se não couber.
+bool formatRecord(char* out, size_t cap, uint32_t stamp, const char* path, const char* title, const char* author,
+                  bool read, size_t& len) {
+  const int n = std::snprintf(out, cap, "%lu\t%s\t%s\t%s%s\n", static_cast<unsigned long>(stamp), path, title,
+                              author, read ? "\tL" : "");
+  if (n <= 0 || size_t(n) >= cap) return false;
+  len = size_t(n);
   return true;
 }
 
@@ -151,8 +163,11 @@ Status forEachCatalog(store::FileSystem& fs, bool (*visit)(const CatalogRecord&,
   return header ? Status::Ok : Status::Corrupt;
 }
 
-Status touchCatalog(store::FileSystem& fs, const char* path, const char* title, const char* author,
-                    uint32_t* stampOut) {
+namespace {
+// touchCatalog / markCatalogRead: este livro passa a ser o mais recente; setRead acrescenta a marca de lido (a
+// que já houver é mantida).
+Status upsertCatalog(store::FileSystem& fs, const char* path, const char* title, const char* author, bool setRead,
+                     uint32_t* stampOut) {
   if (!path || path[0] != '/' || std::strlen(path) >= kCatalogLineMax / 2 || hasControl(path))
     return Status::Unsupported;
   char t[kCatalogTitleMax], a[kCatalogAuthorMax];
@@ -168,17 +183,24 @@ Status touchCatalog(store::FileSystem& fs, const char* path, const char* title, 
     bool present = false;
     uint32_t maxStamp = 0;
     bool topIsSame = false;
+    bool wasRead = false;
+    bool setRead;
   } s{path, t, a};
+  s.setRead = setRead;
   const Status st = forEachCatalog(
       fs,
       [](const CatalogRecord& r, void* p) {
         Scan& s = *static_cast<Scan*>(p);
         ++s.count;
         const bool same = std::strcmp(r.path, s.path) == 0;
-        if (same) s.present = true;
+        if (same) {
+          s.present = true;
+          s.wasRead = r.read;
+        }
         if (s.count == 1 || r.stamp >= s.maxStamp) {
           s.maxStamp = r.stamp;
-          s.topIsSame = same && std::strcmp(r.title, s.t) == 0 && std::strcmp(r.author, s.a) == 0;
+          s.topIsSame = same && std::strcmp(r.title, s.t) == 0 && std::strcmp(r.author, s.a) == 0 &&
+                        (r.read || !s.setRead);
         }
         return true;
       },
@@ -192,6 +214,7 @@ Status touchCatalog(store::FileSystem& fs, const char* path, const char* title, 
   const size_t others = haveOld ? s.count - (s.present ? 1 : 0) : 0;
   size_t drop = others + 1 > kCatalogMax ? others + 1 - kCatalogMax : 0;
   const uint32_t stamp = (haveOld ? s.maxStamp : 0) + 1;
+  const bool read = setRead || (haveOld && s.wasRead);
 
   // 2ª passada: copia os outros (menos os mais antigos que passaram do limite) e põe este no fim.
   if (!fs.mkdirs(kCatalogDir)) return Status::IoError;
@@ -225,17 +248,15 @@ Status touchCatalog(store::FileSystem& fs, const char* path, const char* title, 
           --drop;
           continue;
         }
-        const int n = std::snprintf(line, sizeof line, "%lu\t%s\t%s\t%s\n", static_cast<unsigned long>(r.stamp),
-                                    r.path, r.title, r.author);
-        if (n > 0 && size_t(n) < sizeof line) writeStr(line, size_t(n));
+        size_t n = 0;
+        if (formatRecord(line, sizeof line, r.stamp, r.path, r.title, r.author, r.read, n)) writeStr(line, n);
       }
       if (sc.ioError()) ok = false;
     }
   }
-  const int n =
-      std::snprintf(line, sizeof line, "%lu\t%s\t%s\t%s\n", static_cast<unsigned long>(stamp), path, t, a);
-  if (n <= 0 || size_t(n) >= sizeof line) ok = false;
-  else writeStr(line, size_t(n));
+  size_t n = 0;
+  if (!formatRecord(line, sizeof line, stamp, path, t, a, read, n)) ok = false;
+  else writeStr(line, n);
   if (ok && !out->flush()) ok = false;
   out.reset();  // fecha antes de renomear
   if (!ok) {
@@ -245,6 +266,17 @@ Status touchCatalog(store::FileSystem& fs, const char* path, const char* title, 
   const Status cs = store::commitTemp(fs, tmp, kCatalogPath);
   if (cs == Status::Ok && stampOut) *stampOut = stamp;
   return cs;
+}
+}  // namespace
+
+Status touchCatalog(store::FileSystem& fs, const char* path, const char* title, const char* author,
+                    uint32_t* stampOut) {
+  return upsertCatalog(fs, path, title, author, false, stampOut);
+}
+
+Status markCatalogRead(store::FileSystem& fs, const char* path, const char* title, const char* author,
+                       uint32_t* stampOut) {
+  return upsertCatalog(fs, path, title, author, true, stampOut);
 }
 
 size_t sortScratchMin(size_t n) { return n * (sizeof(Key) + sizeof(uint16_t)) + alignof(Key); }
@@ -290,6 +322,7 @@ Status sortListing(store::FileSystem& fs, const char* folder, FolderListing& lis
           if (e.kind != EntryKind::Book || std::strcmp(e.name, name) != 0) continue;
           Key& k = c.keys[i];
           if (k.stamp == 0 && !k.title) ++c.res->matched;
+          c.listing->setRead(i, r.read);
           k.stamp = r.stamp;
           if (r.title[0]) k.title = c.pool->dup(r.title, kSortTitleMax);
           if (r.author[0]) k.author = c.pool->dup(r.author, kSortAuthorMax);

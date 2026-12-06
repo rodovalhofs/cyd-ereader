@@ -23,6 +23,9 @@ enum FooterBtn : uint8_t { kBtnBack, kBtnPrev, kBtnNext, kBtnCount };
 constexpr Rect kActionWide{20, 320 - kFooterH - 46, 200, 42};
 constexpr Rect kActionLeft{4, 320 - kFooterH - 46, 114, 42};
 constexpr Rect kActionRight{122, 320 - kFooterH - 46, 114, 42};
+// Aviso no lugar do botão da ação (issue #26): cartão com fundo próprio entre a lista e o rodapé.
+constexpr Rect kHintCard{4, kActionWide.y, 232, int16_t(320 - kFooterH - kActionWide.y)};
+constexpr int16_t kListBottom = 320 - kFooterH - 2;  // a lista não passa daqui (o rodapé fica embaixo)
 
 struct ColorSample {
   uint16_t c565;
@@ -61,6 +64,8 @@ class Rows {
     g_.setTextDatum(lgfx::textdatum_t::top_left);
     y_ += lh_;
   }
+  // Cabem mais n linhas antes de `limit`?
+  bool fits(int16_t limit, uint8_t n = 1) const { return y_ + n * lh_ <= limit; }
 
  private:
   lgfx::LovyanGFX& g_;
@@ -173,6 +178,11 @@ void DiagnosticScreen::drawPage() {
       r.row("id", "livre/mín/maior");
       const auto& hp = ctx_.heap;
       for (uint8_t i = 0; i < hp.count(); ++i) {
+        // Até 10 marcos: o que não cabe acima do rodapé vira uma linha "+N" (o console "heap" lista todos).
+        if (!r.fits(kListBottom, i + 1 < hp.count() ? 2 : 1)) {
+          r.row(str::kMoreLabel, str::kMoreHeapFmt, unsigned(hp.count() - i));
+          break;
+        }
         const hal::HeapSnapshot& s = hp.at(i);
         r.row(hp.idAt(i), "%lu/%lu/%lu", (unsigned long)s.freeB, (unsigned long)s.minFreeB,
               (unsigned long)s.largestB);
@@ -209,12 +219,17 @@ void DiagnosticScreen::drawPage() {
       r.row(str::kLblTurns, "%lu/%lu%s", (unsigned long)m.autoTurnsDone, (unsigned long)m.autoTurnsTarget,
             m.autoTurnFinished ? " ok" : "");
       r.row(str::kLblRestarts, "%lu", (unsigned long)hal::PowerHal::abnormalResetCount());
-      if (!bookOpen_) {
-        g.setTextColor(pal().muted, pal().bg);
-        drawWrapped(g, str::kNeedOpenBook, 8, kActionWide.y - 2 * (uiLineHeight() + 2) - 4, 224);
+      if (bookOpen_) {
+        drawButton(g, kActionWide, str::kBtnAutoTurn);
+      } else {
+        // Sem livro a virada automática não roda: o aviso ocupa o lugar do botão, num cartão com fundo próprio
+        // (antes era desenhado sem fundo por cima das linhas "Viradas" e "Reinícios anormais", issue #26).
+        drawCard(g, kHintCard);
+        g.setFont(uiFontSmall());
+        g.setTextColor(pal().muted, pal().panel);
+        drawWrapped(g, str::kNeedOpenBook, kHintCard.x + 8, kHintCard.y + 3, kHintCard.w - 16);
         useUiFont(g);
       }
-      drawButton(g, kActionWide, str::kBtnAutoTurn, bookOpen_);
       break;
     }
   }

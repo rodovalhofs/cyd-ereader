@@ -38,6 +38,10 @@ class LibraryScreen {
     sortOpen_ = false;
   }
   const char* selectedPath() const { return selected_; }
+  // Fim do livro (issue #25): lista a pasta do livro `bookPath` (na ordem atual), na página que o mostra, e põe
+  // o livro seguinte em selectedPath(). true se há um seguinte (coleções não contam). Livro fora de /books ou
+  // além de kMaxDepth: nada muda (false).
+  bool locateBook(const char* bookPath);
   // Console (lib list): itens da pasta atual, na ordem da tela (a linha "Continuar lendo" não conta).
   size_t count() const { return listing_.count(); }
   const library::Entry& at(size_t i) const { return listing_.at(i); }
