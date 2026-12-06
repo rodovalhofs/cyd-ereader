@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="install.title">Install cyd-ereader from your browser</title>
+  <meta name="description" content="Flash the cyd-ereader firmware to an ESP32-2432S028 board from Chrome or Edge, with no tools to install." data-i18n-attr="content=install.desc">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#fff8f5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#19120c" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="https://rodovalhofs.github.io/cyd-ereader/install.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="cyd-ereader">
+  <meta property="og:title" content="Install cyd-ereader from your browser">
+  <meta property="og:description" content="Flash the cyd-ereader firmware to an ESP32-2432S028 board from Chrome or Edge, with no tools to install.">
+  <meta property="og:url" content="https://rodovalhofs.github.io/cyd-ereader/install.html">
+  <meta property="og:image" content="https://rodovalhofs.github.io/cyd-ereader/og.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="cyd-ereader: reading screens in light, sepia and dark colors, and the library in several themes">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Install cyd-ereader from your browser">
+  <meta name="twitter:description" content="Flash the cyd-ereader firmware to an ESP32-2432S028 board from Chrome or Edge, with no tools to install.">
+  <meta name="twitter:image" content="https://rodovalhofs.github.io/cyd-ereader/og.png">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,500..600;1,7..72,500&amp;family=Roboto:wght@400;500;700&amp;display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0..1,0&amp;icon_names=arrow_back,arrow_forward,auto_stories,bedtime,block,bolt,brightness_6,brightness_auto,cancel,check_circle,close,code,collections_bookmark,construction,contrast,dark_mode,description,desktop_windows,do_not_disturb_on,error,explore_off,format_size,home,info,install_desktop,library_books,license,light_mode,link_off,lock,memory,menu,menu_book,new_releases,palette,restart_alt,send,sync,terminal,touch_app,translate,upload,upload_file,usb,usb_off,warning&amp;display=block">
+  <link rel="stylesheet" href="assets/css/tokens.css">
+  <link rel="stylesheet" href="assets/css/md3.css">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <script>try{var t=localStorage.getItem("cyd-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+  <script type="module" src="assets/js/app.js"></script>
+  <script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
+</head>
+<body data-page="install">
+  <a class="skip-link" href="#main" data-i18n="a11y.skip">Skip to content</a>
+  <header class="topbar" id="topbar">
+    <a class="brand" href="index.html" aria-label="cyd-ereader, home" data-i18n-attr="aria-label=a11y.brandHome">
+      <span class="brand__logo"><span class="msr fill" aria-hidden="true" translate="no">menu_book</span></span>
+      <span translate="no">cyd-ereader</span>
+    </a>
+    <div class="topbar__actions">
+      <button class="md-icon-btn" type="button" id="lang-toggle" aria-label="Português (Brasil)" title="Português (Brasil)" lang="pt-BR">
+        <span class="msr" aria-hidden="true" translate="no">translate</span><span class="md-icon-btn__badge" id="lang-badge" translate="no">PT</span>
+      </button>
+      <button class="md-icon-btn" type="button" id="theme-toggle" aria-label="Theme: automatic" title="Theme: automatic">
+        <span class="msr" aria-hidden="true" translate="no">brightness_auto</span>
+      </button>
+      <a class="md-icon-btn topbar__github" href="https://github.com/rodovalhofs/cyd-ereader" aria-label="Source code on GitHub" title="GitHub" data-i18n-attr="aria-label=a11y.github"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
+    </div>
+  </header>
+  <nav class="md-nav" aria-label="Main" data-i18n-attr="aria-label=a11y.mainNav">
+    <ul class="md-nav__list">
+      <li><a class="md-nav__item" href="index.html"><span class="md-nav__indicator"><span class="msr" aria-hidden="true" translate="no">home</span></span><span data-i18n="nav.home">Home</span></a></li>
+      <li><a class="md-nav__item" href="install.html" aria-current="page"><span class="md-nav__indicator"><span class="msr" aria-hidden="true" translate="no">install_desktop</span></span><span data-i18n="nav.install">Install</span></a></li>
+      <li><a class="md-nav__item" href="send.html"><span class="md-nav__indicator"><span class="msr" aria-hidden="true" translate="no">upload_file</span></span><span data-i18n="nav.send">Send books</span></a></li>
+      <li><a class="md-nav__item" href="guide.html"><span class="md-nav__indicator"><span class="msr" aria-hidden="true" translate="no">menu_book</span></span><span data-i18n="nav.guide">Guide</span></a></li>
+    </ul>
+  </nav>
+  <main id="main" tabindex="-1">
+    <section class="section" aria-labelledby="install-title">
+      <div class="container stack">
+        <div class="section__head">
+          <p class="section__eyebrow" data-i18n="install.eyebrow">Browser installer</p>
+          <h1 class="md-headline-large" id="install-title" data-i18n="install.h1">Install the firmware</h1>
+          <p class="lead" data-i18n="install.lead">Flash cyd-ereader to your board straight from this page. It takes about a minute and needs no tools.</p>
+        </div>
+
+        <div class="grid-2">
+          <div class="stack">
+            <div class="md-card md-card--elevated install-panel">
+              <div class="version-line" aria-live="polite">
+                <span class="md-chip md-chip--static"><span class="msr" aria-hidden="true" translate="no">memory</span><span id="fw-version" data-i18n="install.loading">Looking for the latest release…</span></span>
+                <a id="fw-notes" class="md-label-large" href="https://github.com/rodovalhofs/cyd-ereader/releases/latest" data-i18n="install.notes">Release notes</a>
+              </div>
+              <div id="install-ready" hidden>
+                <esp-web-install-button id="install-button" manifest="firmware/manifest.json">
+                  <button slot="activate" class="md-btn md-btn--filled md-btn--large" type="button"><span class="msr" aria-hidden="true" translate="no">install_desktop</span><span data-i18n="install.button">Install cyd-ereader</span></button>
+                  <div slot="unsupported" class="md-notice md-notice--error"><span class="msr" aria-hidden="true" translate="no">block</span><div><p><strong data-i18n="install.unsupportedTitle">This browser can't install firmware.</strong></p><p data-i18n="install.unsupported">Open this page in Chrome or Edge on a computer (Windows, macOS, Linux or ChromeOS).</p></div></div>
+                  <div slot="not-allowed" class="md-notice md-notice--error"><span class="msr" aria-hidden="true" translate="no">lock</span><div><p data-i18n="install.notAllowed">Installing needs a secure page (HTTPS).</p></div></div>
+                </esp-web-install-button>
+              </div>
+              <div id="install-missing" class="md-notice md-notice--warn" hidden>
+                <span class="msr" aria-hidden="true" translate="no">warning</span>
+                <div><p data-i18n-html="install.missing">No firmware was published with this copy of the site. Download it from the <a href="https://github.com/rodovalhofs/cyd-ereader/releases/latest">latest release</a> and flash it by hand (below).</p></div>
+              </div>
+              <div class="md-notice md-notice--info">
+                <span class="msr" aria-hidden="true" translate="no">desktop_windows</span>
+                <div><p data-i18n-html="install.browser"><strong>Chrome or Edge on a computer.</strong> Firefox, Safari and phones can't talk to USB devices from a web page (Web Serial).</p></div>
+              </div>
+              <div class="md-notice md-notice--warn">
+                <span class="msr" aria-hidden="true" translate="no">warning</span>
+                <div>
+                  <p data-i18n-html="install.erase"><strong>Installing may erase the settings kept on the board itself,</strong> such as the touch calibration: you'll be asked to calibrate again.</p>
+                  <p data-i18n="install.eraseKeep">Your books, reading progress and settings on the microSD card stay where they are.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="stack">
+            <h2 class="md-headline-small" data-i18n="install.stepsTitle">Step by step</h2>
+            <ol class="steps">
+              <li><div class="steps__body"><h3 data-i18n="install.s1">Connect the board</h3>
+                <p data-i18n="install.s1d">Use a USB cable with data lines: USB-A ↔ USB-C or micro-USB (USB-C ↔ USB-C does not work on this board). If the computer doesn't see it, install the USB-serial driver (usually CH340).</p></div></li>
+              <li><div class="steps__body"><h3 data-i18n="install.s2">Click Install and pick the port</h3>
+                <p data-i18n="install.s2d">Choose the serial port of the board (for example "USB-SERIAL CH340", COM3 or /dev/ttyUSB0) and confirm. Close other programs that use the port, like a serial monitor.</p></div></li>
+              <li><div class="steps__body"><h3 data-i18n="install.s3">Not connecting?</h3>
+                <p data-i18n-html="install.s3d">Hold <kbd>BOOT</kbd>, tap <kbd>RST</kbd>, release <kbd>BOOT</kbd> and click Install again.</p></div></li>
+              <li><div class="steps__body"><h3 data-i18n="install.s4">Prepare the microSD card</h3>
+                <p data-i18n-html="install.s4d">Format it as FAT32 (up to 32 GB) and create a <code>/books/</code> folder. Subfolders become collections. Copy your books there, or <a href="send.html">send them over USB</a> later.</p></div></li>
+              <li><div class="steps__body"><h3 data-i18n="install.s5">Insert the card and power on</h3>
+                <p data-i18n="install.s5d">On first boot, the device asks you to calibrate the touch: tap the center of each target.</p></div></li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="manual-title">
+      <div class="container">
+        <div class="md-card md-card--outlined stack">
+          <h2 class="md-title-large" id="manual-title"><span class="msr" aria-hidden="true" translate="no">terminal</span> <span data-i18n="install.manualTitle">Prefer the command line?</span></h2>
+          <p data-i18n-html="install.manual">Download <code>cyd-ereader-&lt;version&gt;.bin</code> from the <a href="https://github.com/rodovalhofs/cyd-ereader/releases/latest">latest release</a> and flash it at offset <code>0x0</code> with esptool:</p>
+          <pre><code id="esptool-cmd">pip install esptool
+esptool --chip esp32 --port COM3 write-flash 0x0 cyd-ereader-&lt;version&gt;.bin</code></pre>
+          <p class="md-body-medium lead" data-i18n="install.manualPort">On Linux and macOS the port looks like /dev/ttyUSB0.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer class="footer">
+    <div class="container">
+      <p data-i18n-html="footer.license">cyd-ereader is free software under the <a href="https://github.com/rodovalhofs/cyd-ereader/blob/main/LICENSE">GNU GPL v3.0</a>. Not affiliated with Amazon, Kindle or the board manufacturers.</p>
+      <p class="row"><a href="https://github.com/rodovalhofs/cyd-ereader">GitHub</a> <a href="https://github.com/rodovalhofs/cyd-ereader/releases" data-i18n="footer.releases">Releases</a> <a href="https://github.com/rodovalhofs/cyd-ereader/blob/main/CHANGELOG.md" data-i18n="footer.changelog">Changelog</a> <a href="https://github.com/rodovalhofs/cyd-ereader/issues" data-i18n="footer.issues">Report a problem</a></p>
+    </div>
+  </footer>
+  <div class="md-snackbar" id="snackbar" role="status" aria-live="polite"></div>
+  <script type="module" src="assets/js/install.js"></script>
+</body>
+</html>

@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="send.title">Send books to cyd-ereader over USB</title>
+  <meta name="description" content="Copy TXT and EPUB books to the cyd-ereader microSD card over USB, straight from the browser." data-i18n-attr="content=send.desc">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#fff8f5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#19120c" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="https://rodovalhofs.github.io/cyd-ereader/send.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="cyd-ereader">
+  <meta property="og:title" content="Send books to cyd-ereader over USB">
+  <meta property="og:description" content="Copy TXT and EPUB books to the cyd-ereader microSD card over USB, straight from the browser.">
+  <meta property="og:url" content="https://rodovalhofs.github.io/cyd-ereader/send.html">
+  <meta property="og:image" content="https://rodovalhofs.github.io/cyd-ereader/og.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="cyd-ereader: reading screens in light, sepia and dark colors, and the library in several themes">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Send books to cyd-ereader over USB">
+  <meta name="twitter:description" content="Copy TXT and EPUB books to the cyd-ereader microSD card over USB, straight from the browser.">
+  <meta name="twitter:image" content="https://rodovalhofs.github.io/cyd-ereader/og.png">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,500..600;1,7..72,500&amp;family=Roboto:wght@400;500;700&amp;display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0..1,0&amp;icon_names=arrow_back,arrow_forward,auto_stories,bedtime,block,bolt,brightness_6,brightness_auto,cancel,check_circle,close,code,collections_bookmark,construction,contrast,dark_mode,description,desktop_windows,do_not_disturb_on,error,explore_off,format_size,home,info,install_desktop,library_books,license,light_mode,link_off,lock,memory,menu,menu_book,new_releases,palette,restart_alt,send,sync,terminal,touch_app,translate,upload,upload_file,usb,usb_off,warning&amp;display=block">
+  <link rel="stylesheet" href="assets/css/tokens.css">
+  <link rel="stylesheet" href="assets/css/md3.css">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <script>try{var t=localStorage.getItem("cyd-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+  <script type="module" src="assets/js/app.js"></script>
+</head>
+<body data-page="send">
+  <a class="skip-link" href="#main" data-i18n="a11y.skip">Skip to content</a>
+  <header class="topbar" id="topbar">
+    <a class="brand" href="index.html" aria-label="cyd-ereader, home" data-i18n-attr="aria-label=a11y.brandHome">
+      <span class="brand__logo"><span class="msr fill" aria-hidden="true" translate="no">menu_book</span></span>
+      <span translate="no">cyd-ereader</span>
+    </a>
+    <div class="topbar__actions">
+      <button class="md-icon-btn" type="button" id="lang-toggle" aria-label="Português (Brasil)" title="Português (Brasil)" lang="pt-BR">
+        <span class="msr" aria-hidden="true" translate="no">translate</span><span class="md-icon-btn__badge" id="lang-badge" translate="no">PT</span>
+      </button>
+      <button class="md-icon-btn" type="button" id="theme-toggle" aria-label="Theme: automatic" title="Theme: automatic">
+        <span class="msr" aria-hidden="true" translate="no">brightness_auto</span>
+      </button>
+      <a class="md-icon-btn topbar__github" href="https://github.com/rodovalhofs/cyd-ereader" aria-label="Source code on GitHub" title="GitHub" data-i18n-attr="aria-label=a11y.github"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
+    </div>
+  </header>
+  <nav class="md-nav" aria-label="Main" data-i18n-attr="aria-label=a11y.mainNav">
+    <ul class="md-nav__list">
+      <li><a class="md-nav__item" href="index.html"><span class="md-nav__indicator"><span class="msr" aria-hidden="true" translate="no">home</span></span><span data-i18n="nav.home">Home</span></a></li>
+      <li><a class="md-nav__item" href="install.html"><span class="md-nav__indicator"><span class="msr" aria-hidden="true" translate="no">install_desktop</span></span><span data-i18n="nav.install">Install</span></a></li>
+      <li><a class="md-nav__item" href="send.html" aria-current="page"><span class="md-nav__indicator"><span class="msr" aria-hidden="true" translate="no">upload_file</span></span><span data-i18n="nav.send">Send books</span></a></li>
+      <li><a class="md-nav__item" href="guide.html"><span class="md-nav__indicator"><span class="msr" aria-hidden="true" translate="no">menu_book</span></span><span data-i18n="nav.guide">Guide</span></a></li>
+    </ul>
+  </nav>
+  <main id="main" tabindex="-1">
+    <section class="section" aria-labelledby="send-title">
+      <div class="container stack">
+        <div class="section__head">
+          <p class="section__eyebrow" data-i18n="send.eyebrow">Over USB, from the browser</p>
+          <h1 class="md-headline-large" id="send-title" data-i18n="send.h1">Send books to the reader</h1>
+          <p class="lead" data-i18n="send.lead">Copy TXT and EPUB files to the microSD card without taking it out of the device. Needs firmware 0.3.0 or newer.</p>
+        </div>
+
+        <div id="serial-unsupported" class="md-notice md-notice--error" hidden>
+          <span class="msr" aria-hidden="true" translate="no">block</span>
+          <div><p><strong data-i18n="send.noSerialTitle">This browser can't talk to USB devices.</strong></p>
+          <p data-i18n="send.noSerial">Open this page in Chrome or Edge on a computer. You can always copy the books to the microSD card with a card reader.</p></div>
+        </div>
+
+        <div class="grid-2">
+          <div class="stack">
+            <section class="md-card md-card--elevated stack send-step" aria-labelledby="step-connect">
+              <h2 class="send-step__title" id="step-connect"><span class="send-step__num" aria-hidden="true">1</span><span data-i18n="send.connectTitle">Connect the reader</span></h2>
+              <p class="md-body-medium lead" data-i18n="send.connectHelp">Plug the board into this computer, wake it with a touch if the screen is off, and keep it on the library or reading screen.</p>
+              <div class="row">
+                <button class="md-btn md-btn--filled" type="button" id="connect"><span class="msr" aria-hidden="true" translate="no">usb</span><span data-i18n="send.connect">Connect</span></button>
+                <button class="md-btn md-btn--text" type="button" id="disconnect" hidden><span class="msr" aria-hidden="true" translate="no">link_off</span><span data-i18n="send.disconnect">Disconnect</span></button>
+              </div>
+              <p class="status-line" id="conn-status" role="status" aria-live="polite"><span class="msr" aria-hidden="true" translate="no">usb_off</span><span data-i18n="send.notConnected">Not connected.</span></p>
+            </section>
+
+            <section class="md-card md-card--elevated stack send-step" aria-labelledby="step-files">
+              <h2 class="send-step__title" id="step-files"><span class="send-step__num" aria-hidden="true">2</span><span data-i18n="send.filesTitle">Choose the books</span></h2>
+              <label class="md-dropzone" id="dropzone" for="file-input">
+                <span class="msr" aria-hidden="true" translate="no">upload_file</span>
+                <strong data-i18n="send.drop">Drop .txt or .epub files here</strong>
+                <span class="md-body-medium" data-i18n="send.dropOr">or click to choose (up to 16 MB each)</span>
+              </label>
+              <input class="sr-only" type="file" id="file-input" multiple accept=".txt,.epub,text/plain,application/epub+zip">
+              <div class="md-notice md-notice--info">
+                <span class="msr" aria-hidden="true" translate="no">lock</span>
+                <div><p data-i18n-html="send.drm"><strong>Books with DRM won't open</strong> (most store-bought EPUBs). Use DRM-free books, like the ones from Project Gutenberg or Standard Ebooks.</p></div>
+              </div>
+              <ul class="md-list file-list" id="file-list" aria-label="Books to send" data-i18n-attr="aria-label=send.listLabel"></ul>
+            </section>
+          </div>
+
+          <div class="stack">
+            <section class="md-card md-card--elevated stack send-step" aria-labelledby="step-send">
+              <h2 class="send-step__title" id="step-send"><span class="send-step__num" aria-hidden="true">3</span><span data-i18n="send.sendTitle">Choose a collection and send</span></h2>
+              <div>
+                <label class="md-field md-field--prefixed" style="--prefix-w: 76px">
+                  <span class="md-field__label" data-i18n="send.collection">Collection (optional)</span>
+                  <span class="md-field__prefix" aria-hidden="true" translate="no">/books/</span>
+                  <input class="md-field__input" type="text" id="collection" list="collections" autocomplete="off" spellcheck="false"
+                    aria-describedby="collection-help" placeholder="Classics" data-i18n-attr="placeholder=send.collectionPh">
+                </label>
+                <datalist id="collections"></datalist>
+                <p class="md-field__support" id="collection-help" data-i18n="send.collectionHelp">A subfolder of /books, created if needed. Use / for nested collections (up to 4 levels). Leave empty for the top level.</p>
+              </div>
+              <div class="row">
+                <button class="md-btn md-btn--filled md-btn--large" type="button" id="send" disabled><span class="msr" aria-hidden="true" translate="no">send</span><span data-i18n="send.send">Send</span></button>
+                <button class="md-btn md-btn--outlined md-btn--danger" type="button" id="cancel" hidden><span class="msr" aria-hidden="true" translate="no">cancel</span><span data-i18n="send.cancel">Cancel</span></button>
+              </div>
+              <p class="status-line" id="send-status" role="status" aria-live="polite"></p>
+              <p class="md-body-small lead" data-i18n="send.replace">A book with the same name in the same collection is replaced. Transfers run at about 10 KB/s: a 500 KB book takes close to a minute.</p>
+            </section>
+
+            <section class="md-card md-card--filled stack report" id="report" aria-labelledby="report-title" tabindex="-1" hidden>
+              <h2 class="md-title-large" id="report-title" data-i18n="send.reportTitle">Report</h2>
+              <div class="report__counts" id="report-counts"></div>
+              <ul class="md-list" id="report-list"></ul>
+              <div class="md-notice md-notice--ok">
+                <span class="msr" aria-hidden="true" translate="no">library_books</span>
+                <div><p data-i18n-html="send.refresh"><strong>To see the new books,</strong> go back to the library on the device (or leave and re-enter the collection): the list is read again from the card.</p></div>
+              </div>
+            </section>
+
+            <details class="device-log">
+              <summary data-i18n="send.log">Device messages</summary>
+              <pre id="device-log" aria-live="off"></pre>
+            </details>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer class="footer">
+    <div class="container">
+      <p data-i18n-html="footer.license">cyd-ereader is free software under the <a href="https://github.com/rodovalhofs/cyd-ereader/blob/main/LICENSE">GNU GPL v3.0</a>. Not affiliated with Amazon, Kindle or the board manufacturers.</p>
+      <p class="row"><a href="https://github.com/rodovalhofs/cyd-ereader">GitHub</a> <a href="https://github.com/rodovalhofs/cyd-ereader/releases" data-i18n="footer.releases">Releases</a> <a href="https://github.com/rodovalhofs/cyd-ereader/blob/main/CHANGELOG.md" data-i18n="footer.changelog">Changelog</a> <a href="https://github.com/rodovalhofs/cyd-ereader/issues" data-i18n="footer.issues">Report a problem</a></p>
+    </div>
+  </footer>
+  <div class="md-snackbar" id="snackbar" role="status" aria-live="polite"></div>
+  <script type="module" src="assets/js/send.js"></script>
+</body>
+</html>

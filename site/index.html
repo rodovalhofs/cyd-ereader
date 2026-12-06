@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="home.title">cyd-ereader — a Kindle-like e-book reader for the ESP32 Cheap Yellow Display</title>
+  <meta name="description" content="Open-source firmware that turns the ESP32-2432S028 “Cheap Yellow Display” into a dedicated e-book reader. Install it from your browser and send books over USB." data-i18n-attr="content=home.desc">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#fff8f5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#19120c" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="https://rodovalhofs.github.io/cyd-ereader/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="cyd-ereader">
+  <meta property="og:title" content="cyd-ereader — a Kindle-like e-book reader for the ESP32 Cheap Yellow Display">
+  <meta property="og:description" content="Open-source firmware that turns the ESP32-2432S028 “Cheap Yellow Display” into a dedicated e-book reader. Install it from your browser and send books over USB.">
+  <meta property="og:url" content="https://rodovalhofs.github.io/cyd-ereader/">
+  <meta property="og:image" content="https://rodovalhofs.github.io/cyd-ereader/og.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="cyd-ereader: reading screens in light, sepia and dark colors, and the library in several themes">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="cyd-ereader — a Kindle-like e-book reader for the ESP32 Cheap Yellow Display">
+  <meta name="twitter:description" content="Open-source firmware that turns the ESP32-2432S028 “Cheap Yellow Display” into a dedicated e-book reader. Install it from your browser and send books over USB.">
+  <meta name="twitter:image" content="https://rodovalhofs.github.io/cyd-ereader/og.png">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,500..600;1,7..72,500&amp;family=Roboto:wght@400;500;700&amp;display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0..1,0&amp;icon_names=arrow_back,arrow_forward,auto_stories,bedtime,block,bolt,brightness_6,brightness_auto,cancel,check_circle,close,code,collections_bookmark,construction,contrast,dark_mode,description,desktop_windows,do_not_disturb_on,error,explore_off,format_size,home,info,install_desktop,library_books,license,light_mode,link_off,lock,memory,menu,menu_book,new_releases,palette,restart_alt,send,sync,terminal,touch_app,translate,upload,upload_file,usb,usb_off,warning&amp;display=block">
+  <link rel="stylesheet" href="assets/css/tokens.css">
+  <link rel="stylesheet" href="assets/css/md3.css">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <script>try{var t=localStorage.getItem("cyd-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+  <script type="module" src="assets/js/app.js"></script>
+</head>
+<body data-page="home">
+  <a class="skip-link" href="#main" data-i18n="a11y.skip">Skip to content</a>
+  <header class="topbar" id="topbar">
+    <a class="brand" href="index.html" aria-label="cyd-ereader, home" data-i18n-attr="aria-label=a11y.brandHome">
+      <span class="brand__logo"><span class="msr fill" aria-hidden="true" translate="no">menu_book</span></span>
+      <span translate="no">cyd-ereader</span>
+    </a>
+    <div class="topbar__actions">
+      <button class="md-icon-btn" type="button" id="lang-toggle" aria-label="Português (Brasil)" title="Português (Brasil)" lang="pt-BR">
+        <span class="msr" aria-hidden="true" translate="no">translate</span><span class="md-icon-btn__badge" id="lang-badge" translate="no">PT</span>
+      </button>
+      <button class="md-icon-btn" type="button" id="theme-toggle" aria-label="Theme: automatic" title="Theme: automatic">
+        <span class="msr" aria-hidden="true" translate="no">brightness_auto</span>
+      </button>
+      <a class="md-icon-btn topbar__github" href="https://github.com/rodovalhofs/cyd-ereader" aria-label="Source code on GitHub" title="GitHub" data-i18n-attr="aria-label=a11y.github"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
+    </div>
+  </header>
+  <nav class="md-nav" aria-label="Main" data-i18n-attr="aria-label=a11y.mainNav">
+    <ul class="md-nav__list">
+      <li><a class="md-nav__item" href="index.html" aria-current="page"><span class="md-nav__indicator"><span class="msr" aria-hidden="true" translate="no">home</span></span><span data-i18n="nav.home">Home</span></a></li>
+      <li><a class="md-nav__item" href="install.html"><span class="md-nav__indicator"><span class="msr" aria-hidden="true" translate="no">install_desktop</span></span><span data-i18n="nav.install">Install</span></a></li>
+      <li><a class="md-nav__item" href="send.html"><span class="md-nav__indicator"><span class="msr" aria-hidden="true" translate="no">upload_file</span></span><span data-i18n="nav.send">Send books</span></a></li>
+      <li><a class="md-nav__item" href="guide.html"><span class="md-nav__indicator"><span class="msr" aria-hidden="true" translate="no">menu_book</span></span><span data-i18n="nav.guide">Guide</span></a></li>
+    </ul>
+  </nav>
+  <main id="main" tabindex="-1">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="container hero__grid">
+        <div class="hero__text">
+          <p class="section__eyebrow" data-i18n="home.eyebrow">Open-source firmware · ESP32-2432S028</p>
+          <h1 class="hero__title" id="hero-title" data-i18n-html="home.h1">A Kindle-like e-book reader for the <em>Cheap Yellow Display</em></h1>
+          <p class="hero__lead" data-i18n="home.lead">Turn a cheap ESP32 board with a 2.8" touchscreen into a dedicated reading device. Your library lives on the microSD card, pages turn instantly, and the device remembers where you stopped in every book.</p>
+          <div class="row">
+            <a class="md-btn md-btn--filled md-btn--large" href="install.html"><span class="msr" aria-hidden="true" translate="no">install_desktop</span><span data-i18n="home.ctaInstall">Install</span></a>
+            <a class="md-btn md-btn--tonal md-btn--large" href="send.html"><span class="msr" aria-hidden="true" translate="no">upload_file</span><span data-i18n="home.ctaSend">Send books</span></a>
+            <a class="md-btn md-btn--outlined md-btn--large" href="https://github.com/rodovalhofs/cyd-ereader"><span class="msr" aria-hidden="true" translate="no">code</span><span>GitHub</span></a>
+          </div>
+          <p class="row">
+            <span class="md-chip md-chip--static" id="fw-chip" hidden><span class="msr" aria-hidden="true" translate="no">new_releases</span><span id="fw-chip-text"></span></span>
+            <span class="md-chip md-chip--static"><span class="msr" aria-hidden="true" translate="no">license</span><span>GPL-3.0</span></span>
+          </p>
+        </div>
+        <figure class="hero__media">
+          <img src="img/screens.png" width="1080" height="408" fetchpriority="high"
+            alt="Four device screens: a page of text in light, sepia and dark colors, and the reading menu with brightness, font size and color controls"
+            data-i18n-attr="alt=home.screensAlt">
+        </figure>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="wip-title">
+      <div class="container">
+        <div class="md-notice md-notice--warn" role="note">
+          <span class="msr" aria-hidden="true" translate="no">construction</span>
+          <div>
+            <p><strong id="wip-title" data-i18n="home.wipTitle">Work in progress (pre-1.0).</strong>
+            <span data-i18n="home.wip">TXT reading is usable today. EPUB and Wi-Fi catalogs are on the way.</span>
+            <a href="https://github.com/rodovalhofs/cyd-ereader#roadmap" data-i18n="home.roadmap">See the roadmap</a></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="features-title">
+      <div class="container">
+        <div class="section__head">
+          <p class="section__eyebrow" data-i18n="home.featuresEyebrow">Features</p>
+          <h2 class="md-headline-medium" id="features-title" data-i18n="home.featuresTitle">Made for reading, on a board that costs less than a book</h2>
+        </div>
+        <div class="features">
+        <article class="md-card md-card--filled feature">
+          <span class="feature__icon"><span class="msr" aria-hidden="true" translate="no">bolt</span></span>
+          <h3 class="md-title-medium" data-i18n="f.fast">Fast reading</h3>
+          <p data-i18n="f.fast.d">A page turns in about 20 ms (95% of turns under 45 ms, forward or back) and a book opens in about 45 ms, measured on the board.</p>
+        </article>
+        <article class="md-card md-card--filled feature">
+          <span class="feature__icon"><span class="msr" aria-hidden="true" translate="no">collections_bookmark</span></span>
+          <h3 class="md-title-medium" data-i18n="f.library">Your library on the microSD</h3>
+          <p data-i18n="f.library.d">Subfolders become collections, and the device resumes every book where you left off.</p>
+        </article>
+        <article class="md-card md-card--filled feature">
+          <span class="feature__icon"><span class="msr" aria-hidden="true" translate="no">description</span></span>
+          <h3 class="md-title-medium" data-i18n="f.txt">TXT in UTF-8 and Windows-1252</h3>
+          <p data-i18n="f.txt.d">The encoding is detected automatically. EPUB 2 and 3 (without DRM) are next on the roadmap.</p>
+        </article>
+        <article class="md-card md-card--filled feature">
+          <span class="feature__icon"><span class="msr" aria-hidden="true" translate="no">format_size</span></span>
+          <h3 class="md-title-medium" data-i18n="f.type">Comfortable typography</h3>
+          <p data-i18n="f.type.d">Literata for reading in five sizes (13 to 22 px) and Noto Sans for menus. Margins, line spacing and justification are adjustable, and changing the size keeps your page.</p>
+        </article>
+        <article class="md-card md-card--filled feature">
+          <span class="feature__icon"><span class="msr" aria-hidden="true" translate="no">contrast</span></span>
+          <h3 class="md-title-medium" data-i18n="f.colors">Reading colors</h3>
+          <p data-i18n="f.colors.d">Light, sepia or dark, switchable at any time from the reading menu.</p>
+        </article>
+        <article class="md-card md-card--filled feature">
+          <span class="feature__icon"><span class="msr" aria-hidden="true" translate="no">palette</span></span>
+          <h3 class="md-title-medium" data-i18n="f.themes">Seven themes</h3>
+          <p data-i18n="f.themes.d">Classic, macOS, Windows 10, Windows 7 and Vista styles, Christmas and Night, customizable with your own colors and images.</p>
+        </article>
+        <article class="md-card md-card--filled feature">
+          <span class="feature__icon"><span class="msr" aria-hidden="true" translate="no">brightness_6</span></span>
+          <h3 class="md-title-medium" data-i18n="f.bright">Brightness</h3>
+          <p data-i18n="f.bright.d">Set by hand or automatically from the board's light sensor.</p>
+        </article>
+        <article class="md-card md-card--filled feature">
+          <span class="feature__icon"><span class="msr" aria-hidden="true" translate="no">bedtime</span></span>
+          <h3 class="md-title-medium" data-i18n="f.battery">Battery friendly</h3>
+          <p data-i18n="f.battery.d">The screen dims and the device sleeps automatically; a touch wakes it up on the same page.</p>
+        </article>
+        <article class="md-card md-card--filled feature">
+          <span class="feature__icon"><span class="msr" aria-hidden="true" translate="no">usb</span></span>
+          <h3 class="md-title-medium" data-i18n="f.usb">Updates and books over USB</h3>
+          <p data-i18n="f.usb.d">Once installed, update the firmware and send books from your computer without pressing BOOT or RST.</p>
+        </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="themes-title">
+      <div class="container">
+        <div class="section__head">
+          <p class="section__eyebrow" data-i18n="home.themesEyebrow">Themes</p>
+          <h2 class="md-headline-medium" id="themes-title" data-i18n="home.themesTitle">Seven looks for the library and menus</h2>
+          <p class="lead" data-i18n-html="home.themesLead">Each theme can be customized with a <code>theme.txt</code> and your own images on the microSD card. See <a href="https://github.com/rodovalhofs/cyd-ereader/blob/main/docs/themes.md">docs/themes.md</a>.</p>
+        </div>
+        <figure class="figure">
+          <img src="img/themes.png" width="1080" height="792" loading="lazy" decoding="async"
+            alt="The library screen in the seven built-in themes: Classic, macOS style, Windows 10 style, Windows 7 style, Vista style, Christmas and Night"
+            data-i18n-attr="alt=home.themesAlt">
+          <figcaption data-i18n="home.themesCaption">The styles are inspired by those systems; no official logos or assets are used.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="need-title">
+      <div class="container grid-2">
+        <div class="stack">
+          <h2 class="md-headline-small" id="need-title" data-i18n="home.needTitle">What you need</h2>
+          <div class="md-table-wrap">
+            <table class="md-table">
+              <thead><tr><th scope="col" data-i18n="home.needItem">Item</th><th scope="col" data-i18n="home.needNotes">Notes</th></tr></thead>
+              <tbody>
+                <tr><td><strong translate="no">ESP32-2432S028 "CYD2USB"</strong></td><td data-i18n="home.needBoard">The version with two USB ports (micro-USB and USB-C), 240 × 320 screen, resistive touch.</td></tr>
+                <tr><td><strong data-i18n="home.needCardName">microSD card</strong></td><td data-i18n="home.needCard">FAT32, up to 32 GB.</td></tr>
+                <tr><td><strong data-i18n="home.needCableName">USB cable with data lines</strong></td><td data-i18n="home.needCable">A USB-C ↔ USB-C cable does not work on this board; use USB-A ↔ USB-C or micro-USB.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="stack">
+          <h2 class="md-headline-small" data-i18n="home.startTitle">Get started in three steps</h2>
+          <ol class="steps">
+            <li><div class="steps__body"><h3><a href="install.html" data-i18n="home.step1">Install the firmware from your browser</a></h3><p data-i18n="home.step1d">Chrome or Edge on a computer, one click, no tools to install.</p></div></li>
+            <li><div class="steps__body"><h3 data-i18n="home.step2">Prepare the microSD card</h3><p data-i18n-html="home.step2d">Create a <code>/books/</code> folder; subfolders become collections.</p></div></li>
+            <li><div class="steps__body"><h3><a href="send.html" data-i18n="home.step3">Send your books</a></h3><p data-i18n="home.step3d">Copy them to the card, or send them over USB from this site.</p></div></li>
+          </ol>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer class="footer">
+    <div class="container">
+      <p data-i18n-html="footer.license">cyd-ereader is free software under the <a href="https://github.com/rodovalhofs/cyd-ereader/blob/main/LICENSE">GNU GPL v3.0</a>. Not affiliated with Amazon, Kindle or the board manufacturers.</p>
+      <p class="row"><a href="https://github.com/rodovalhofs/cyd-ereader">GitHub</a> <a href="https://github.com/rodovalhofs/cyd-ereader/releases" data-i18n="footer.releases">Releases</a> <a href="https://github.com/rodovalhofs/cyd-ereader/blob/main/CHANGELOG.md" data-i18n="footer.changelog">Changelog</a> <a href="https://github.com/rodovalhofs/cyd-ereader/issues" data-i18n="footer.issues">Report a problem</a></p>
+    </div>
+  </footer>
+  <div class="md-snackbar" id="snackbar" role="status" aria-live="polite"></div>
+  <script type="module" src="assets/js/home.js"></script>
+</body>
+</html>
