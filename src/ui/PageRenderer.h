@@ -31,12 +31,12 @@ class PageRenderer {
   // text = cache da página (nullptr ou de outra página -> lê do fluxo). A FlowSource pode ser
   // reposicionada; quem chama não deve depender da posição dela.
   // maxY: só as faixas que começam acima de maxY são desenhadas e enviadas (menu de leitura aberto na parte de
-  // baixo: a página aparece em cima sem apagar o menu).
+  // baixo: a página aparece em cima sem apagar o menu). Sem rodapé: o percentual fica no menu de leitura.
   RenderTimes render(const layout::Page& page, const layout::PageText* text, flow::FlowSource& flow,
-                     const layout::Params& params, uint16_t permille, uint16_t maxY = 0xFFFF);
+                     const layout::Params& params, uint16_t maxY = 0xFFFF);
   // Desenha só a faixa k (y0 = 40k) no sprite dado, sem enviar (captura de tela pelo comando "shot").
   void drawBand(const layout::Page& page, const layout::PageText* text, flow::FlowSource& flow,
-                const layout::Params& params, uint16_t permille, uint8_t k, lgfx::LGFX_Sprite& spr);
+                const layout::Params& params, uint8_t k, lgfx::LGFX_Sprite& spr);
   // Cores da página (leitura.cores; nunca imagem de tema). Padrão: claro (o da 0.2.0).
   void setColors(const theme::ReadingPalette& c) { colors_ = c; }
   // Desenho rápido de glifos (font::blitAlpha8) quando a fonte está mapeada em memória (flash/RAM). false:

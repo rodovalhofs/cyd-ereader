@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <FS.h>
 #include <SD.h>
+#include <esp_heap_caps.h>
 #include <SPI.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -100,7 +101,24 @@ bool SdFileSystem::begin() {
     g_vspi.begin(board::kSdSck, board::kSdMiso, board::kSdMosi, board::kSdCs);
     g_spiStarted = true;
   }
-  mounted_ = SD.begin(board::kSdCs, g_vspi, CYD_SD_FREQ_HZ, kMount, 4, false);
+  // 5 arquivos abertos ao mesmo tempo (fase 2c): a tarefa do EPUB (livro + .tmp do capítulo) enquanto a leitura
+  // tem o capítulo aberto e grava o progresso (troca segura), com folga para o "put" do console.
+  // O FatFs aloca de uma vez, na montagem, ~28 KB (FATFS + 5 FIL, cada um com cache de setor de 4 KB:
+  // CONFIG_FATFS_SECTOR_4096 + PER_FILE_CACHE no SDK do Arduino). Sem cuidado esse bloco sai do maior bloco
+  // livre (110 -> 82 KB medidos no boot). Se houver outro bloco que comporte a montagem com folga, o maior
+  // fica segurado durante o SD.begin e a montagem vai para o outro; se não houver, monta como sempre.
+  constexpr size_t kOtherMin = 48 * 1024;
+  const size_t before = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
+  void* hold = before > kOtherMin ? heap_caps_malloc(before, MALLOC_CAP_8BIT) : nullptr;
+  if (hold && heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) < kOtherMin) {
+    free(hold);
+    hold = nullptr;
+  }
+  const bool held = hold != nullptr;
+  mounted_ = SD.begin(board::kSdCs, g_vspi, CYD_SD_FREQ_HZ, kMount, 5, false);
+  free(hold);
+  log_i("SD: montagem %s; maior bloco %u -> %u B", held ? "fora do maior bloco" : "sem segurar o maior bloco",
+        unsigned(before), unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT)));
   if (mounted_ && SD.cardType() == CARD_NONE) {
     SD.end();
     mounted_ = false;

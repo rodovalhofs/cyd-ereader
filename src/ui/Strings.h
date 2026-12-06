@@ -25,7 +25,7 @@ constexpr const char* kDiagShort = "Diag.";
 constexpr const char* kMenuShort = "Menu";
 constexpr const char* kUp = "Subir";
 constexpr const char* kEmptyFolder = "Nenhum livro nesta coleção.";
-constexpr const char* kNoBooksDir = "Crie a pasta /books no cartão e copie seus livros .txt.";
+constexpr const char* kNoBooksDir = "Crie a pasta /books no cartão e copie seus livros .txt ou .epub.";
 constexpr const char* kListTruncated = "Pasta grande: nem todos os itens couberam.";
 constexpr const char* kCollectionMark = "[+] ";
 constexpr const char* kPageFmt = "%u/%u";
@@ -48,6 +48,21 @@ constexpr const char* kPowerOffTitle = "Desligado";
 constexpr const char* kPowerOffText = "Para ligar, aperte o botão BOOT ou o RST da placa.";
 constexpr const char* kPercentFmt = "%u%%";
 constexpr const char* kOpening = "Abrindo...";
+
+// EPUB (fase 2c, issue #12): sumário, preparação do cache e capítulos indisponíveis (RF-17, RF-20)
+constexpr const char* kMenuToc = "Sumário";
+constexpr const char* kMenuContinueShort = "Continuar";
+constexpr const char* kTocTitle = "Sumário";
+constexpr const char* kTocEmpty = "Este livro não tem capítulos.";
+constexpr const char* kChapterFmt = "Capítulo %u";
+constexpr const char* kChapterShortFmt = "Cap. %u";
+constexpr const char* kMenuHeadSep = " · ";
+constexpr const char* kPreparingBook = "Preparando o livro...";
+constexpr const char* kPreparingChapter = "Preparando o capítulo...";
+constexpr const char* kPreparingHint = "Só na primeira vez: depois abre na hora.";
+constexpr const char* kChapterSkippedFmt = "Capítulo %u indisponível: pulado";
+constexpr const char* kChapterTooLargeFmt = "Capítulo %u grande demais: pulado";
+constexpr const char* kUntitled = "(sem título)";
 
 // Configurações (fase 2b)
 constexpr const char* kSettingsTitle = "Configurações";
@@ -104,6 +119,9 @@ constexpr const char* kErrFontMissing = "Fonte de leitura ausente: copie data/fo
 constexpr const char* kErrFontBad = "Fonte de leitura inválida ou sem memória.";
 constexpr const char* kErrNoMemory = "Memória insuficiente.";
 constexpr const char* kErrUnsupported = "Formato não suportado nesta versão.";
+constexpr const char* kErrDrm = "Livro protegido por DRM — não suportado";
+constexpr const char* kErrEpubInvalid = "EPUB inválido ou corrompido.";
+constexpr const char* kErrNoChapters = "Nenhum capítulo deste livro pôde ser lido.";
 constexpr const char* kProblemTitle = "Reinício inesperado";
 constexpr const char* kProblemText = "O último livro aberto foi marcado como problemático e não foi reaberto.";
 

@@ -44,16 +44,18 @@ static void test_order_and_filter() {
   Entry entries[16];
   FolderListing fl(arena, sizeof arena, entries, 16);
   TEST_ASSERT_EQUAL(Status::Ok, fl.load(fs, "/books"));
-  TEST_ASSERT_EQUAL_UINT32(5, fl.count());
+  TEST_ASSERT_EQUAL_UINT32(6, fl.count());  // desde a 0.4.0 o .epub aparece
   TEST_ASSERT_EQUAL_STRING("Contos", fl.at(0).name);
   TEST_ASSERT_EQUAL(EntryKind::Collection, fl.at(0).kind);
   TEST_ASSERT_EQUAL_STRING("Sci-Fi", fl.at(1).name);
   TEST_ASSERT_EQUAL_STRING("Abc.TXT", fl.at(2).name);
   TEST_ASSERT_EQUAL_STRING("Árvore.txt", fl.at(3).name);
-  TEST_ASSERT_EQUAL_STRING("zebra.txt", fl.at(4).name);
-  TEST_ASSERT_EQUAL(EntryKind::Book, fl.at(4).kind);
-  TEST_ASSERT_EQUAL(BookFormat::Txt, fl.at(4).format);
-  TEST_ASSERT_EQUAL_UINT32(10, fl.at(4).size);
+  TEST_ASSERT_EQUAL_STRING("livro.epub", fl.at(4).name);
+  TEST_ASSERT_EQUAL(BookFormat::Epub, fl.at(4).format);
+  TEST_ASSERT_EQUAL_STRING("zebra.txt", fl.at(5).name);
+  TEST_ASSERT_EQUAL(EntryKind::Book, fl.at(5).kind);
+  TEST_ASSERT_EQUAL(BookFormat::Txt, fl.at(5).format);
+  TEST_ASSERT_EQUAL_UINT32(10, fl.at(5).size);
 }
 static void test_truncated_entries() {
   FakeFs fs;

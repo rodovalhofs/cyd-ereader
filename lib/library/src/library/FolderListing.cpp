@@ -4,7 +4,7 @@
 
 namespace cyd::library {
 namespace {
-constexpr bool kEpubEnabled = false;  // F1: .epub fica oculto (EpubFlow é F2)
+constexpr bool kEpubEnabled = true;  // fase 2c (0.4.0): EPUB aparece na biblioteca
 
 bool equalsNoCase(const char* a, const char* b) {
   for (; *a && *b; ++a, ++b) {

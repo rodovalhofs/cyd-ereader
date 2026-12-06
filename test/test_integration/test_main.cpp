@@ -74,7 +74,6 @@ Params screen() {  // 240x320 retrato, padrões de Settings (margem 10, entrelin
   p.width = 240;
   p.height = 320;
   p.marginL = p.marginR = p.marginT = p.marginB = 10;
-  p.footerHeight = 18;
   p.lineSpacingPct = 120;
   p.indentPx = 16;
   p.paragraphGapPx = 0;
@@ -221,7 +220,7 @@ class CountingFlow : public cyd::flow::FlowSource {
 
 struct RecSink : GlyphSink {
   std::vector<uint64_t> g;
-  void glyph(uint16_t cp, int16_t x, int16_t y) override {
+  void glyph(uint16_t cp, int16_t x, int16_t y, uint8_t) override {
     g.push_back((uint64_t(cp) << 32) | (uint64_t(uint16_t(x)) << 16) | uint16_t(y));
   }
 };
@@ -242,7 +241,6 @@ BenchTotals benchBook(const char* path, ParagraphMode m, Encoding e, bool justif
   Params p = screen();
   p.marginT = 8;
   p.marginB = 0;
-  p.footerHeight = 22;
   p.justify = justify;
   cyd::reader::ReaderSession rs(cf, rf.metrics, p, gNoHyph);
   TEST_ASSERT_EQUAL(static_cast<int>(Status::Ok), static_cast<int>(rs.openAt(0)));
@@ -393,6 +391,23 @@ void test_render_cache_one_flow_pass_per_page_whole_books() {
   }
 }
 
+// 0.4.0: sem o rodapé de 22 px a página de leitura (240x320, margem de cima 8, de baixo 0, entrelinha 120%)
+// ganha pelo menos uma linha com a fonte real.
+static void test_no_footer_gives_one_more_line_per_page() {
+  RealFont rf;
+  Book b("test/fixtures/txt/pt_conto_utf8.txt", kLine);
+  Params p = screen();
+  p.marginT = 8;
+  p.marginB = 0;
+  Params old = p;
+  old.height = static_cast<uint16_t>(old.height - 22);
+  Page a{}, n{};
+  TEST_ASSERT_EQUAL(static_cast<int>(Status::Ok), static_cast<int>(pageForward(*b.flow, rf.metrics, old, gNoHyph, 0, a)));
+  TEST_ASSERT_EQUAL(static_cast<int>(Status::Ok), static_cast<int>(pageForward(*b.flow, rf.metrics, p, gNoHyph, 0, n)));
+  TEST_ASSERT_EQUAL_UINT32(a.start, n.start);
+  TEST_ASSERT_TRUE_MESSAGE(n.count >= a.count + 1, "a pagina sem rodape deveria ter mais uma linha");
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_conto_no_line_exceeds_width);
@@ -403,5 +418,6 @@ int main(int, char**) {
   RUN_TEST(test_io_error_during_prev_with_history_fails_fast);
   RUN_TEST(test_io_error_during_open_at_fails_fast);
   RUN_TEST(test_render_cache_one_flow_pass_per_page_whole_books);
+  RUN_TEST(test_no_footer_gives_one_more_line_per_page);
   return UNITY_END();
 }

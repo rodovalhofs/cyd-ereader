@@ -134,4 +134,53 @@ Status saveProgress(FileSystem& fs, BookId id, const BookProgress& p) {
   return saveFile(fs, id, "progress.txt", text, n);
 }
 
+void bookDirPath(BookId id, char out[kBookPathMax]) {
+  char hex[17];
+  bookIdToHex(id, hex);
+  std::snprintf(out, kBookPathMax, "/.cyd/books/%s", hex);
+}
+void bookIndexPath(BookId id, char out[kBookPathMax]) {
+  char dir[kBookPathMax];
+  bookDirPath(id, dir);
+  std::snprintf(out, kBookPathMax, "%s/book.idx", dir);
+}
+void bookThumbPath(BookId id, char out[kBookPathMax]) {
+  char dir[kBookPathMax];
+  bookDirPath(id, dir);
+  std::snprintf(out, kBookPathMax, "%s/thumb.565", dir);
+}
+void flowDirPath(BookId id, uint32_t flowVersion, char out[kBookPathMax]) {
+  char dir[kBookPathMax];
+  bookDirPath(id, dir);
+  std::snprintf(out, kBookPathMax, "%s/flow/%lu", dir, static_cast<unsigned long>(flowVersion));
+}
+void chapterFlowPath(BookId id, uint32_t flowVersion, uint16_t chapter, char out[kBookPathMax]) {
+  char dir[kBookPathMax];
+  flowDirPath(id, flowVersion, dir);
+  std::snprintf(out, kBookPathMax, "%s/ch%04u.flw", dir, static_cast<unsigned>(chapter));
+}
+void chapterAnchorPath(BookId id, uint32_t flowVersion, uint16_t chapter, char out[kBookPathMax]) {
+  char dir[kBookPathMax];
+  flowDirPath(id, flowVersion, dir);
+  std::snprintf(out, kBookPathMax, "%s/ch%04u.anc", dir, static_cast<unsigned>(chapter));
+}
+void bookCoverPath(BookId id, char out[kBookPathMax]) {
+  char dir[kBookPathMax];
+  bookDirPath(id, dir);
+  std::snprintf(out, kBookPathMax, "%s/cover.jpg", dir);
+}
+void tempPathOf(const char* path, char* out, size_t cap) { std::snprintf(out, cap, "%s.tmp", path); }
+
+Status commitTemp(FileSystem& fs, const char* tmp, const char* path) {
+  if (fs.exists(path) && !fs.remove(path)) {
+    fs.remove(tmp);
+    return Status::IoError;
+  }
+  if (!fs.rename(tmp, path)) {
+    fs.remove(tmp);
+    return Status::IoError;
+  }
+  return Status::Ok;
+}
+
 }  // namespace cyd::store

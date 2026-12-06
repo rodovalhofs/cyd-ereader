@@ -104,6 +104,10 @@ void App::setup() {
   heap_.mark("H1");
 
   ui::loadUiFont();
+  // Estruturas permanentes do EPUB (Workspace ~12 KB, pilha da tarefa de preparação) agora, com o heap ainda
+  // inteiro e fora do maior bloco: abrir livros depois não fatia o bloco que o TLS da fase 3 precisa (40-50 KB).
+  ui::EpubBook::reserveEarly();
+  heap_.mark("H1e");
   const bool calibrated = touch_.begin(nvs_);
   ui::drawSplash(ctx_);
   display_.setBacklight(settings_.brightness);  // backlight só depois do primeiro quadro (§9)
@@ -265,7 +269,7 @@ void App::afterMount(bool allowRemount) {
     // Aberturas automáticas recusam livro marcado como problemático (RNF-08).
     if (hasResume_) {
       hasResume_ = false;
-      openBook(resume_.path, true, resume_.offset, bootStartMs_, true);
+      openBook(resume_.path, true, reader::Position{resume_.chapter, resume_.offset}, bootStartMs_, true);
       if (screen_ == Screen::Reader) return;
     } else if (settings_.openLastBook) {
       char last[ui::ReaderScreen::kPathMax];
@@ -273,7 +277,7 @@ void App::afterMount(bool allowRemount) {
       if (store::readWithRecovery(sd_, kLastBookPath, reinterpret_cast<uint8_t*>(last), sizeof last - 1, n) ==
           Status::Ok) {
         last[n] = '\0';
-        openBook(last, false, 0, bootStartMs_, true);
+        openBook(last, false, reader::Position{}, bootStartMs_, true);
         if (screen_ == Screen::Reader) return;
       }
     }
@@ -311,7 +315,7 @@ void App::goLibrary(bool allowRemount) {
   bootDone();
 }
 
-Status App::openBook(const char* path, bool useOffset, uint32_t offset, uint32_t tapMs, bool refuseProblem,
+Status App::openBook(const char* path, bool useOffset, reader::Position pos, uint32_t tapMs, bool refuseProblem,
                      ui::ReaderScreen::OpenMode mode) {
   // Retorno visual imediato (M-04) enquanto o livro abre.
   auto& g = display_.gfx();
@@ -321,7 +325,7 @@ Status App::openBook(const char* path, bool useOffset, uint32_t offset, uint32_t
   ui::useUiFont(g);
 
   const char* msg = nullptr;
-  const Status st = reader_.open(path, useOffset, offset, &msg, refuseProblem, mode);
+  const Status st = reader_.open(path, useOffset, pos, &msg, refuseProblem, mode);
   const bool normal = mode == ui::ReaderScreen::OpenMode::Normal;
   if (st == Status::Ok) {
     screen_ = Screen::Reader;
@@ -389,7 +393,7 @@ void App::navigate(ui::Nav nav, uint32_t tapMs) {
       goLibrary();
       return;
     case ui::Nav::OpenBook:
-      openBook(library_.selectedPath(), false, 0, tapMs);
+      openBook(library_.selectedPath(), false, reader::Position{}, tapMs);
       return;
     case ui::Nav::Reader:
       if (reader_.isOpen()) {
@@ -576,7 +580,9 @@ void App::goToSleep() {
   const bool has = reader_.isOpen();
   if (has) {
     r.bookId = reader_.bookId();
-    r.offset = reader_.offset();
+    const reader::Position pos = reader_.position();
+    r.chapter = pos.chapter;  // EPUB: capítulo no spine (TXT: 0)
+    r.offset = pos.offset;
     strncpy(r.path, reader_.path(), sizeof r.path - 1);
   }
   reader_.close();  // grava o progresso e apaga a guarda de boot (ADR-0010 §11)

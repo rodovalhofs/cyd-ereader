@@ -25,7 +25,7 @@ NoHyphenation gNoHyph;
 
 struct Rec : GlyphSink {
   std::vector<std::tuple<uint16_t, int16_t, int16_t>> g;
-  void glyph(uint16_t cp, int16_t x, int16_t y) override { g.emplace_back(cp, x, y); }
+  void glyph(uint16_t cp, int16_t x, int16_t y, uint8_t) override { g.emplace_back(cp, x, y); }
 };
 
 Params params(bool justify) {
@@ -36,7 +36,6 @@ Params params(bool justify) {
   p.marginR = 5;
   p.marginT = 0;
   p.marginB = 0;
-  p.footerHeight = 0;
   p.lineSpacingPct = 100;
   p.indentPx = 0;
   p.paragraphGapPx = 0;

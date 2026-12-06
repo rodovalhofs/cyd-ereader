@@ -35,6 +35,21 @@ Status ReaderSession::openAt(flow::Offset pos) {
   return Status::Ok;
 }
 
+Status ReaderSession::openAtEnd() {
+  open_ = false;
+  backDone_ = false;
+  history_.clear();
+  redo_.clear();
+  if (flow_.size() == 0) return Status::Empty;
+  layout::Page& scratch = pages_[cur_ ^ 1];
+  const Status st = layout::pageBackward(flow_, font_, params_, hyph_, flow_.size(), scratch);
+  if (st == Status::End) return Status::Empty;
+  if (st != Status::Ok) return st;
+  cur_ ^= 1;
+  open_ = true;
+  return Status::Ok;
+}
+
 Status ReaderSession::next() {
   if (!open_) return Status::Empty;
   const layout::Page& cur = page();

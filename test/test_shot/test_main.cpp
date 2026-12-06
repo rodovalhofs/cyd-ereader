@@ -4,6 +4,7 @@
 #include <cstring>
 #include <vector>
 
+#include "diag/ClipBox.h"
 #include "diag/ShotCodec.h"
 
 using namespace cyd::diag;
@@ -82,6 +83,36 @@ static void test_crc32_matches_zlib() {
   TEST_ASSERT_EQUAL_HEX32(0xCBF43926u, c);
 }
 
+// Página da capa durante o "shot": o recorte da faixa k (linhas 40k..40k+39) não pode crescer. Recorte
+// pedido (tela inteira ou até maxY) ∩ recorte da faixa = só a faixa (ou nada, se a faixa está abaixo de maxY).
+static void test_clip_never_grows_past_capture_band() {
+  for (int32_t k = 0; k < 8; ++k) {
+    const ClipBox band{0, 40 * k, 240, 40};
+    const ClipBox full = intersectClip(band, ClipBox{0, 0, 240, 320});
+    TEST_ASSERT_EQUAL_INT32(0, full.x);
+    TEST_ASSERT_EQUAL_INT32(40 * k, full.y);
+    TEST_ASSERT_EQUAL_INT32(240, full.w);
+    TEST_ASSERT_EQUAL_INT32(40, full.h);
+    // Menu aberto (maxY = 210): faixas 0..4 inteiras, faixa 5 até a linha 209, 6 e 7 vazias.
+    const ClipBox top = intersectClip(band, ClipBox{0, 0, 240, 210});
+    const int32_t want = 40 * k + 40 <= 210 ? 40 : (40 * k < 210 ? 210 - 40 * k : 0);
+    TEST_ASSERT_EQUAL_INT32(want, top.empty() ? 0 : top.h);
+    TEST_ASSERT_TRUE(top.empty() || (top.y >= band.y && top.y + top.h <= band.y + band.h));
+  }
+}
+
+static void test_clip_intersection_edges() {
+  const ClipBox a{10, 10, 100, 50};
+  TEST_ASSERT_TRUE(intersectClip(a, ClipBox{110, 10, 20, 20}).empty());  // encosta à direita: vazio
+  TEST_ASSERT_TRUE(intersectClip(a, ClipBox{0, 0, 10, 10}).empty());     // canto: vazio
+  TEST_ASSERT_TRUE(intersectClip(a, ClipBox{0, 0, 0, 100}).empty());     // b vazio
+  const ClipBox c = intersectClip(a, ClipBox{-5, 30, 50, 500});
+  TEST_ASSERT_EQUAL_INT32(10, c.x);
+  TEST_ASSERT_EQUAL_INT32(30, c.y);
+  TEST_ASSERT_EQUAL_INT32(35, c.w);
+  TEST_ASSERT_EQUAL_INT32(30, c.h);
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_rle_flat_row_compresses);
@@ -89,5 +120,7 @@ int main(int, char**) {
   RUN_TEST(test_rle_reports_small_buffer_and_bad_input);
   RUN_TEST(test_base64_vectors);
   RUN_TEST(test_crc32_matches_zlib);
+  RUN_TEST(test_clip_never_grows_past_capture_band);
+  RUN_TEST(test_clip_intersection_edges);
   return UNITY_END();
 }

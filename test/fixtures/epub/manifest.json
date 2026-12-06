@@ -607,6 +607,17 @@
       "sha256": "64112474a2ba0cd3b0dfc912ae76a39c0e430b7bd2af3e941c249eec9774629b"
     },
     {
+      "arquivo": "v24_ancoras_em_titulos.epub",
+      "categoria": "ABRIR",
+      "testa": "Estilo Project Gutenberg: capa só com <img> no 1º item do spine; vários capítulos por arquivo; arquivo que começa no meio de um capítulo; âncoras do NCX em <h4 id>, <h2><a id></a>, <a id> antes do <h2> e <span id> dentro do <h2>, com o número do capítulo num <h5> logo antes do título.",
+      "esperado": "Abre; a página da capa mostra a capa (nunca \"[imagem]\" sozinho); cada entrada do sumário abre a página que COMEÇA no título do capítulo (com o <h5> do número, se houver).",
+      "ideal": "",
+      "mensagem": "",
+      "texto_proibido": "",
+      "bytes": 4790,
+      "sha256": "e345e83d066da5543d62e8487d5ecc45ce6ca2a73662811f8ad6200d7934823e"
+    },
+    {
       "arquivo": "d16_nav_quebrado.epub",
       "categoria": "DEGRADADO",
       "testa": "EPUB 3 cujo nav.xhtml tem XML quebrado e links para arquivos inexistentes (sem NCX).",

@@ -45,7 +45,7 @@ class App {
   void showNoCard();
   void goLibrary(bool allowRemount = true);
   // Normal: em erro mostra a mensagem. Bench/Restore (bancada serial): só devolve o Status.
-  Status openBook(const char* path, bool useOffset, uint32_t offset, uint32_t tapMs, bool refuseProblem = false,
+  Status openBook(const char* path, bool useOffset, reader::Position pos, uint32_t tapMs, bool refuseProblem = false,
                   ui::ReaderScreen::OpenMode mode = ui::ReaderScreen::OpenMode::Normal);
   [[noreturn]] void haltDisplayError();
   void navigate(ui::Nav nav, uint32_t tapMs);
@@ -84,7 +84,7 @@ class App {
   void printLdr();
   void setFontMemory(bool ram);
   const char* screenName() const;
-  void restoreAfterBench(Screen prevScreen, const char* prevPath, uint32_t prevOffset);
+  void restoreAfterBench(Screen prevScreen, const char* prevPath, reader::Position prevPos);
   void printHeap();
   void printIrq();
   void confirmImageOnce();

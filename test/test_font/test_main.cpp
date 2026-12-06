@@ -136,6 +136,42 @@ void test_blit_alpha8_clips_and_skips_zero_alpha() {
   for (int i = 0; i < 12; ++i) TEST_ASSERT_EQUAL_HEX16(7, dst[i]);
 }
 
+// Fase 2c: negrito sintético (engorda 1 px: max(alfa[c], alfa[c-1])) e itálico sintético (linhas acima da base
+// andam para a direita). Sem estilo, igual ao blitAlpha8.
+void test_blit_styled_bold_italic() {
+  uint16_t lut[256];
+  for (int i = 0; i < 256; ++i) lut[i] = uint16_t(1000 + i);
+  const uint8_t a[2 * 3] = {0, 10, 255,  //
+                            20, 0, 30};
+  uint16_t plain[6 * 4], styled[6 * 4];
+  for (auto& p : plain) p = 7;
+  for (auto& p : styled) p = 7;
+  cyd::font::blitAlpha8(plain, 6, 4, 1, 1, a, 3, 2, lut);
+  cyd::font::blitAlpha8Styled(styled, 6, 4, 1, 1, a, 3, 2, lut, false, false, 2);
+  TEST_ASSERT_EQUAL_HEX16_ARRAY(plain, styled, 24);
+  // Negrito: linha 0 = {0, 10, 255, 255}, linha 1 = {20, 20, 30, 30}.
+  for (auto& p : styled) p = 7;
+  cyd::font::blitAlpha8Styled(styled, 6, 4, 1, 1, a, 3, 2, lut, true, false, 2);
+  const uint16_t bold[6 * 4] = {7, 7,    7,    7,    7,    7,  //
+                                7, 7,    1010, 1255, 1255, 7,  //
+                                7, 1020, 1020, 1030, 1030, 7,  //
+                                7, 7,    7,    7,    7,    7};
+  TEST_ASSERT_EQUAL_HEX16_ARRAY(bold, styled, 24);
+  // Itálico com a base na linha 2 do bitmap (abaixo dele): deslocamentos floor((2-0)/4) = 0 e floor(1/4) = 0;
+  // com base 8: linha 0 anda 2, linha 1 anda 1.
+  for (auto& p : styled) p = 7;
+  cyd::font::blitAlpha8Styled(styled, 6, 4, 1, 1, a, 3, 2, lut, false, true, 8);
+  const uint16_t ital[6 * 4] = {7, 7, 7,    7,    7,    7,     //
+                                7, 7, 7,    7,    1010, 1255,  //
+                                7, 7, 1020, 7,    1030, 7,     //
+                                7, 7, 7,    7,    7,    7};
+  TEST_ASSERT_EQUAL_HEX16_ARRAY(ital, styled, 24);
+  // Recorte nas bordas sem escrever fora do buffer.
+  for (auto& p : styled) p = 7;
+  cyd::font::blitAlpha8Styled(styled, 6, 4, 4, 3, a, 3, 2, lut, true, true, 8);
+  for (int i = 0; i < 18; ++i) TEST_ASSERT_EQUAL_HEX16(7, styled[i]);
+}
+
 void test_fixture_glyph_count_and_advances() {
   BytesFile f(readFixture(kFixture));
   VlwMetrics m;
@@ -276,6 +312,7 @@ int main() {
   RUN_TEST(test_vlw_glyph_header_reads_big_endian_fields);
   RUN_TEST(test_blend_lut_matches_lovyangfx_formula);
   RUN_TEST(test_blit_alpha8_clips_and_skips_zero_alpha);
+  RUN_TEST(test_blit_styled_bold_italic);
   RUN_TEST(test_fixture_glyph_count_and_advances);
   RUN_TEST(test_fixture_missing_glyph_uses_substitute);
   RUN_TEST(test_substitute_prefers_fffd_then_question_then_space);

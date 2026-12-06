@@ -4,8 +4,15 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <memory>
+#include <new>
+
 #include "hal/CydDisplay.h"
+#include "epub/BookCache.h"
 #include "hal/SdFileSystem.h"
+#include "store/BookFiles.h"
+#include "store/BookId.h"
+#include "ui/CoverThumb.h"
 #include "ui/Strings.h"
 #include "ui/UiFont.h"
 #include "ui/Widgets.h"
@@ -21,6 +28,18 @@ void displayName(const library::Entry& e, char* out, size_t cap) {
   if (!dot || dot == out) return;
   if (strcasecmp(dot, ".txt") == 0 || strcasecmp(dot, ".epub") == 0) *dot = '\0';
 }
+
+// EPUB já aberto uma vez (há book.idx no cache): título e autor dos metadados e a miniatura da capa (fase 2c).
+// Só a página visível, lida uma vez por página (6 livros: BookId + cabeçalho do índice) e guardada aqui.
+struct EpubCard {
+  bool valid;      // há índice: title/author valem
+  bool thumb;      // há thumb.565
+  store::BookId id;
+  char title[96];
+  char author[64];
+};
+EpubCard s_cards[8];
+int32_t s_cardsKey = -1;  // página carregada (-1: nenhuma); reload() invalida
 
 // Memória da listagem alocada uma vez (estática): arena de nomes + vetor de entradas.
 char s_arena[LibraryScreen::kArenaBytes];
@@ -70,6 +89,7 @@ Status LibraryScreen::reload(bool keepPage) {
   }
   if (!keepPage || page_ >= pageCount()) page_ = 0;
   if (lastStatus_ == Status::Truncated) log_w("biblioteca: listagem truncada em %s", folder_);
+  s_cardsKey = -1;
   return lastStatus_;
 }
 
@@ -95,6 +115,7 @@ void LibraryScreen::draw() {
 
   const uint8_t rows = rowsPerPage();
   const int16_t ty = (kRowH - 4 - uiLineHeight()) / 2;
+  loadCards();
   if (listing_.count() == 0) {
     const char* msg = (lastStatus_ == Status::NotFound) ? str::kNoBooksDir : str::kEmptyFolder;
     const Rect card{12, int16_t(kHeaderH + 24), 216, 96};
@@ -111,12 +132,25 @@ void LibraryScreen::draw() {
     const uint16_t fill = alt ? p.rowAlt : p.panel;
     drawCard(g, Rect{4, int16_t(y + 2), 232, int16_t(kRowH - 4)}, alt);
     const bool coll = e.kind == library::EntryKind::Collection;
+    const EpubCard* card = (!coll && r < sizeof s_cards / sizeof s_cards[0] && s_cards[r].valid) ? &s_cards[r] : nullptr;
     if (coll) drawFolderIcon(g, 10, y + 8, fill);
-    else drawBookIcon(g, 10, y + 8, fill);
+    else if (!card || !card->thumb || !drawThumb(card->id, y)) drawBookIcon(g, 10, y + 8, fill);
     useUiFont(g, coll ? p.collection : p.fg, fill);
-    char name[136];
-    displayName(e, name, sizeof name);
-    drawClipped(g, name, 40, y + 2 + ty, 190);  // corta com "..." o que não couber
+    if (card && card->title[0]) {
+      // Título (fonte normal) e, se couber, o autor embaixo (fonte pequena, cor secundária).
+      const int16_t lh = int16_t(uiLineHeight());
+      const bool two = card->author[0] && lh + 15 <= kRowH - 4;
+      drawClipped(g, card->title, 40, two ? y + 2 : y + 2 + ty, 190);
+      if (two) {
+        g.setFont(uiFontSmall());
+        g.setTextColor(p.muted, fill);
+        drawClipped(g, card->author, 40, y + 2 + lh - 3, 190);
+      }
+    } else {
+      char name[136];
+      displayName(e, name, sizeof name);
+      drawClipped(g, name, 40, y + 2 + ty, 190);  // corta com "..." o que não couber
+    }
   }
   if (lastStatus_ == Status::Truncated) {
     useUiFont(g, p.muted, p.bg);
@@ -134,6 +168,54 @@ void LibraryScreen::draw() {
   drawButtonOn(g, b[kBtnMenu], str::kMenuShort, p.panel);
   useUiFont(g);
   if (menuOpen_) drawMenu();
+}
+
+void LibraryScreen::loadCards() {
+  const int32_t key = int32_t(page_);
+  if (s_cardsKey == key) return;
+  s_cardsKey = key;
+  const uint8_t rows = rowsPerPage();
+  epub::BookInfo* info = nullptr;  // ~450 B: no heap, só durante a carga
+  const uint32_t t0 = millis();
+  for (uint8_t r = 0; r < rows && r < sizeof s_cards / sizeof s_cards[0]; ++r) {
+    EpubCard& c = s_cards[r];
+    c = EpubCard{};
+    const size_t i = size_t(page_) * rows + r;
+    if (i >= listing_.count()) continue;
+    const library::Entry& e = listing_.at(i);
+    if (e.kind == library::EntryKind::Collection || e.format != library::BookFormat::Epub) continue;
+    char path[kPathMax];
+    if (snprintf(path, sizeof path, "%s/%s", folder_, e.name) >= int(sizeof path)) continue;
+    std::unique_ptr<store::File> f = ctx_.sd.open(path, store::OpenMode::Read);
+    if (!f || store::computeBookId(*f, c.id) != Status::Ok) continue;
+    f.reset();
+    if (!info) info = new (std::nothrow) epub::BookInfo;
+    if (!info || epub::loadIndex(ctx_.sd, c.id, *info) != Status::Ok) continue;
+    c.valid = true;
+    strlcpy(c.title, info->title, sizeof c.title);  // "" -> nome do arquivo (RF-19)
+    strlcpy(c.author, info->author, sizeof c.author);
+    char thumb[store::kBookPathMax];
+    store::bookThumbPath(c.id, thumb);
+    c.thumb = ctx_.sd.exists(thumb);
+  }
+  delete info;
+  log_i("biblioteca: metadados da pagina %u em %lu ms", unsigned(page_), (unsigned long)(millis() - t0));
+}
+
+// Miniatura da capa no lugar do ícone (área de 26x34 centrada na coluna do ícone).
+bool LibraryScreen::drawThumb(store::BookId id, int16_t y) {
+  uint16_t* buf = static_cast<uint16_t*>(malloc(size_t(kThumbW) * kThumbH * 2));
+  if (!buf) return false;
+  uint16_t w = 0, h = 0;
+  const bool ok = loadCoverThumb(ctx_.sd, id, buf, w, h);
+  if (ok) {
+    auto& g = ctx_.display.gfx();
+    const int16_t x = int16_t(9 + (kThumbW - w) / 2), ty = int16_t(y + 3 + (kThumbH - h) / 2);
+    g.pushImage(x, ty, w, h, reinterpret_cast<const lgfx::swap565_t*>(buf));
+    g.drawRect(x - 1, ty - 1, w + 2, h + 2, pal().panelBorder);
+  }
+  free(buf);
+  return ok;
 }
 
 void LibraryScreen::drawMenu() {

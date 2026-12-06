@@ -29,7 +29,6 @@ static Params params(uint16_t contentW, uint16_t contentH = 200) {
   p.marginB = 4;
   p.width = static_cast<uint16_t>(contentW + p.marginL + p.marginR);
   p.height = static_cast<uint16_t>(contentH + p.marginT + p.marginB);
-  p.footerHeight = 0;
   p.lineSpacingPct = 100;
   p.indentPx = 0;
   p.paragraphGapPx = 0;
@@ -82,7 +81,7 @@ struct VGeomCheck {
   const Params& p;
   const cyd::font::FontMetrics& fm;
   void assertFits(const Page& pg) const {
-    const uint32_t bottom = p.height - p.marginB - p.footerHeight;
+    const uint32_t bottom = p.height - p.marginB;
     const uint32_t adv = fm.lineHeight() * p.lineSpacingPct / 100u;
     TEST_ASSERT_TRUE(pg.count >= 1 && pg.count <= kMaxLines);
     TEST_ASSERT_EQUAL_UINT16(p.marginT, pg.lines[0].y);
@@ -304,12 +303,12 @@ static std::string numberedWords(int n) {
   return s;
 }
 
-static void test_page_respects_height_and_footer() {
-  // Linha 20 px; área útil 100 px - rodapé 30 = 70 px -> 3 linhas (y = 0, 20, 40; a 4ª iria até 80).
+static void test_page_respects_height_and_bottom_margin() {
+  // Linha 20 px; área útil 100 px - 30 de margem de baixo = 70 px -> 3 linhas (y = 0, 20, 40; a 4ª iria até 80).
   const std::string s = "aaaa bbbb cccc dddd eeee ffff";
   FakeFlow f(s);
   Params p = params(40, 100);
-  p.footerHeight = 30;
+  p.marginB = static_cast<uint16_t>(p.marginB + 30);
   Page pg{};
   TEST_ASSERT_EQUAL(static_cast<int>(Status::Ok), static_cast<int>(pageForward(f, kMono, p, kNoHyph, 0, pg)));
   TEST_ASSERT_EQUAL_UINT8(3, pg.count);
@@ -319,7 +318,7 @@ static void test_page_respects_height_and_footer() {
   TEST_ASSERT_EQUAL_UINT32(pg.lines[2].end, pg.end);
   TEST_ASSERT_TRUE(pg.atStart);
   TEST_ASSERT_FALSE(pg.atEnd);
-  for (uint8_t i = 0; i < pg.count; ++i) TEST_ASSERT_TRUE(pg.lines[i].y + 20 <= p.height - p.marginB - p.footerHeight);
+  for (uint8_t i = 0; i < pg.count; ++i) TEST_ASSERT_TRUE(pg.lines[i].y + 20 <= p.height - p.marginB);
 }
 
 static void test_page_line_spacing_and_paragraph_gap() {
@@ -474,7 +473,7 @@ static void test_property_width_invariant_and_canonical_pages() {
     p.indentPx = static_cast<uint16_t>(r.below(3) * 12);
     p.paragraphGapPx = static_cast<uint16_t>(r.below(3) * 7);
     p.lineSpacingPct = static_cast<uint8_t>(100 + r.below(4) * 15);
-    p.footerHeight = static_cast<uint16_t>(r.below(2) * 18);
+    p.marginB = static_cast<uint16_t>(p.marginB + r.below(2) * 18);
     const uint32_t cw = p.width - p.marginL - p.marginR;
     auto ls = allLines(f, pm, p);
     // RF-06: nenhuma linha passa da largura; linhas encadeadas cobrem o texto todo.
@@ -617,7 +616,7 @@ int main(int, char**) {
   RUN_TEST(test_hyphenator_break_points_are_used);
   RUN_TEST(test_next_line_at_end_returns_end);
   RUN_TEST(test_io_error_is_reported);
-  RUN_TEST(test_page_respects_height_and_footer);
+  RUN_TEST(test_page_respects_height_and_bottom_margin);
   RUN_TEST(test_page_line_spacing_and_paragraph_gap);
   RUN_TEST(test_page_is_capped_at_max_lines);
   RUN_TEST(test_page_forward_detects_block_start_for_indent);
