@@ -75,6 +75,8 @@ enum class Nav : uint8_t {
   SettingsDone,   // saiu das configurações: volta à leitura (livro aberto) ou à biblioteca
   Catalogs,       // modo rede: catálogos OPDS (fase 3)
   Receive,        // modo rede: receber livros por Wi-Fi (fase 3)
+  BookEnd,        // avançar na última página: tela "Fim do livro" (issue #25)
+  Restart,        // "Recomeçar" na tela de fim do livro: 1ª página do livro aberto
 };
 
 }  // namespace cyd::ui

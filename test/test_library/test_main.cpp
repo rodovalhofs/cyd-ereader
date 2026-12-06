@@ -302,6 +302,128 @@ static void test_strip_book_extension() {
   TEST_ASSERT_EQUAL_STRING(".txt", out);
 }
 
+// Issue #25: marca de lido como 5º campo opcional, compatível com o catálogo da 0.6.0.
+static void test_catalog_read_mark() {
+  store::MemFileSystem fs;
+  // Catálogo gravado pela 0.6.0 (4 campos): lido sem marca.
+  fs.put(kCatalogPath, "versao=1\n1\t/books/a.txt\t\t\n2\t/books/b.epub\tDom Casmurro\tMachado de Assis\n");
+  struct R {
+    int n = 0;
+    bool aRead = true, bRead = true;
+  } r;
+  auto visit = [](const CatalogRecord& rec, void* p) {
+    R& r = *static_cast<R*>(p);
+    ++r.n;
+    if (!std::strcmp(rec.path, "/books/a.txt")) r.aRead = rec.read;
+    if (!std::strcmp(rec.path, "/books/b.epub")) r.bRead = rec.read;
+    return true;
+  };
+  TEST_ASSERT_EQUAL(Status::Ok, forEachCatalog(fs, visit, &r));
+  TEST_ASSERT_EQUAL(2, r.n);
+  TEST_ASSERT_FALSE(r.aRead);
+  TEST_ASSERT_FALSE(r.bRead);
+  // Marcar: vira o mais recente, com "L" no fim; as outras linhas ficam como na 0.6.0.
+  uint32_t st = 0;
+  TEST_ASSERT_EQUAL(Status::Ok, markCatalogRead(fs, "/books/a.txt", "", "", &st));
+  TEST_ASSERT_EQUAL_UINT32(3, st);
+  TEST_ASSERT_EQUAL_STRING("versao=1\n2\t/books/b.epub\tDom Casmurro\tMachado de Assis\n3\t/books/a.txt\t\t\tL\n",
+                           catalogText(fs).c_str());
+  // Marcar de novo o mais recente já lido não grava.
+  fs.failNextOp(store::MemFileSystem::Op::Open, 1);
+  TEST_ASSERT_EQUAL(Status::Ok, markCatalogRead(fs, "/books/a.txt", "", "", &st));
+  TEST_ASSERT_EQUAL_UINT32(3, st);
+  fs.clearFailures();
+  // Reabrir (touch) e recomeçar mantêm a marca; mexer em outro livro também.
+  TEST_ASSERT_EQUAL(Status::Ok, touchCatalog(fs, "/books/b.epub", "Dom Casmurro", "Machado de Assis"));
+  TEST_ASSERT_EQUAL(Status::Ok, touchCatalog(fs, "/books/a.txt", "", "", &st));
+  TEST_ASSERT_EQUAL_UINT32(5, st);
+  r = R{};
+  TEST_ASSERT_EQUAL(Status::Ok, forEachCatalog(fs, visit, &r));
+  TEST_ASSERT_TRUE(r.aRead);
+  TEST_ASSERT_FALSE(r.bRead);
+  // Livro que ainda não estava no catálogo entra já lido; EPUB com autor vazio mantém o campo do autor.
+  TEST_ASSERT_EQUAL(Status::Ok, markCatalogRead(fs, "/books/c.epub", "Sem autor", "", &st));
+  TEST_ASSERT_NOT_NULL(std::strstr(catalogText(fs).c_str(), "6\t/books/c.epub\tSem autor\t\tL\n"));
+}
+
+// Leitor da 0.6.0 diante do arquivo novo: ele corta tudo depois do autor (o mesmo parse de 4 campos).
+static void test_catalog_read_mark_old_reader_view() {
+  store::MemFileSystem fs;
+  fs.put(kCatalogPath, "versao=1\n4\t/books/a.epub\tTítulo\tAutor\tL\tlixo\n5\t/books/b.txt\t\t\tXL\n");
+  struct R {
+    int n = 0, read = 0;
+    std::string author;
+  } r;
+  TEST_ASSERT_EQUAL(Status::Ok, forEachCatalog(
+                                    fs,
+                                    [](const CatalogRecord& rec, void* p) {
+                                      R& r = *static_cast<R*>(p);
+                                      ++r.n;
+                                      if (rec.read) ++r.read;
+                                      if (!std::strcmp(rec.path, "/books/a.epub")) r.author = rec.author;
+                                      return true;
+                                    },
+                                    &r));
+  TEST_ASSERT_EQUAL(2, r.n);
+  TEST_ASSERT_EQUAL(2, r.read);  // marcas desconhecidas ao lado do L não atrapalham
+  TEST_ASSERT_EQUAL_STRING("Autor", r.author.c_str());
+}
+
+// Lido aparece na listagem ordenada (Entry::read) e acompanha a permutação.
+static void test_sort_sets_read_flag() {
+  store::MemFileSystem fs;
+  sortFixture(fs);
+  markCatalogRead(fs, "/books/zebra.txt", "", "");
+  char arena[256];
+  Entry entries[16];
+  FolderListing fl(arena, sizeof arena, entries, 16);
+  fl.load(fs, "/books");
+  for (size_t i = 0; i < fl.count(); ++i) TEST_ASSERT_FALSE(fl.at(i).read);
+  std::vector<uint8_t> scratch(sortScratchFull(16));
+  TEST_ASSERT_EQUAL(Status::Ok, sortListing(fs, "/books", fl, store::LibrarySort::Recent, scratch.data(), scratch.size()));
+  TEST_ASSERT_EQUAL_STRING("zebra.txt", fl.at(2).name);  // marcar também conta como leitura recente
+  for (size_t i = 0; i < fl.count(); ++i) TEST_ASSERT_EQUAL(i == 2, fl.at(i).read);
+}
+
+// "Próximo" da tela de fim do livro: o livro seguinte na ordem atual, sem coleções.
+static void test_next_book_follows_current_order() {
+  store::MemFileSystem fs;
+  sortFixture(fs);
+  char arena[256];
+  Entry entries[16];
+  FolderListing fl(arena, sizeof arena, entries, 16);
+  fl.load(fs, "/books");
+  std::vector<uint8_t> scratch(sortScratchFull(16));
+  auto next = [&](const char* name) -> std::string {
+    const int i = nextBookIndex(fl, name);
+    return i < 0 ? std::string("-") : std::string(fl.at(size_t(i)).name);
+  };
+  // Título: Aventura,Contos,abc,casmurro,memorias,novo,zebra.
+  sortListing(fs, "/books", fl, store::LibrarySort::Title, scratch.data(), scratch.size());
+  TEST_ASSERT_EQUAL_STRING("casmurro.epub", next("abc.txt").c_str());
+  TEST_ASSERT_EQUAL_STRING("novo.epub", next("memorias.epub").c_str());
+  TEST_ASSERT_EQUAL_STRING("-", next("zebra.txt").c_str());  // último
+  TEST_ASSERT_EQUAL_STRING("-", next("Contos").c_str());     // coleção não é livro
+  TEST_ASSERT_EQUAL_STRING("-", next("sumiu.txt").c_str());  // fora da listagem
+  TEST_ASSERT_EQUAL(2, indexOfBook(fl, "abc.txt"));
+  // Recentes: casmurro,zebra,memorias,abc,novo.
+  sortListing(fs, "/books", fl, store::LibrarySort::Recent, scratch.data(), scratch.size());
+  TEST_ASSERT_EQUAL_STRING("zebra.txt", next("casmurro.epub").c_str());
+  TEST_ASSERT_EQUAL_STRING("abc.txt", next("memorias.epub").c_str());
+  TEST_ASSERT_EQUAL_STRING("-", next("novo.epub").c_str());
+  // Autor: casmurro,memorias,abc,novo,zebra.
+  sortListing(fs, "/books", fl, store::LibrarySort::Author, scratch.data(), scratch.size());
+  TEST_ASSERT_EQUAL_STRING("memorias.epub", next("casmurro.epub").c_str());
+  TEST_ASSERT_EQUAL_STRING("zebra.txt", next("novo.epub").c_str());
+  // Pasta só com coleções e um livro: sem próximo.
+  store::MemFileSystem one;
+  one.put("/books/x/a.txt", "a");
+  one.put("/books/b.txt", "b");
+  FolderListing f2(arena, sizeof arena, entries, 16);
+  f2.load(one, "/books");
+  TEST_ASSERT_EQUAL(-1, nextBookIndex(f2, "b.txt"));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_format);
@@ -317,5 +439,9 @@ int main(int, char**) {
   RUN_TEST(test_sort_title_uses_metadata_title);
   RUN_TEST(test_sort_scratch_limits);
   RUN_TEST(test_strip_book_extension);
+  RUN_TEST(test_catalog_read_mark);
+  RUN_TEST(test_catalog_read_mark_old_reader_view);
+  RUN_TEST(test_sort_sets_read_flag);
+  RUN_TEST(test_next_book_follows_current_order);
   return UNITY_END();
 }

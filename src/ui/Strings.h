@@ -36,6 +36,7 @@ constexpr const char* kSortTitle = "Ordenar por";
 constexpr const char* kSortByTitle = "Título";
 constexpr const char* kSortByRecent = "Recentes";
 constexpr const char* kSortByAuthor = "Autor";
+constexpr const char* kReadMark = "Lido";  // livro lido até o fim (issue #25), na 2ª linha da biblioteca
 
 // Leitura (RF-07..RF-10, RF-48)
 constexpr const char* kMenuTitle = "Menu";
@@ -54,6 +55,11 @@ constexpr const char* kPowerOffTitle = "Desligado";
 constexpr const char* kPowerOffText = "Para ligar, aperte o botão BOOT ou o RST da placa.";
 constexpr const char* kPercentFmt = "%u%%";
 constexpr const char* kOpening = "Abrindo...";
+
+// Fim do livro (issue #25)
+constexpr const char* kBookEndTitle = "Fim do livro";
+constexpr const char* kBookEndRestart = "Recomeçar";
+constexpr const char* kBookEndNext = "Próximo";
 
 // EPUB (fase 2c, issue #12): sumário, preparação do cache e capítulos indisponíveis (RF-17, RF-20)
 constexpr const char* kMenuToc = "Sumário";
@@ -204,7 +210,9 @@ constexpr const char* kBtnColorTest = "Teste de cores";
 constexpr const char* kBtnRecalibrate = "Recalibrar";
 constexpr const char* kBtnPrecision = "Teste de precisão";
 constexpr const char* kBtnAutoTurn = "Virada automática";
-constexpr const char* kNeedOpenBook = "Abra um livro antes (menu de leitura > Diagnóstico).";
+constexpr const char* kNeedOpenBook = "Abra um livro e entre por Ajustes > Sistema > Diagnóstico.";
+constexpr const char* kMoreLabel = "…";
+constexpr const char* kMoreHeapFmt = "+%u (comando heap)";
 constexpr const char* kAutoTurnRunning = "Virada automática: toque para parar";
 
 constexpr const char* kColorRed = "Vermelho";

@@ -10,6 +10,7 @@
 //   bm add | bm list | bm go <n> | bm del <n>   marcadores do livro aberto (fase 5)
 //   lib sort <recent|title|author> | lib list    ordem da biblioteca / itens da pasta atual (fase 5)
 // Os comandos de rede (wifi, net get, opds, recv, hora) são da Rede, o outro firmware: "APP rede" troca de app.
+//   fim                                  vai à última página do livro aberto (testar "Fim do livro" com tap)
 // Saída em linhas "CHAVE k=v ..." fáceis de copiar (docs/teste-hardware.md). A bancada roda no laço, bloqueando
 // até terminar (toques nesse intervalo são ignorados), não grava nada do estado de leitura (progresso,
 // last.txt) e, no fim, volta à tela e ao livro que estavam antes.
@@ -140,7 +141,7 @@ void App::serialTick(SerialScope scope) {
                          c.kind == diag::CmdKind::Sleep || c.kind == diag::CmdKind::Tap ||
                          c.kind == diag::CmdKind::Put || c.kind == diag::CmdKind::Font ||
                          c.kind == diag::CmdKind::Glyphs || c.kind == diag::CmdKind::Bookmark ||
-                         c.kind == diag::CmdKind::Library;
+                         c.kind == diag::CmdKind::Library || c.kind == diag::CmdKind::BookEnd;
     // Rede é o outro firmware (o Command de "wifi join" leva senha: apagado sem uso).
     const bool network = c.kind == diag::CmdKind::Wifi || c.kind == diag::CmdKind::NetGet ||
                          c.kind == diag::CmdKind::Opds || c.kind == diag::CmdKind::Recv ||
@@ -167,7 +168,7 @@ void App::runCommand(const diag::Command& c) {
       Serial.println(
           "comandos: bench <caminho> <n> [deslocamento] | benchb <caminho> <n> [deslocamento] | heap | irq | sleep "
           "| tap <x> <y> | shot | put <caminho> <bytes> <md5> | ldr | fonte <flash|ram> | glifos <rapido|lgfx> "
-          "| bm add|list|go <n>|del <n> | lib sort <recent|title|author> | lib list | help");
+          "| bm add|list|go <n>|del <n> | lib sort <recent|title|author> | lib list | fim | help");
       Serial.println("  bench: abre o livro (deslocamento 0 = inicio) e vira n paginas (n <= 65535); benchb volta n");
       Serial.println("  a bancada nao grava progresso nem last.txt e volta a tela anterior no fim");
       Serial.println("  irq: nivel do GPIO36 (PENIRQ do toque); sleep: o mesmo que \"Dormir\" no menu");
@@ -178,6 +179,7 @@ void App::runCommand(const diag::Command& c) {
       Serial.println("  glifos <rapido|lgfx>: desenho dos glifos da pagina (A/B; volta a rapido no boot)");
       Serial.println("  bm: marcadores do livro aberto (tela de leitura); n = numero na lista de bm list (1..)");
       Serial.println("  lib sort: ordem da biblioteca (gravada em biblioteca.ordem); lib list: itens da pasta atual");
+      Serial.println("  fim: vai a ultima pagina do livro aberto; avancar (tap 200 160) abre a tela Fim do livro");
       Serial.println("  OTA: PING | OTA <bytes> <md5> [leitor|rede] | REBOOT | APP leitor|rede (tools/ota/serial_ota.py)");
       Serial.println("  wifi/net/opds/recv/hora: so na Rede (APP rede)");
       return;
@@ -208,6 +210,9 @@ void App::runCommand(const diag::Command& c) {
       return;
     case diag::CmdKind::Library:
       runLibrary(c);
+      return;
+    case diag::CmdKind::BookEnd:
+      runBookEnd();
       return;
     case diag::CmdKind::Heap:
       printHeap();
@@ -349,6 +354,7 @@ void App::restoreAfterBench(Screen prevScreen, const char* prevPath, reader::Pos
   }
   switch (prevScreen) {
     case Screen::Reader:
+    case Screen::BookEnd:  // volta à página (a última) do livro reaberto
       if (!reopened) goLibrary();
       break;
     case Screen::Library:
@@ -385,6 +391,7 @@ const char* App::screenName() const {
     case Screen::Message: return "mensagem";
     case Screen::AutoTurn: return "virada_automatica";
     case Screen::Settings: return "configuracoes";
+    case Screen::BookEnd: return "fim_do_livro";
   }
   return "?";
 }
@@ -425,6 +432,7 @@ void App::drawForCapture(uint8_t band) {
     case Screen::Message: message_.draw(); break;
     case Screen::NoCard: noCard_.draw(); break;
     case Screen::Settings: settingsScreen_.draw(); break;
+    case Screen::BookEnd: bookEnd_.draw(); break;
     case Screen::None: g.fillScreen(TFT_BLACK); break;
   }
 }
@@ -649,6 +657,23 @@ void App::runLibrary(const diag::Command& c) {
   }
   Serial.printf("LIB fim pasta=\"%s\" ordem=%s n=%u\n", library_.folder(),
                 store::librarySortName(settings_.librarySort), unsigned(library_.count()));
+}
+
+// ---- fim: última página do livro aberto (issue #25) -----------------------------------------------------------
+//   FIM ok cap=<c> off=<o> | FIM erro=<motivo>. Depois, "tap 200 160" avança e abre a tela "Fim do livro".
+void App::runBookEnd() {
+  if (screen_ != Screen::Reader || !reader_.isOpen()) {
+    Serial.printf("FIM erro=sem_livro tela=%s\n", screenName());
+    return;
+  }
+  const Status st = reader_.goToEnd();
+  if (st != Status::Ok) {
+    Serial.printf("FIM erro=cartao status=%u\n", unsigned(st));
+    navigate(ui::Nav::CardError, millis());
+    return;
+  }
+  const reader::Position p = reader_.position();
+  Serial.printf("FIM ok cap=%u off=%lu\n", unsigned(p.chapter), (unsigned long)p.offset);
 }
 
 void App::printLdr() {

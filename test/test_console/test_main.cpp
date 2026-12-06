@@ -313,6 +313,15 @@ static void test_clock_command() {
   TEST_ASSERT_FALSE(parseCommand("hora 99999999999", c));
 }
 
+static void test_book_end_command() {
+  Command c;
+  TEST_ASSERT_TRUE(parseCommand("fim", c));
+  TEST_ASSERT_EQUAL(static_cast<int>(CmdKind::BookEnd), static_cast<int>(c.kind));
+  TEST_ASSERT_TRUE(parseCommand("  fim  ", c));
+  TEST_ASSERT_EQUAL(static_cast<int>(CmdKind::BookEnd), static_cast<int>(c.kind));
+  TEST_ASSERT_FALSE(parseCommand("fim 3", c));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_line_reader_splits_on_cr_lf);
@@ -334,5 +343,6 @@ int main(int, char**) {
   RUN_TEST(test_bookmark_commands);
   RUN_TEST(test_library_commands);
   RUN_TEST(test_clock_command);
+  RUN_TEST(test_book_end_command);
   return UNITY_END();
 }

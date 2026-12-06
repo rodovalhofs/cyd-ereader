@@ -207,6 +207,7 @@ const PT = {
   "guide.zNext": "Próxima página",
   "guide.r1": "Terço direito: próxima página. Terço esquerdo: página anterior. Meio: menu de leitura.",
   "guide.r3": 'O aparelho guarda o ponto de cada livro, mesmo depois de <span class="cyd-btn" translate="no" lang="pt-BR">Desligar</span>.',
+  "guide.r4": 'Na última página, tocar para avançar abre <span class="cyd-title" translate="no" lang="pt-BR">Fim do livro</span>, marca o livro como lido (“Lido” na biblioteca) e oferece <span class="cyd-btn" translate="no" lang="pt-BR">Recomeçar</span>, <span class="cyd-btn" translate="no" lang="pt-BR">Próximo</span> (o livro seguinte da pasta), <span class="cyd-btn" translate="no" lang="pt-BR">Biblioteca</span> e <span class="cyd-btn" translate="no" lang="pt-BR">Voltar</span>.',
   "guide.menuTitle": "No menu de leitura",
   "guide.mHead": "A linha de cima mostra quanto você já leu e onde está: “14% · capítulo” no EPUB, o percentual e o nome do arquivo no TXT.",
   "guide.mBright": '<span class="cyd-btn" translate="no" lang="pt-BR">Brilho</span>: barra de brilho.',

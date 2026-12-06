@@ -28,6 +28,7 @@ enum class CmdKind : uint8_t {
   Bookmark,  // bm add | list | go N | del N (fase 5)
   Library,   // lib sort recent|title|author | lib list (fase 5)
   Clock,     // hora [<epoch UTC>] (fase 5: testar o relógio do menu antes do NTP)
+  BookEnd,   // fim: vai à última página do livro aberto (issue #25: testar a tela de fim do livro)
   Unknown
 };
 
@@ -94,6 +95,7 @@ struct Command {
 //   bm add | bm list | bm go <n> | bm del <n>   marcadores do livro aberto (n = número da lista, 1..)
 //   lib sort <recent|title|author> | lib list    ordem da biblioteca / itens da pasta atual, na ordem
 //   hora [<epoch>]                        mostra / acerta o relógio do sistema (UTC; some no próximo boot)
+//   fim                                   vai à última página do livro aberto (depois, "tap" para avançar)
 // O caminho pode ter espaços (os números são lidos do fim da linha) ou vir entre aspas.
 // false em erro de sintaxe (kind = Unknown para comando desconhecido). Linha vazia -> true, kind None.
 bool parseCommand(const char* line, Command& out);
