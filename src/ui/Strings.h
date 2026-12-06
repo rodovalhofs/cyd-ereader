@@ -210,7 +210,9 @@ constexpr const char* kBtnColorTest = "Teste de cores";
 constexpr const char* kBtnRecalibrate = "Recalibrar";
 constexpr const char* kBtnPrecision = "Teste de precisão";
 constexpr const char* kBtnAutoTurn = "Virada automática";
-constexpr const char* kNeedOpenBook = "Abra um livro antes (menu de leitura > Diagnóstico).";
+constexpr const char* kNeedOpenBook = "Abra um livro e entre por Ajustes > Sistema > Diagnóstico.";
+constexpr const char* kMoreLabel = "…";
+constexpr const char* kMoreHeapFmt = "+%u (comando heap)";
 constexpr const char* kAutoTurnRunning = "Virada automática: toque para parar";
 
 constexpr const char* kColorRed = "Vermelho";
