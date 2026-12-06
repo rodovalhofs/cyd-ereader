@@ -9,7 +9,10 @@ PowerState PowerPolicy::onActivity(uint32_t nowMs) {
 }
 
 PowerState PowerPolicy::tick(uint32_t nowMs) {
-  uint32_t idle = nowMs - lastActivityMs_;  // overflow de uint32 seguro
+  // Diferença com sinal: segura no estouro do uint32 e, se nowMs for de antes da última atividade (o App lê
+  // millis() no início da volta e o toque marca atividade depois), conta como zero em vez de ~49 dias.
+  const int32_t delta = int32_t(nowMs - lastActivityMs_);
+  const uint32_t idle = delta < 0 ? 0u : uint32_t(delta);
   PowerState target = PowerState::Active;
   if (cfg_.sleepAfterMs && idle >= cfg_.sleepAfterMs) target = PowerState::DeepSleep;
   else if (cfg_.offAfterMs && idle >= cfg_.offAfterMs) target = PowerState::ScreenOff;
