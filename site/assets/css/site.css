@@ -289,6 +289,8 @@ h3.h3 { font: var(--md-sys-typescale-title-medium); }
   background: var(--cyd-page);
   image-rendering: pixelated; /* escala inteira: o texto de pixel continua nítido em HiDPI e no zoom */
 }
+/* Contorno de 1 px fora do bezel: no tema escuro, a tela Escuro e o bezel preto não somem no fundo. */
+.shot img, .shot__img, .cyd-screen, .cyd-menu { box-shadow: 0 0 0 1px var(--md-sys-color-outline-variant); }
 .shot--2x { --cyd-shot: 480px; }
 .shot figcaption {
   font: var(--md-sys-typescale-body-medium);
@@ -494,6 +496,37 @@ h3.h3 { font: var(--md-sys-typescale-title-medium); }
 }
 .tapzones__labels > span { padding: 2px 4px; }
 .tapzones__labels > span + span { border-inline-start: 2px dashed var(--md-sys-color-outline-variant); }
+
+/* Réplica da janela de progresso da 1ª abertura de um EPUB (ReaderScreen::drawProgress, tema Clássico):
+ * janela de 208 × 112 em (16, 104) da tela de 240 × 320, barra de título de 28 px, barra de progresso
+ * vazia (na etapa "livro" o firmware não informa percentual). O comando de captura só responde depois
+ * que a preparação termina, então esta tela não tem captura. */
+.cyd-screen {
+  position: relative;
+  box-sizing: content-box;
+  width: var(--cyd-shot);
+  height: calc(var(--cyd-shot) * 4 / 3);
+  border: var(--cyd-bezel) solid var(--cyd-dark);
+  border-radius: 2px;
+  background: var(--cyd-page);
+  color: #000;
+  font: 400 15px/1.2 var(--md-ref-typeface-plain);
+}
+.cyd-progress {
+  position: absolute;
+  inset-inline-start: 16px;
+  top: 104px;
+  box-sizing: border-box;
+  width: 208px;
+  height: 112px;
+  border: 1px solid #000;
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: 3px 3px 0 #929292;
+}
+.cyd-progress__title { display: flex; align-items: center; height: 28px; padding: 0 8px; background: var(--cyd-titlebar); color: #fff; border-radius: 3px 3px 0 0; }
+.cyd-progress p { margin: 0; padding: 13px 13px 0; font-size: 12px; line-height: 1.3; color: #7b7d7b; }
+.cyd-progress__bar { position: absolute; inset-inline: 15px; bottom: 13px; height: 12px; box-sizing: border-box; border: 1px solid #000; }
 
 /* Réplica do menu de leitura (firmware 0.6.0) em HTML */
 .cyd-menu {

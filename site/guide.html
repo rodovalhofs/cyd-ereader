@@ -182,8 +182,14 @@
         </div>
         <div class="shots shots--strip" role="region" tabindex="0" aria-label="Device messages" data-i18n-attr="aria-label=guide.msgShots">
           <figure class="shot">
-            <img src="img/device/preparing.png" width="240" height="320" loading="lazy" decoding="async" alt="The message Preparando o livro... with a progress bar" data-i18n-attr="alt=guide.altPreparing">
-            <figcaption data-i18n="guide.capPreparing">First open</figcaption>
+            <div class="cyd-screen" role="img" aria-label="A window titled Preparando o livro..., with the hint Só na primeira vez: depois abre na hora. and a progress bar" data-i18n-attr="aria-label=guide.altPreparing">
+              <div class="cyd-progress" aria-hidden="true" translate="no" lang="pt-BR">
+                <div class="cyd-progress__title">Preparando o livro...</div>
+                <p>Só na primeira vez: depois abre na hora.</p>
+                <div class="cyd-progress__bar"></div>
+              </div>
+            </div>
+            <figcaption data-i18n="guide.capPreparing">First open (redrawn from firmware 0.6.0)</figcaption>
           </figure>
           <figure class="shot">
             <img src="img/device/msg-drm.png" width="240" height="320" loading="lazy" decoding="async" alt="A dialog: Não foi possível abrir. Livro protegido por DRM, não suportado. OK" data-i18n-attr="alt=guide.altDrm">
