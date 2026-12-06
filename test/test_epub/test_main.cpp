@@ -574,7 +574,7 @@ std::vector<Case> loadManifest() {
 
 void test_corpus_outcomes_match_manifest() {
   auto cases = loadManifest();
-  TEST_ASSERT_EQUAL(59, cases.size());
+  TEST_ASSERT_EQUAL(60, cases.size());
   int abrir = 0, degradado = 0, rejeitar = 0;
   size_t peakFlow = 0;
   for (auto& c : cases) {
@@ -617,7 +617,7 @@ void test_corpus_outcomes_match_manifest() {
            failedChapters, degradedFlags);
   }
   printf("ABRIR %d / DEGRADADO %d / REJEITAR %d; maior fluxo %u bytes\n", abrir, degradado, rejeitar, static_cast<unsigned>(peakFlow));
-  TEST_ASSERT_EQUAL(26, abrir);
+  TEST_ASSERT_EQUAL(27, abrir);
   TEST_ASSERT_EQUAL(20, degradado);
   TEST_ASSERT_EQUAL(13, rejeitar);
 }

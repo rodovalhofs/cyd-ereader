@@ -56,7 +56,14 @@ enum ChapterFlag : uint16_t {
   kFlagDepthClipped = 1u << 4,     // aninhamento além do limite: excesso achatado
   kFlagTranscoded = 1u << 5,       // declarado ISO-8859-1/windows-1252: convertido para UTF-8
   kFlagSourceCorrupt = 1u << 6,    // DEFLATE inválido no meio: fluxo parcial
+  kFlagImageOnly = 1u << 7,        // só imagem(ns), nenhum texto (ex.: a página da capa): o leitor não mostra
+                                   // "[imagem]" sozinho — capa no 1º item, senão pula o capítulo
 };
+
+// Âncoras (#fragmento do sumário, fase 2c): hash FNV-1a 32 do id/name do elemento, igual ao do fragmento do
+// href (sem '#', %XX decodificado). 0 fica reservado para "sem fragmento".
+constexpr uint32_t kNoAnchor = 0xFFFFFFFFu;  // âncora pedida e não encontrada no capítulo
+uint32_t anchorHash(const char* s, size_t n);
 
 struct FlowHeader {
   uint8_t version = 0;

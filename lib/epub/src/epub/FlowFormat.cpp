@@ -13,6 +13,15 @@ uint32_t get32(const uint8_t* p) {
 }
 }  // namespace
 
+uint32_t anchorHash(const char* s, size_t n) {
+  uint32_t h = 2166136261u;
+  for (size_t i = 0; i < n; ++i) {
+    h ^= static_cast<uint8_t>(s[i]);
+    h *= 16777619u;
+  }
+  return h == 0 ? 1u : h;
+}
+
 void writeFlowHeader(const FlowHeader& h, uint8_t out[kFlowHeaderSize]) {
   out[0] = 'C';
   out[1] = 'Y';

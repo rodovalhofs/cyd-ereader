@@ -183,8 +183,8 @@ struct Book {
   cyd::epub::BookInfo info{};
   cyd::epub::IndexResult res{};
   bool created = false;
-  explicit Book(const std::string& name) {
-    fs.put("/books/b.epub", readAll("test/fixtures/epub/" + name));
+  explicit Book(const std::string& name, bool fullPath = false) {
+    fs.put("/books/b.epub", readAll(fullPath ? name : "test/fixtures/epub/" + name));
     epub = fs.open("/books/b.epub", cyd::store::OpenMode::Read);
     TEST_ASSERT_NOT_NULL(epub.get());
     res = cyd::epub::ensureIndex(fs, kId, *epub, W().ws, W().win(), info, created);
@@ -650,7 +650,7 @@ void test_corpus_layout_roundtrip() {
   const Params p = screen();
   cyd::hyphen::LiangHyphenator pt(cyd::hyphen::patternsForLanguage("pt"));
   auto cases = loadManifest();
-  TEST_ASSERT_EQUAL(59, cases.size());
+  TEST_ASSERT_EQUAL(60, cases.size());
   size_t chapters = 0, pages = 0;
   for (const Case& c : cases) {
     if (c.category == "REJEITAR") continue;
@@ -844,6 +844,158 @@ void test_turn_reads_bounded() {
   TEST_ASSERT_TRUE_MESSAGE(read <= 2 * covered + 16384, "janela relendo o arquivo demais");
 }
 
+// ---- sumário: âncoras (#fragmento) e entrada corrente ------------------------------------------------------
+std::vector<cyd::epub::TocEntry> tocOf(Book& bk) {
+  char path[cyd::store::kBookPathMax];
+  cyd::store::bookIndexPath(kId, path);
+  auto f = bk.fs.open(path, cyd::store::OpenMode::Read);
+  cyd::epub::BookIndex bi;
+  cyd::epub::BookInfo info;
+  ASSERT_OK(bi.open(*f, info));
+  std::vector<cyd::epub::TocEntry> v;
+  ASSERT_OK(bi.forEachToc(
+      [](const cyd::epub::TocEntry& e, void* p) {
+        static_cast<std::vector<cyd::epub::TocEntry>*>(p)->push_back(e);
+        return true;
+      },
+      &v));
+  return v;
+}
+
+int32_t locate(Book& bk, uint16_t ch, uint32_t pos) {
+  std::vector<cyd::epub::Anchor> a(cyd::epub::kMaxAnchors);
+  uint16_t n = 0;
+  ASSERT_OK(cyd::epub::loadAnchors(bk.fs, kId, ch, a.data(), uint16_t(a.size()), n));
+  char path[cyd::store::kBookPathMax];
+  cyd::store::bookIndexPath(kId, path);
+  auto f = bk.fs.open(path, cyd::store::OpenMode::Read);
+  cyd::epub::BookIndex bi;
+  cyd::epub::BookInfo info;
+  ASSERT_OK(bi.open(*f, info));
+  return cyd::epub::locateToc(bi, ch, pos, a.data(), n);
+}
+
+// Salto pelo sumário: a página aberta na âncora e as primeiras linhas dela.
+struct Jump {
+  Offset start = 0;
+  std::vector<std::string> lines;
+};
+Jump jumpTo(Book& bk, const cyd::epub::TocEntry& e, const Hyphenator& hy, bool exact = true) {
+  uint32_t off = 0;
+  ASSERT_OK(cyd::epub::anchorOffset(bk.fs, kId, e.spineIndex, e.fragment, off));
+  Flow fl(bk.flw(e.spineIndex));
+  ASSERT_OK(fl.flow->open());
+  const Params p = screen();
+  cyd::reader::ReaderSession s(*fl.flow, font().metrics, p, hy);
+  ASSERT_OK(s.openAt(off));
+  Jump j;
+  j.start = s.page().start;
+  if (exact) TEST_ASSERT_EQUAL_UINT32_MESSAGE(off, j.start, e.title);  // a página COMEÇA na âncora
+  else TEST_ASSERT_TRUE_MESSAGE(j.start <= off, e.title);               // ... ou na linha dela
+  for (uint16_t i = 0; i < s.page().count && i < 3; ++i) j.lines.push_back(lineUtf8(*fl.flow, s.page().lines[i]));
+  return j;
+}
+
+void test_toc_anchor_starts_page_at_chapter_title() {
+  Book bk("v24_ancoras_em_titulos.epub");
+  ASSERT_OK(bk.res.status);
+  TEST_ASSERT_EQUAL(3, bk.info.spineCount);
+  for (uint16_t ch = 0; ch < bk.info.spineCount; ++ch) ASSERT_OK(bk.build(ch).status);
+  auto toc = tocOf(bk);
+  TEST_ASSERT_EQUAL(8, toc.size());
+  struct Want {
+    const char* first;
+    const char* second;
+  } want[] = {{"I", "Do título."},    {"II", "Do livro."},  {"III", "A denúncia."}, {"Capítulo IV", nullptr},
+              {"Capítulo V", nullptr}, {"Capítulo VI", nullptr}};
+  for (size_t k = 0; k < 6; ++k) {
+    const Jump j = jumpTo(bk, toc[k], gNoHyph);
+    TEST_ASSERT_TRUE(j.lines.size() >= 2);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE(want[k].first, j.lines[0].c_str(), toc[k].title);
+    if (want[k].second) TEST_ASSERT_EQUAL_STRING_MESSAGE(want[k].second, j.lines[1].c_str(), toc[k].title);
+    // Na página aberta pelo salto, a entrada corrente do sumário é a do salto.
+    TEST_ASSERT_EQUAL_INT32_MESSAGE(int32_t(k), locate(bk, toc[k].spineIndex, j.start), toc[k].title);
+  }
+  const Jump mid = jumpTo(bk, toc[6], gNoHyph, false);  // âncora no meio do parágrafo: a página começa na linha dela
+  TEST_ASSERT_TRUE(mid.lines[0].find("deste") != std::string::npos);
+  uint32_t off = 0;
+  TEST_ASSERT_EQUAL(int(Status::NotFound), int(cyd::epub::anchorOffset(bk.fs, kId, 2, toc[7].fragment, off)));
+  // Entrada corrente: na capa, nenhuma; no início do arquivo 2 (continuação do capítulo II), "Do livro.".
+  TEST_ASSERT_EQUAL_INT32(-1, locate(bk, 0, 0));
+  TEST_ASSERT_EQUAL_INT32(1, locate(bk, 2, 0));
+  TEST_ASSERT_EQUAL_INT32(-1, locate(bk, 1, 0));  // antes do 1º caractere (a 1ª página começa nele)
+  // Sem o .anc (cache de antes desta versão), o capítulo não está pronto: reconverte.
+  cyd::epub::SpineItem it;
+  ASSERT_OK(cyd::epub::spineItemOf(bk.fs, kId, 1, it));
+  TEST_ASSERT_TRUE(cyd::epub::chapterReady(bk.fs, kId, 1, it));
+  char anc[cyd::store::kBookPathMax];
+  cyd::store::chapterAnchorPath(kId, cyd::epub::kFlowVersion, 1, anc);
+  TEST_ASSERT_TRUE(bk.fs.remove(anc));
+  TEST_ASSERT_FALSE(cyd::epub::chapterReady(bk.fs, kId, 1, it));
+}
+
+void test_image_only_chapter_is_flagged() {
+  Book bk("v24_ancoras_em_titulos.epub");
+  ASSERT_OK(bk.res.status);
+  auto r0 = bk.build(0);  // capa: <div><img alt="Capa"/></div>
+  ASSERT_OK(r0.status);
+  TEST_ASSERT_TRUE(r0.flags & cyd::epub::kFlagImageOnly);
+  auto r1 = bk.build(1);
+  ASSERT_OK(r1.status);
+  TEST_ASSERT_FALSE(r1.flags & cyd::epub::kFlagImageOnly);
+  // v22: imagem no meio do texto não é "só imagem".
+  Book f("v22_formatacao_rf14.epub");
+  for (uint16_t ch = 0; ch < f.info.spineCount; ++ch) {
+    auto r = f.build(ch);
+    ASSERT_OK(r.status);
+    TEST_ASSERT_FALSE(r.flags & cyd::epub::kFlagImageOnly);
+  }
+}
+
+// O EPUB real que falhou na placa (Dom Casmurro, Gutenberg #55752) — fora do repositório: só roda se existir.
+void test_toc_on_real_dom_casmurro_if_present() {
+  const char* path = "P:/Projetos/cyd-downloads/epub-real/dom-casmurro.epub";
+  if (!std::filesystem::exists(std::filesystem::u8path(path))) TEST_IGNORE_MESSAGE("dom-casmurro.epub ausente");
+  Book bk(std::string(path), true);
+  ASSERT_OK(bk.res.status);
+  for (uint16_t ch = 0; ch < bk.info.spineCount; ++ch) ASSERT_OK(bk.build(ch).status);
+  auto c0 = bk.build(0);
+  TEST_ASSERT_TRUE(c0.flags & cyd::epub::kFlagImageOnly);  // a capa
+  cyd::hyphen::LiangHyphenator pt(cyd::hyphen::patternsForLanguage("pt"));
+  auto toc = tocOf(bk);
+  size_t checked = 0;
+  for (size_t k = 0; k < toc.size(); ++k) {
+    if (!toc[k].fragment) continue;
+    const Jump j = jumpTo(bk, toc[k], pt);
+    // O título do sumário está nas primeiras linhas da página (depois do número do capítulo, se houver).
+    std::string head;
+    for (auto& l : j.lines) head += l + " ";
+    const std::string t(toc[k].title);
+    const std::string want = t.substr(0, t.size() < 10 ? t.size() : 10);
+    if (head.find(want) == std::string::npos) std::printf("salto %u '%s' -> '%s'\n", unsigned(k), toc[k].title, head.c_str());
+    TEST_ASSERT_TRUE_MESSAGE(head.find(want) != std::string::npos, toc[k].title);
+    // Entrada corrente = a do salto (ou uma posterior com a MESMA âncora: título do livro + 1º capítulo).
+    const int32_t cur = locate(bk, toc[k].spineIndex, j.start);
+    TEST_ASSERT_TRUE_MESSAGE(cur >= int32_t(k), toc[k].title);
+    uint32_t curOff = 0;
+    ASSERT_OK(cyd::epub::anchorOffset(bk.fs, kId, toc[cur].spineIndex, toc[cur].fragment, curOff));
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(toc[k].spineIndex, toc[cur].spineIndex, toc[k].title);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(j.start, curOff, toc[k].title);
+    if (std::strstr(toc[k].title, "Mil padre-nossos"))
+      std::printf("'%s' -> 1a linha '%s', 2a '%s'\n", toc[k].title, j.lines[0].c_str(), j.lines[1].c_str());
+    ++checked;
+  }
+  std::printf("dom casmurro: %u entradas conferidas de %u\n", unsigned(checked), unsigned(toc.size()));
+  TEST_ASSERT_TRUE(checked > 100);
+  // Lendo o capítulo I (logo depois do cabeçalho): a entrada corrente é a do capítulo I, não a última do arquivo.
+  for (size_t k = 0; k < 4; ++k) {
+    const Jump jk = jumpTo(bk, toc[k], pt);
+    std::printf("  [%u] '%s' spine=%u inicio=%u 1a='%s' corrente=%d\n", unsigned(k), toc[k].title,
+                unsigned(toc[k].spineIndex),
+                unsigned(jk.start), jk.lines[0].c_str(), int(locate(bk, toc[k].spineIndex, jk.start)));
+  }
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_items_carry_block_kind_continuation_and_style);
@@ -860,5 +1012,8 @@ int main(int, char**) {
   RUN_TEST(test_block_styles_in_layout_and_page_text);
   RUN_TEST(test_liang_hyphenation_in_layout);
   RUN_TEST(test_turn_reads_bounded);
+  RUN_TEST(test_toc_anchor_starts_page_at_chapter_title);
+  RUN_TEST(test_image_only_chapter_is_flagged);
+  RUN_TEST(test_toc_on_real_dom_casmurro_if_present);
   return UNITY_END();
 }

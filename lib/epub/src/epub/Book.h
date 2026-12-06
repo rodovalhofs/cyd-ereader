@@ -73,7 +73,8 @@ struct SpineItem {
 
 struct TocEntry {
   uint16_t spineIndex;
-  uint8_t level;  // 0 = topo
+  uint8_t level;      // 0 = topo
+  uint32_t fragment;  // anchorHash do #fragmento do href; 0 = sem fragmento (início do capítulo)
   char title[kMaxTocTitle];
 };
 
@@ -89,12 +90,22 @@ struct IndexScratch {
   char tocHref[kMaxPath];  // href da entrada de sumário em análise
 };
 
+// Âncoras procuradas na conversão de um capítulo: os fragmentos do sumário que apontam para ele (BookCache
+// preenche want/n antes de converter; o conversor devolve off[i] = deslocamento no fluxo ou kNoAnchor).
+constexpr uint16_t kMaxAnchors = 256;
+struct AnchorScratch {
+  uint32_t want[kMaxAnchors];
+  uint32_t off[kMaxAnchors];
+  uint16_t n = 0;
+};
+
 struct Workspace {
   inflate::Inflater inflater;
   zip::Archive zip;
   xml::Tokenizer xml;
   ChapterConverter converter;
   IndexScratch index;  // não divide memória com o conversor (union com objeto polimórfico = risco por ~1 KB)
+  AnchorScratch anchors;
 };
 
 // Indexa o livro e grava o índice em idxOut (aberto para escrita na posição 0; o chamador usa troca segura).

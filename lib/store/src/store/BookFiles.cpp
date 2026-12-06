@@ -159,6 +159,16 @@ void chapterFlowPath(BookId id, uint32_t flowVersion, uint16_t chapter, char out
   flowDirPath(id, flowVersion, dir);
   std::snprintf(out, kBookPathMax, "%s/ch%04u.flw", dir, static_cast<unsigned>(chapter));
 }
+void chapterAnchorPath(BookId id, uint32_t flowVersion, uint16_t chapter, char out[kBookPathMax]) {
+  char dir[kBookPathMax];
+  flowDirPath(id, flowVersion, dir);
+  std::snprintf(out, kBookPathMax, "%s/ch%04u.anc", dir, static_cast<unsigned>(chapter));
+}
+void bookCoverPath(BookId id, char out[kBookPathMax]) {
+  char dir[kBookPathMax];
+  bookDirPath(id, dir);
+  std::snprintf(out, kBookPathMax, "%s/cover.jpg", dir);
+}
 void tempPathOf(const char* path, char* out, size_t cap) { std::snprintf(out, cap, "%s.tmp", path); }
 
 Status commitTemp(FileSystem& fs, const char* tmp, const char* path) {

@@ -80,6 +80,10 @@ const xml::Attr* findAttr(const xml::Attr* attrs, size_t n, const char* name) {
   return nullptr;
 }
 
+constexpr uint32_t kAnchorPending = 0xFFFFFFFEu;
+bool isHeading(BlockType t) { return t >= BlockType::H1 && t <= BlockType::H6; }
+constexpr uint16_t kShortHeading = 16;  // bytes de texto do "número do capítulo" que acompanha o título
+
 size_t seqLen(uint8_t b) { return b >= 0xC2 && b <= 0xDF ? 2 : b >= 0xE0 && b <= 0xEF ? 3 : b >= 0xF0 && b <= 0xF4 ? 4 : 1; }
 bool isCont(uint8_t b) { return (b & 0xC0) == 0x80; }
 bool isSpace(char32_t c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f'; }
@@ -113,6 +117,12 @@ bool ChapterConverter::begin(store::File& out, xml::Tokenizer& xml, uint32_t sou
   blockType_ = BlockType::Paragraph;
   ioError_ = decided_ = latin1_ = blockOpen_ = pendingSpace_ = pendingBreak_ = resume_ = listPrefix_ = false;
   listNumber_ = 0;
+  for (uint16_t i = 0; i < anchorN_; ++i) anchorOff_[i] = kNoAnchor;
+  anchorsPending_ = 0;
+  headStart_ = 0;
+  headLen_ = 0;
+  textChars_ = 0;
+  prevHeading_ = blockCont_ = sawImage_ = false;
   FlowHeader h;
   h.version = kFlowVersion;
   h.sourceCrc = sourceCrc;
@@ -200,6 +210,12 @@ Status ChapterConverter::finish(uint16_t extraFlags) {
   flags_ |= extraFlags;
   breakBlock();
   flushOut();
+  if (textChars_ == 0 && sawImage_) flags_ |= kFlagImageOnly;
+  if (anchorsPending_) {  // âncora depois do último texto: sem destino (o salto vai ao início do capítulo)
+    for (uint16_t i = 0; i < anchorN_; ++i)
+      if (anchorOff_[i] == kAnchorPending) anchorOff_[i] = kNoAnchor;
+    anchorsPending_ = 0;
+  }
   if (!ioError_) {
     FlowHeader h;
     h.version = kFlowVersion;
@@ -257,6 +273,8 @@ void ChapterConverter::openBlock(bool continuation) {
   blockOpen_ = true;
   blockBytes_ = 0;
   emittedStyle_ = 0;
+  blockCont_ = continuation;
+  if (!continuation && !isHeading(t)) prevHeading_ = false;
   pendingSpace_ = pendingBreak_ = resume_ = false;
   if (!continuation && listPrefix_) {
     listPrefix_ = false;
@@ -290,6 +308,10 @@ void ChapterConverter::placeholder(BlockType t, const char* alt, size_t altLen) 
   blockOpen_ = true;
   blockBytes_ = 0;
   emittedStyle_ = 0;
+  blockCont_ = false;
+  prevHeading_ = false;
+  if (anchorsPending_) resolveAnchors(static_cast<uint32_t>(kFlowHeaderSize + body_));
+  if (t == BlockType::Image) sawImage_ = true;
   if (t == BlockType::Rule) {
     for (const char* s = "* * *"; *s; ++s) putCp(static_cast<char32_t>(*s));
   } else {
@@ -370,9 +392,34 @@ void ChapterConverter::popTo(int idx) {
   recache();
 }
 
+// ----------------------------------------------- âncoras -------------------------------------------------
+void ChapterConverter::noteAnchors(const char* name, const xml::Attr* attrs, size_t count) {
+  const bool isA = ieq(xml::localName(name), "a");
+  for (size_t k = 0; k < count; ++k) {
+    const char* an = xml::localName(attrs[k].name);
+    if (!ieq(an, "id") && !(isA && ieq(an, "name"))) continue;
+    const uint32_t h = anchorHash(attrs[k].value, attrs[k].valueLen);
+    for (uint16_t i = 0; i < anchorN_; ++i) {
+      if (want_[i] == h && anchorOff_[i] == kNoAnchor) {
+        anchorOff_[i] = kAnchorPending;
+        ++anchorsPending_;
+      }
+    }
+  }
+}
+
+void ChapterConverter::resolveAnchors(uint32_t at) {
+  for (uint16_t i = 0; i < anchorN_ && anchorsPending_; ++i) {
+    if (anchorOff_[i] != kAnchorPending) continue;
+    anchorOff_[i] = at;
+    --anchorsPending_;
+  }
+}
+
 // ----------------------------------------------- eventos XML ---------------------------------------------
 void ChapterConverter::startElement(const char* name, const xml::Attr* attrs, size_t count) {
   flushCarry();
+  if (anchorN_ && !skip_) noteAnchors(name, attrs, count);
   const Tag t = classify(name);
   if (t >= kBr) {  // vazio
     if (skip_) return;
@@ -513,6 +560,19 @@ void ChapterConverter::codepoint(char32_t cp) {
     putByte(static_cast<uint8_t>(0x40 | styleCache_));
     emittedStyle_ = styleCache_;
   }
+  const uint32_t at = static_cast<uint32_t>(kFlowHeaderSize + body_);
+  uint32_t target = at;
+  const bool heading = isHeading(blockType_);
+  if (blockBytes_ == 0 && !blockCont_ && heading) {  // 1º caractere de um título
+    // Logo depois de um título curto (o número do capítulo: "XX", "Capítulo 3"), a âncora vale do início dele.
+    if (prevHeading_ && headLen_ <= kShortHeading) target = headStart_;
+    headStart_ = at;
+    headLen_ = 0;
+    prevHeading_ = true;
+  }
+  if (anchorsPending_) resolveAnchors(target);
+  ++textChars_;
   putCp(cp);
+  if (heading) headLen_ = static_cast<uint16_t>(headLen_ + utf8Len(cp));
 }
 }  // namespace cyd::epub

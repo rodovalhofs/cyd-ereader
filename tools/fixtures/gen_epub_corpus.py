@@ -1099,6 +1099,40 @@ def _():
     return b.zip()
 
 
+@case("v24_ancoras_em_titulos.epub", ABRIR,
+      "Estilo Project Gutenberg: capa só com <img> no 1º item do spine; vários capítulos por arquivo; arquivo que "
+      "começa no meio de um capítulo; âncoras do NCX em <h4 id>, <h2><a id></a>, <a id> antes do <h2> e "
+      "<span id> dentro do <h2>, com o número do capítulo num <h5> logo antes do título.",
+      "Abre; a página da capa mostra a capa (nunca \"[imagem]\" sozinho); cada entrada do sumário abre a página "
+      "que COMEÇA no título do capítulo (com o <h5> do número, se houver).")
+def _():
+    b = Book(version=2, cover="jpeg", chapters=2)
+    p = [esc(x) for x in PARAGRAPHS]
+    one = "\n".join([
+        '<h5><a id="I">I</a></h5>', '<h4 id="pg1">Do título.</h4>', f"<p>{p[0]}</p>", f"<p>{p[1]}</p>",
+        f"<p>{p[2]}</p>", '<hr class="chap"/>',
+        '<h5><a id="II">II</a></h5>', '<h4 id="pg2">Do livro.</h4>', f"<p>{p[3]}</p>", f"<p>{p[4]}</p>",
+        f"<p>{p[5]}</p>",
+    ])
+    two = "\n".join([
+        f"<p>—Continuação do capítulo II, no começo do arquivo. {p[6]}</p>", f"<p>{p[7]}</p>",
+        '<hr class="chap"/>', '<h5><a id="III">III</a></h5>', '<h4 id="pg3">A denúncia.</h4>', f"<p>{p[0]}</p>",
+        f"<p>{p[1]}</p>",
+        '<h2><a id="c4"></a>Capítulo IV</h2>', f"<p>{p[2]}</p>", f"<p>{p[3]}</p>",
+        '<a id="c5"></a>', '<h2>Capítulo V</h2>', f"<p>{p[4]}</p>",
+        '<h2><span id="c6">Capítulo VI</span></h2>', f"<p>{p[5]}</p>",
+        '<p>No meio <span id="m7">deste</span> parágrafo.</p>',
+    ])
+    b.put(b.ch(1), xhtml("Do título.", one, 2).encode())
+    b.put(b.ch(2), xhtml("Continuação", two, 2).encode())
+    toc = [TocNode("Do título.", "capitulo01.xhtml#pg1"), TocNode("Do livro.", "capitulo01.xhtml#pg2"),
+           TocNode("A denúncia.", "capitulo02.xhtml#pg3"), TocNode("Capítulo IV", "capitulo02.xhtml#c4"),
+           TocNode("Capítulo V", "capitulo02.xhtml#c5"), TocNode("Capítulo VI", "capitulo02.xhtml#c6"),
+           TocNode("Meio", "capitulo02.xhtml#m7"), TocNode("Fantasma", "capitulo02.xhtml#nao-existe")]
+    b.put(f"{b.prefix}toc.ncx", ncx(toc, "O Farol da Ilha"))
+    return b.zip()
+
+
 @case("d16_nav_quebrado.epub", DEGRADADO,
       "EPUB 3 cujo nav.xhtml tem XML quebrado e links para arquivos inexistentes (sem NCX).",
       "Abre; sumário cai para a lista de itens do spine (RF-17).")

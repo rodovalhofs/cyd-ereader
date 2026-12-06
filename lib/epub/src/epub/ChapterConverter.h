@@ -32,6 +32,15 @@ class ChapterConverter : public inflate::Sink, private xml::Handler {
   Status finish(uint16_t extraFlags);
   uint16_t flags() const { return flags_; }
   uint32_t bodySize() const { return body_; }
+  // Âncoras procuradas (fragmentos do sumário; Workspace::anchors): off[i] recebe o deslocamento do 1º caractere
+  // visível depois do elemento com id (ou <a name>) cujo anchorHash == want[i], ou kNoAnchor. Se esse caractere
+  // abre um título que vem logo depois de um título curto (o número: <h5>XX</h5><h4 id=..>Nome</h4>), vale o
+  // início do número: o salto pelo sumário mostra número e título no alto da página. Antes de begin().
+  void setAnchors(const uint32_t* want, uint32_t* off, uint16_t n) {
+    want_ = want;
+    anchorOff_ = off;
+    anchorN_ = off ? n : 0;
+  }
 
  private:
   struct Frame {
@@ -58,7 +67,19 @@ class ChapterConverter : public inflate::Sink, private xml::Handler {
   void recache();
   void push(uint8_t tag, uint8_t style);
   void popTo(int idx);
+  void noteAnchors(const char* name, const xml::Attr* attrs, size_t count);
+  void resolveAnchors(uint32_t at);
 
+  const uint32_t* want_ = nullptr;
+  uint32_t* anchorOff_ = nullptr;
+  uint16_t anchorN_ = 0;
+  uint16_t anchorsPending_ = 0;
+  uint32_t headStart_ = 0;    // 1º caractere do último título aberto
+  uint16_t headLen_ = 0;      // bytes de texto desse título
+  uint32_t textChars_ = 0;    // caracteres de texto (fora "[imagem]", "* * *" e marcadores de lista)
+  bool prevHeading_ = false;  // o último bloco lógico aberto é um título
+  bool blockCont_ = false;    // o bloco aberto é continuação
+  bool sawImage_ = false;
   store::File* out_ = nullptr;
   xml::Tokenizer* xml_ = nullptr;
   uint32_t body_ = 0;

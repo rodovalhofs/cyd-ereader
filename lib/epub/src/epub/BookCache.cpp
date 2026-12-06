@@ -95,8 +95,134 @@ bool chapterReady(store::FileSystem& fs, store::BookId id, uint16_t ch, const Sp
     got += static_cast<size_t>(r);
   }
   FlowHeader fh;
-  return parseFlowHeader(h, sizeof h, fh) && f->size() == kFlowHeaderSize + fh.bodySize &&
-         fh.sourceCrc == item.entry.crc32;
+  if (!parseFlowHeader(h, sizeof h, fh) || f->size() != kFlowHeaderSize + fh.bodySize ||
+      fh.sourceCrc != item.entry.crc32)
+    return false;
+  f.reset();
+  uint16_t n = 0;
+  return loadAnchors(fs, id, ch, nullptr, 0, n) == Status::Ok;  // sem as âncoras (cache antigo): reconverter
+}
+
+namespace {
+constexpr uint32_t kAnchorHeader = 8;
+void put32le(uint8_t* p, uint32_t v) {
+  for (int i = 0; i < 4; ++i) p[i] = static_cast<uint8_t>(v >> (8 * i));
+}
+uint32_t get32le(const uint8_t* p) {
+  return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) | (static_cast<uint32_t>(p[2]) << 16) |
+         (static_cast<uint32_t>(p[3]) << 24);
+}
+bool readFull(store::File& f, uint8_t* dst, size_t n) {
+  size_t got = 0;
+  while (got < n) {
+    const int32_t r = f.read(dst + got, n - got);
+    if (r <= 0) return false;
+    got += static_cast<size_t>(r);
+  }
+  return true;
+}
+// Fragmentos do sumário que apontam para o capítulo ch (sem repetição), em ws.anchors.
+struct WantCtx {
+  AnchorScratch* a;
+  uint16_t ch;
+};
+bool wantVisit(const TocEntry& e, void* p) {
+  auto* c = static_cast<WantCtx*>(p);
+  if (e.spineIndex != c->ch || e.fragment == 0) return true;
+  for (uint16_t i = 0; i < c->a->n; ++i)
+    if (c->a->want[i] == e.fragment) return true;
+  if (c->a->n >= kMaxAnchors) return false;
+  c->a->want[c->a->n++] = e.fragment;
+  return true;
+}
+void loadWanted(store::FileSystem& fs, store::BookId id, uint16_t ch, AnchorScratch& a) {
+  a.n = 0;
+  char path[store::kBookPathMax];
+  store::bookIndexPath(id, path);
+  auto f = fs.open(path, store::OpenMode::Read);
+  if (!f) return;
+  BookIndex bi;
+  BookInfo info;
+  if (bi.open(*f, info) != Status::Ok) return;
+  WantCtx c{&a, ch};
+  bi.forEachToc(wantVisit, &c);
+}
+}  // namespace
+
+Status loadAnchors(store::FileSystem& fs, store::BookId id, uint16_t ch, Anchor* out, uint16_t cap, uint16_t& n) {
+  n = 0;
+  char path[store::kBookPathMax];
+  store::chapterAnchorPath(id, kFlowVersion, ch, path);
+  auto f = fs.open(path, store::OpenMode::Read);
+  if (!f) return Status::NotFound;
+  uint8_t h[kAnchorHeader];
+  if (!readFull(*f, h, sizeof h) || std::memcmp(h, "CYDA", 4) != 0) return Status::Corrupt;
+  const uint32_t count = get32le(h + 4);
+  if (count > kMaxAnchors || f->size() != kAnchorHeader + count * 8u) return Status::Corrupt;
+  for (uint32_t i = 0; i < count && n < cap; ++i) {
+    uint8_t r[8];
+    if (!readFull(*f, r, sizeof r)) return Status::IoError;
+    out[n].hash = get32le(r);
+    out[n].offset = get32le(r + 4);
+    ++n;
+  }
+  return Status::Ok;
+}
+
+namespace {
+struct LocateCtx {
+  uint16_t ch;
+  uint32_t pos;
+  const Anchor* a;
+  uint16_t n;
+  int32_t idx = 0;
+  int32_t found = -1;
+};
+bool locateVisit(const TocEntry& e, void* p) {
+  auto* c = static_cast<LocateCtx*>(p);
+  bool before = e.spineIndex < c->ch;
+  if (e.spineIndex == c->ch) {
+    uint32_t off = 0;
+    bool known = e.fragment == 0;
+    for (uint16_t i = 0; !known && i < c->n; ++i)
+      if (c->a[i].hash == e.fragment) {
+        off = c->a[i].offset;
+        known = true;
+      }
+    before = known && off <= c->pos;  // âncora que não existe no capítulo: não marca posição nenhuma
+  }
+  if (before) c->found = c->idx;
+  ++c->idx;
+  return true;
+}
+}  // namespace
+
+int32_t locateToc(BookIndex& bi, uint16_t ch, uint32_t pos, const Anchor* anchors, uint16_t n) {
+  LocateCtx c{ch, pos, anchors, n};
+  if (bi.forEachToc(locateVisit, &c) != Status::Ok) return -1;
+  return c.found;
+}
+
+Status anchorOffset(store::FileSystem& fs, store::BookId id, uint16_t ch, uint32_t fragment, uint32_t& off) {
+  off = 0;
+  if (fragment == 0) return Status::Ok;
+  char path[store::kBookPathMax];
+  store::chapterAnchorPath(id, kFlowVersion, ch, path);
+  auto f = fs.open(path, store::OpenMode::Read);
+  if (!f) return Status::NotFound;
+  uint8_t h[kAnchorHeader];
+  if (!readFull(*f, h, sizeof h) || std::memcmp(h, "CYDA", 4) != 0) return Status::Corrupt;
+  const uint32_t count = get32le(h + 4);
+  if (count > kMaxAnchors || f->size() != kAnchorHeader + count * 8u) return Status::Corrupt;
+  for (uint32_t i = 0; i < count; ++i) {
+    uint8_t r[8];
+    if (!readFull(*f, r, sizeof r)) return Status::IoError;
+    if (get32le(r) == fragment) {
+      off = get32le(r + 4);
+      return Status::Ok;
+    }
+  }
+  return Status::NotFound;
 }
 
 ChapterResult buildChapter(store::FileSystem& fs, store::BookId id, store::File& epub, uint16_t ch,
@@ -106,6 +232,7 @@ ChapterResult buildChapter(store::FileSystem& fs, store::BookId id, store::File&
   store::chapterFlowPath(id, kFlowVersion, ch, path);
   store::tempPathOf(path, tmp, sizeof tmp);
   if (!fs.mkdirs(dir)) return {Status::IoError, ChapterIssue::Io, 0, 0};
+  loadWanted(fs, id, ch, ws.anchors);
   ChapterResult r{Status::IoError, ChapterIssue::Io, 0, 0};
   {
     auto out = fs.open(tmp, store::OpenMode::WriteTruncate);
@@ -116,6 +243,35 @@ ChapterResult buildChapter(store::FileSystem& fs, store::BookId id, store::File&
   if (r.status != Status::Ok) {
     fs.remove(tmp);  // o .tmp com bodySize = 0 não fica para trás
     return r;
+  }
+  // Âncoras achadas -> chNNNN.anc (antes do .flw: .flw pronto implica .anc pronto).
+  char anc[store::kBookPathMax], atmp[store::kBookPathMax + 8];
+  store::chapterAnchorPath(id, kFlowVersion, ch, anc);
+  store::tempPathOf(anc, atmp, sizeof atmp);
+  bool ok = false;
+  {
+    auto out = fs.open(atmp, store::OpenMode::WriteTruncate);
+    if (out) {
+      uint32_t count = 0;
+      for (uint16_t i = 0; i < ws.anchors.n; ++i)
+        if (ws.anchors.off[i] != kNoAnchor) ++count;
+      uint8_t h[kAnchorHeader] = {'C', 'Y', 'D', 'A', 0, 0, 0, 0};
+      put32le(h + 4, count);
+      ok = out->write(h, sizeof h) == static_cast<int32_t>(sizeof h);
+      for (uint16_t i = 0; ok && i < ws.anchors.n; ++i) {
+        if (ws.anchors.off[i] == kNoAnchor) continue;
+        uint8_t rec[8];
+        put32le(rec, ws.anchors.want[i]);
+        put32le(rec + 4, ws.anchors.off[i]);
+        ok = out->write(rec, sizeof rec) == static_cast<int32_t>(sizeof rec);
+      }
+      ok = ok && out->flush();
+    }
+  }
+  if (!ok || store::commitTemp(fs, atmp, anc) != Status::Ok) {
+    if (!ok) fs.remove(atmp);
+    fs.remove(tmp);
+    return {Status::IoError, ChapterIssue::Io, 0, 0};
   }
   if (store::commitTemp(fs, tmp, path) != Status::Ok) return {Status::IoError, ChapterIssue::Io, 0, 0};
   return r;

@@ -2,7 +2,7 @@
 
 #include <cstring>
 
-// Formato do índice book.idx, versão 1 (little-endian). Mudou o formato -> muda kIndexVersion -> Corrupt -> reindexar.
+// Formato do índice book.idx, versão 2 (little-endian; a 2 acrescentou o fragmento no sumário). Mudou o formato -> muda kIndexVersion -> Corrupt -> reindexar.
 //   0   'C' 'Y' 'D' 'I'
 //   4   u8  versão (kIndexVersion)
 //   5   u8  TocSource
@@ -17,10 +17,12 @@
 //   44  reservado (zeros) até 64
 //   64  título [256], autor [128], idioma [16] — UTF-8 terminado em NUL
 //   464 spine: spineCount × 24 B = zip::Entry (20 B; flags bit 15 = presente no ZIP) + u32 hash do caminho
-//   ... sumário: por entrada, u16 índice no spine, u8 nível, u8 n, n bytes de título UTF-8
+//   ... sumário: por entrada, u16 índice no spine, u8 nível, u8 n, u32 fragmento (anchorHash; 0 = nenhum),
+//       n bytes de título UTF-8
 namespace cyd::epub {
 namespace {
-constexpr uint8_t kIndexVersion = 1;
+constexpr uint8_t kIndexVersion = 2;
+constexpr uint32_t kTocRecHead = 8;
 constexpr uint32_t kHeaderBytes = 64;
 constexpr uint32_t kMetaBytes = kMaxTitle + kMaxAuthor + kMaxLanguage;
 constexpr uint32_t kSpineStart = kHeaderBytes + kMetaBytes;  // 464
@@ -396,6 +398,24 @@ class OpfHandler : public xml::Handler {
   bool gotTitle_ = false, gotAuthor_ = false, gotLang_ = false;
 };
 
+// Hash do #fragmento de um href (%XX decodificado), como o conversor calcula do id; 0 sem fragmento.
+uint32_t fragmentHash(const char* href) {
+  const char* f = std::strchr(href, '#');
+  if (!f || !f[1]) return 0;
+  ++f;
+  char buf[kMaxPath];
+  size_t n = 0;
+  for (size_t i = 0; f[i] && n + 1 < sizeof(buf); ++i) {
+    char c = f[i];
+    if (c == '%' && f[i + 1] && f[i + 2] && hexVal(f[i + 1]) >= 0 && hexVal(f[i + 2]) >= 0) {
+      c = static_cast<char>(hexVal(f[i + 1]) * 16 + hexVal(f[i + 2]));
+      i += 2;
+    }
+    buf[n++] = c;
+  }
+  return anchorHash(buf, n);
+}
+
 // Grava as entradas do sumário no fim do índice.
 struct TocWriter {
   store::File& idx;
@@ -416,18 +436,19 @@ struct TocWriter {
       truncated = true;
       return;
     }
-    uint8_t rec[4 + kMaxTocTitle];
+    uint8_t rec[kTocRecHead + kMaxTocTitle];
     const size_t tl = std::strlen(title);
     put16(rec, spine);
     rec[2] = level;
     rec[3] = static_cast<uint8_t>(tl);
-    std::memcpy(rec + 4, title, tl);
-    if (!writeAt(idx, pos, rec, 4 + tl)) {
+    put32(rec + 4, fragmentHash(href));
+    std::memcpy(rec + kTocRecHead, title, tl);
+    if (!writeAt(idx, pos, rec, kTocRecHead + tl)) {
       io = true;
       return;
     }
-    pos += static_cast<uint32_t>(4 + tl);
-    bytes += static_cast<uint32_t>(4 + tl);
+    pos += static_cast<uint32_t>(kTocRecHead + tl);
+    bytes += static_cast<uint32_t>(kTocRecHead + tl);
     ++count;
   }
 };
@@ -770,16 +791,17 @@ Status BookIndex::forEachToc(bool (*visit)(const TocEntry&, void*), void* ctx) {
   if (!f_) return Status::NotFound;
   uint32_t pos = kSpineStart + spineCount_ * kSpineRecord;
   for (uint16_t k = 0; k < tocCount_; ++k) {
-    uint8_t h[4];
+    uint8_t h[kTocRecHead];
     if (!readAt(*f_, pos, h, sizeof(h))) return Status::Corrupt;
     TocEntry t;
     t.spineIndex = get16(h);
     t.level = h[2];
     const uint8_t n = h[3];
+    t.fragment = get32(h + 4);
     if (n >= kMaxTocTitle || t.spineIndex >= spineCount_) return Status::Corrupt;
-    if (!readAt(*f_, pos + 4, reinterpret_cast<uint8_t*>(t.title), n)) return Status::Corrupt;
+    if (!readAt(*f_, pos + kTocRecHead, reinterpret_cast<uint8_t*>(t.title), n)) return Status::Corrupt;
     t.title[n] = '\0';
-    pos += 4u + n;
+    pos += kTocRecHead + n;
     if (!visit(t, ctx)) break;
   }
   return Status::Ok;
@@ -793,6 +815,7 @@ ChapterResult convertChapter(store::File& epub, const SpineItem& item, store::Fi
   if (e.encrypted()) return {Status::Unsupported, ChapterIssue::Encrypted, 0, 0};
   if (e.method != 0 && e.method != 8) return {Status::Unsupported, ChapterIssue::UnsupportedMethod, 0, 0};
   if (e.uncompressedSize > lim.maxOutput) return {Status::Unsupported, ChapterIssue::TooLarge, 0, 0};
+  ws.converter.setAnchors(ws.anchors.want, ws.anchors.off, ws.anchors.n);
   if (!ws.converter.begin(flowOut, ws.xml, e.crc32)) return {Status::IoError, ChapterIssue::Io, 0, 0};
   const zip::ExtractResult r = zip::extract(epub, e, ws.inflater, win, ws.converter, lim);
   uint16_t extra = 0;

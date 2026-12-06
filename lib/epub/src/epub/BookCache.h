@@ -60,14 +60,29 @@ Status spineItemOf(store::FileSystem& fs, store::BookId id, uint16_t ch, SpineIt
 // Tamanhos descomprimidos do spine (percentual do livro, RF-18): sizes[i] para i < n (n <= spineCount).
 Status spineSizes(store::FileSystem& fs, store::BookId id, uint32_t* sizes, uint16_t n);
 
-// true se chNNNN.flw existe, está completo (tamanho == cabeçalho + bodySize) e veio da mesma entrada
-// (sourceCrc == CRC declarado no ZIP).
+// true se chNNNN.flw existe, está completo (tamanho == cabeçalho + bodySize), veio da mesma entrada
+// (sourceCrc == CRC declarado no ZIP) e há o chNNNN.anc (âncoras do sumário) válido.
 bool chapterReady(store::FileSystem& fs, store::BookId id, uint16_t ch, const SpineItem& item);
-// Converte o capítulo para chNNNN.flw (via .tmp; renomeia só com Ok). `epub` pode ser um HookedFile.
+// Converte o capítulo para chNNNN.flw (via .tmp; renomeia só com Ok). `epub` pode ser um HookedFile. Antes,
+// lê do book.idx os fragmentos do sumário que apontam para o capítulo; depois, grava os deslocamentos achados
+// em chNNNN.anc ("CYDA", u32 n, n x {u32 anchorHash, u32 deslocamento}; também via .tmp, antes do .flw).
 // out.status Ok = fluxo pronto (talvez parcial: flags); senão o capítulo está indisponível (issue diz o motivo)
 // ou houve erro de E/S.
 ChapterResult buildChapter(store::FileSystem& fs, store::BookId id, store::File& epub, uint16_t ch,
                            const SpineItem& item, Workspace& ws, const inflate::Window& win);
+
+// Âncoras do capítulo (chNNNN.anc). loadAnchors: até cap entradas. anchorOffset: deslocamento do fragmento
+// (NotFound se o capítulo não tem essa âncora; fragment 0 -> Ok com 0 = início do capítulo).
+struct Anchor {
+  uint32_t hash;
+  uint32_t offset;
+};
+Status loadAnchors(store::FileSystem& fs, store::BookId id, uint16_t ch, Anchor* out, uint16_t cap, uint16_t& n);
+Status anchorOffset(store::FileSystem& fs, store::BookId id, uint16_t ch, uint32_t fragment, uint32_t& off);
+// Entrada do sumário do ponto de leitura (capítulo ch, deslocamento pos): a ÚLTIMA entrada (na ordem do sumário)
+// cuja âncora é <= o ponto — capítulo anterior, ou o mesmo capítulo com a âncora (em anchors/n, as do capítulo
+// ch; sem fragmento = início do capítulo; fragmento não achado = ignorada) <= pos. -1 se o ponto vem antes da 1ª entrada.
+int32_t locateToc(BookIndex& bi, uint16_t ch, uint32_t pos, const Anchor* anchors, uint16_t n);
 
 // Capa JPEG (ADR-0006 §7): só JPEG baseline (o decodificador da LovyanGFX não faz progressivo) e com
 // dimensões razoáveis — o caso do corpus d19 declara 65000x65000. Analisa os marcadores em streaming até o

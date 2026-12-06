@@ -18,7 +18,7 @@ Categorias:
 Esta é uma proposta de comportamento esperado para os testes; a decisão final cabe à
 arquitetura/ADRs. Se um ADR mudar uma categoria, atualize o script.
 
-Total: **59 casos** (26 ABRIR, 20 DEGRADADO, 13 REJEITAR).
+Total: **60 casos** (27 ABRIR, 20 DEGRADADO, 13 REJEITAR).
 
 | # | Arquivo | Bytes | Categoria | O que testa | Esperado no aparelho | Ideal |
 |---|---|---:|---|---|---|---|
@@ -77,10 +77,11 @@ Total: **59 casos** (26 ABRIR, 20 DEGRADADO, 13 REJEITAR).
 | 53 | `d14_path_traversal.epub` | 5102 | DEGRADADO | Entradas "../../evil.xhtml", "/absoluto.xhtml", "..\\..\\windows.xhtml", "OEBPS/../../fora.xhtml"; manifest/spine referenciam ../../evil.xhtml e ../../fora.xhtml. | Abre os 3 capítulos normais; itens que escapam da raiz do container são ignorados; nada é gravado fora da pasta do livro/cache. O texto "ESTE TEXTO NAO DEVERIA APARECER" nunca aparece. |  |
 | 54 | `d15_tamanho_declarado_mentiroso.epub` | 4509 | DEGRADADO | Capítulo 2 declara 100 bytes descomprimidos, mas o DEFLATE produz ~50 KB (CRC é o dos dados reais). | Abre; o leitor nunca escreve além do tamanho declarado/buffer; capítulo 2 truncado ou "corrompido". |  |
 | 55 | `v23_nome_entrada_gigante.epub` | 123094 | ABRIR | Entrada extra (não referenciada) com nome de 60.000 bytes. | Abre; o nome gigante é ignorado/truncado sem estourar buffer de nome. |  |
-| 56 | `d16_nav_quebrado.epub` | 3766 | DEGRADADO | EPUB 3 cujo nav.xhtml tem XML quebrado e links para arquivos inexistentes (sem NCX). | Abre; sumário cai para a lista de itens do spine (RF-17). |  |
-| 57 | `d17_ncx_quebrado.epub` | 3911 | DEGRADADO | EPUB 2 com toc.ncx truncado (XML quebrado). | Abre; sumário cai para a lista de itens do spine (RF-17). |  |
-| 58 | `d18_capa_corrompida.epub` | 10578 | DEGRADADO | Capa PNG com IDAT corrompido (CRC do chunk errado) e capa.xhtml normal. | Abre; capa vira marcador/placeholder; texto normal. |  |
-| 59 | `d19_imagem_dimensao_absurda.epub` | 3254 | DEGRADADO | Capa PNG cujo IHDR declara 30000x30000 px e JPEG cujo SOF0 declara 65000x65000 px (dados minúsculos). | Abre; o decodificador recusa pela dimensão ANTES de alocar; imagem vira "[imagem]"/placeholder. |  |
+| 56 | `v24_ancoras_em_titulos.epub` | 4790 | ABRIR | Estilo Project Gutenberg: capa só com \<img\> no 1º item do spine; vários capítulos por arquivo; arquivo que começa no meio de um capítulo; âncoras do NCX em \<h4 id\>, \<h2\>\<a id\>\</a\>, \<a id\> antes do \<h2\> e \<span id\> dentro do \<h2\>, com o número do capítulo num \<h5\> logo antes do título. | Abre; a página da capa mostra a capa (nunca "[imagem]" sozinho); cada entrada do sumário abre a página que COMEÇA no título do capítulo (com o \<h5\> do número, se houver). |  |
+| 57 | `d16_nav_quebrado.epub` | 3766 | DEGRADADO | EPUB 3 cujo nav.xhtml tem XML quebrado e links para arquivos inexistentes (sem NCX). | Abre; sumário cai para a lista de itens do spine (RF-17). |  |
+| 58 | `d17_ncx_quebrado.epub` | 3911 | DEGRADADO | EPUB 2 com toc.ncx truncado (XML quebrado). | Abre; sumário cai para a lista de itens do spine (RF-17). |  |
+| 59 | `d18_capa_corrompida.epub` | 10578 | DEGRADADO | Capa PNG com IDAT corrompido (CRC do chunk errado) e capa.xhtml normal. | Abre; capa vira marcador/placeholder; texto normal. |  |
+| 60 | `d19_imagem_dimensao_absurda.epub` | 3254 | DEGRADADO | Capa PNG cujo IHDR declara 30000x30000 px e JPEG cujo SOF0 declara 65000x65000 px (dados minúsculos). | Abre; o decodificador recusa pela dimensão ANTES de alocar; imagem vira "[imagem]"/placeholder. |  |
 
 ## Cobertura do corpus mínimo do RNF-06
 

@@ -28,12 +28,16 @@ Status saveProgress(FileSystem& fs, BookId id, const BookProgress& p);  // via w
 //   /.cyd/books/<id>/thumb.565                bookThumbPath (miniatura da capa, RGB565)
 //   /.cyd/books/<id>/flow/<versão>            flowDirPath
 //   /.cyd/books/<id>/flow/<versão>/chNNNN.flw chapterFlowPath (NNNN = índice no spine, 4+ dígitos)
+//   /.cyd/books/<id>/flow/<versão>/chNNNN.anc chapterAnchorPath (âncoras do sumário no capítulo)
+//   /.cyd/books/<id>/cover.jpg                bookCoverPath (capa JPEG baseline, para a página da capa)
 constexpr size_t kBookPathMax = 72;
 void bookDirPath(BookId id, char out[kBookPathMax]);
 void bookIndexPath(BookId id, char out[kBookPathMax]);
 void bookThumbPath(BookId id, char out[kBookPathMax]);
 void flowDirPath(BookId id, uint32_t flowVersion, char out[kBookPathMax]);
 void chapterFlowPath(BookId id, uint32_t flowVersion, uint16_t chapter, char out[kBookPathMax]);
+void chapterAnchorPath(BookId id, uint32_t flowVersion, uint16_t chapter, char out[kBookPathMax]);
+void bookCoverPath(BookId id, char out[kBookPathMax]);
 // "<path>.tmp" (cap >= strlen(path) + 5).
 void tempPathOf(const char* path, char* out, size_t cap);
 // Troca o arquivo temporário completo pelo definitivo: apaga `path` se existir e renomeia `tmp` (o FatFs não
