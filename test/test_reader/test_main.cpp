@@ -35,7 +35,6 @@ static cyd::layout::Params readerParams() {
   p.marginL = p.marginR = 10;
   p.marginT = 10;
   p.marginB = 6;
-  p.footerHeight = 18;
   p.lineSpacingPct = 120;
   p.indentPx = 16;
   p.paragraphGapPx = 6;  // altura das janelas depende da 1ª linha: exercita a assimetria ida/volta
@@ -585,12 +584,37 @@ static void test_resize_anchor_forgotten_after_turn() {
   TEST_ASSERT_EQUAL_UINT32(900, a.anchorFor(900));
 }
 
+// 0.4.0: o rodapé saiu e a página ganhou 22 px. O progresso salvo (início da página) continua válido: a
+// sessão com a página mais alta abre EXATAMENTE nesse deslocamento (os inícios de linha não dependem da
+// altura), como a âncora do A+/A-; e a página nova tem pelo menos as linhas da antiga.
+static void test_saved_offset_survives_taller_page() {
+  FakeFlow f(bookText(7, 4000));
+  auto old = readerParams();
+  old.height = static_cast<uint16_t>(old.height - 22);  // geometria antiga: 22 px de rodapé
+  ReaderSession a(f, kFont, old, kNoHyph);
+  ASSERT_STATUS(Status::Ok, a.openAt(0));
+  for (int i = 0; i < 9; ++i) ASSERT_STATUS(Status::Ok, a.next());
+  const Offset saved = a.page().start;
+  const uint8_t oldCount = a.page().count;
+  const auto now = readerParams();
+  FakeFlow g(bookText(7, 4000));
+  ReaderSession b(g, kFont, now, kNoHyph);
+  ASSERT_STATUS(Status::Ok, b.openAt(saved));
+  TEST_ASSERT_EQUAL_UINT32(saved, b.page().start);
+  TEST_ASSERT_TRUE(b.page().count >= oldCount);
+  // Ida e volta na geometria nova a partir da página retomada: mesma página.
+  ASSERT_STATUS(Status::Ok, b.next());
+  ASSERT_STATUS(Status::Ok, b.prev());
+  TEST_ASSERT_EQUAL_UINT32(saved, b.page().start);
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_empty_file_is_empty);
   RUN_TEST(test_resize_keeps_anchor_on_the_new_page);
   RUN_TEST(test_resize_toggle_does_not_drift);
   RUN_TEST(test_resize_anchor_forgotten_after_turn);
+  RUN_TEST(test_saved_offset_survives_taller_page);
   RUN_TEST(test_permille_zero_on_first_page_and_1000_on_last);
   RUN_TEST(test_forward_10_back_10_same_start);
   RUN_TEST(test_forward_10_back_10_after_open_mid_file_without_history);

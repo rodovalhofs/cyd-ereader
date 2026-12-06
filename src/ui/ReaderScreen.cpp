@@ -82,8 +82,7 @@ void ReaderScreen::buildParams() {
   params_.marginL = s.marginPx;
   params_.marginR = s.marginPx;
   params_.marginT = 8;
-  params_.marginB = 0;
-  params_.footerHeight = 22;
+  params_.marginB = 0;  // sem rodapé (0.4.0): o percentual fica no cabeçalho do menu de leitura
   params_.lineSpacingPct = s.lineSpacingPct;
   params_.indentPx = s.indentPx;
   params_.paragraphGapPx = 0;
@@ -487,7 +486,7 @@ uint16_t ReaderScreen::bookPermille() const {
   return session_->permille();
 }
 
-uint8_t ReaderScreen::footerPct() const {
+uint8_t ReaderScreen::percentShown() const {
   if (!session_) return 0;
   bool atEnd = session_->page().atEnd;
   if (kind_ == Kind::Epub) atEnd = atEnd && epub_.chapter() + 1 >= epub_.chapterCount();
@@ -623,13 +622,13 @@ Status ReaderScreen::renderCurrent(TurnTimes& t) {
     if (st != Status::Ok) {
       // Erro de E/S: desenha o que der direto do fluxo (a tela não fica com o quadro anterior) e reporta.
       s_pageText.invalidate();
-      renderer_.render(page, nullptr, *src_, params_, footerPct());
+      renderer_.render(page, nullptr, *src_, params_);
       return st;
     }
   }
   text = &s_pageText;
 #endif
-  const RenderTimes r = renderer_.render(page, text, *src_, params_, footerPct());
+  const RenderTimes r = renderer_.render(page, text, *src_, params_);
   t.drawUs = r.drawUs;
   t.sendUs = r.sendUs;
   ctx_.metrics.layoutMs.add(usToMs(t.layoutUs + t.textUs));  // t_layout inclui montar o cache da página
@@ -657,7 +656,7 @@ void ReaderScreen::drawCaptureBand(uint8_t k) {
   renderer_.setColors(readingColors(ctx_.settings));
   // A faixa da página vai para o sprite da faixa 0 (o mesmo buffer da captura); o menu, desenhado por
   // gfx() (sprite virtual da captura), cai por cima, recortado na mesma faixa.
-  renderer_.drawBand(page, text, *src_, params_, footerPct(), k, ctx_.display.bandSprite(0));
+  renderer_.drawBand(page, text, *src_, params_, k, ctx_.display.bandSprite(0));
   if (menuOpen_) drawMenu();
 }
 
@@ -724,6 +723,7 @@ Nav ReaderScreen::onTap(int16_t x, int16_t y, uint32_t tapMs) {
   const reader::TapZone zone = reader::classifyTap(x, y, hal::CydDisplay::kW, hal::CydDisplay::kH);
   if (zone == reader::TapZone::Menu) {
     menuOpen_ = true;
+    buildMenuHeader();
     drawMenu();
     return Nav::None;
   }
@@ -778,7 +778,7 @@ Status ReaderScreen::relayout(uint16_t maxY) {
     else
       s_pageText.invalidate();
 #endif
-    renderer_.render(session_->page(), text, *src_, params_, footerPct(), maxY);
+    renderer_.render(session_->page(), text, *src_, params_, maxY);
   }
   if (st != Status::Ok) err_ = str::kErrReadSd;
   if (!bench_ && st == Status::Ok) pageShown();
@@ -807,7 +807,13 @@ Status ReaderScreen::changeFontSize(int dir) {
   } else {
     ctx_.settingsDirty = true;
   }
-  return relayout(kSheetY);
+  const Status st = relayout(kSheetY);
+  if (st == Status::Ok && menuOpen_) {  // a página mudou de tamanho: o percentual do cabeçalho também
+    buildMenuHeader();
+    drawTitleBar(ctx_.display.gfx(), kSheetTitle, menuHead_);
+    useUiFont(ctx_.display.gfx());
+  }
+  return st;
 }
 
 void ReaderScreen::drawMenuBright() {
@@ -835,11 +841,26 @@ void ReaderScreen::drawMenuSize() {
   g.setTextDatum(lgfx::textdatum_t::top_left);
 }
 
+// Cabeçalho do menu de leitura: o percentual do livro inteiro (antes no rodapé da página) e, no EPUB, a entrada
+// do sumário em que a página está (sem sumário: "Cap. N" do spine). Montado ao abrir o menu (lê o book.idx).
+void ReaderScreen::buildMenuHeader() {
+  const int n = snprintf(menuHead_, sizeof menuHead_, str::kPercentFmt, unsigned(percentShown()));
+  if (kind_ != Kind::Epub || !session_ || n <= 0 || size_t(n) >= sizeof menuHead_) return;
+  char chap[epub::kMaxTocTitle];
+  chap[0] = 0;
+  if (epub_.info().tocCount > 0) {
+    if (!epub_.tocTitle(epub_.locateToc(epub_.chapter(), session_->page().start), chap, sizeof chap)) chap[0] = 0;
+  } else {
+    snprintf(chap, sizeof chap, str::kChapterShortFmt, unsigned(epub_.chapter() + 1));
+  }
+  if (chap[0]) snprintf(menuHead_ + n, sizeof menuHead_ - size_t(n), "%s%s", str::kMenuHeadSep, chap);
+}
+
 void ReaderScreen::drawMenu() {
   auto& g = ctx_.display.gfx();
   const theme::Palette& p = pal();
   g.fillRect(kSheet.x, kSheet.y, kSheet.w, kSheet.h, p.panel);
-  drawTitleBar(g, kSheetTitle, str::kMenuTitle);
+  drawTitleBar(g, kSheetTitle, menuHead_[0] ? menuHead_ : str::kMenuTitle);
   drawMenuBright();
   drawMenuSize();
   if (kind_ == Kind::Epub) {
@@ -901,7 +922,7 @@ Nav ReaderScreen::menuTap(int16_t x, int16_t y) {
     if (s_pageText.matches(session_->page())) text = &s_pageText;
 #endif
     if (coverPage_) drawCoverPage(ctx_.display.gfx(), kSheetY);
-    else renderer_.render(session_->page(), text, *src_, params_, footerPct(), kSheetY);
+    else renderer_.render(session_->page(), text, *src_, params_, kSheetY);
     drawMenuSize();
     return Nav::None;
   }
@@ -953,7 +974,7 @@ void ReaderScreen::tick(uint32_t nowMs, bool idle) {
 #endif
     renderer_.setColors(readingColors(ctx_.settings));
     if (coverPage_) drawCoverPage(ctx_.display.gfx(), 40);
-    else renderer_.render(session_->page(), text, *src_, params_, footerPct(), 40);
+    else renderer_.render(session_->page(), text, *src_, params_, 40);
     return;
   }
   if (!idle || menuOpen_ || tocOpen_ || nowMs - lastShownMs_ < kBackPrefetchDelayMs) return;

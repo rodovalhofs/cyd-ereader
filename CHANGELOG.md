@@ -32,7 +32,7 @@ in a TXT file, and the next chapter is prepared in the background while you read
   heading as the first line (a short heading just before it, such as the chapter number, is kept on the
   same page). The highlighted entry is the last one whose anchor is at or before the current page, and the
   list opens on its page. Books without a usable table of contents list their chapters ("Capítulo N").
-- **Whole-book progress**: the footer percentage covers the whole book (weighted by chapter size), and
+- **Whole-book progress**: the percentage covers the whole book (weighted by chapter size), and
   `progress.txt` stores the chapter, the position inside it and the chapter file version (a position from
   another version restarts the chapter instead of landing in the wrong place).
 - **Portuguese hyphenation** with Liang patterns (hyph-pt, BSD 3-Clause), chosen from the EPUB language;
@@ -55,6 +55,9 @@ in a TXT file, and the next chapter is prepared in the background while you read
 - The microSD is mounted with 5 open files (was 4): the background task, the open chapter and the
   progress save can work at the same time.
 - The reading menu row "Continuar lendo" is split into "Continuar" and "Sumário" for EPUBs.
+- The percentage moved from the page footer to the reading menu header ("14% · <chapter>" for EPUBs, only
+  the percentage for TXT); the footer is gone, so every page has one more line of text. The saved position
+  stays valid: the book reopens on a page that starts at the same place.
 - The "no books" message mentions `.epub` files.
 - Going to sleep stores the EPUB chapter, so waking up returns to the same page.
 - The EPUB work buffers and the background task stack are reserved at boot, before the microSD is

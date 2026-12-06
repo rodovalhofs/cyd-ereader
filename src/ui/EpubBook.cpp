@@ -245,6 +245,26 @@ int32_t EpubBook::locateToc(uint16_t ch, uint32_t pos) {
   return r;
 }
 
+bool EpubBook::tocTitle(int32_t idx, char* out, size_t cap) {
+  if (idx < 0 || cap == 0) return false;
+  struct Ctx {
+    int32_t want, i;
+    char* out;
+    size_t cap;
+    bool found;
+  } c{idx, 0, out, cap, false};
+  forEachToc(
+      [](const epub::TocEntry& e, void* p) {
+        auto* c = static_cast<Ctx*>(p);
+        if (c->i++ != c->want) return true;
+        strlcpy(c->out, e.title, c->cap);
+        c->found = e.title[0] != 0;
+        return false;
+      },
+      &c);
+  return c.found;
+}
+
 void EpubBook::stopWorker(bool cancel) { s_worker.wait(cancel); }
 
 Status EpubBook::open(const char* path, store::BookId id, ProgressFn fn, void* ctx, const char** errMsg) {

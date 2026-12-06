@@ -8,8 +8,7 @@
 namespace cyd::layout {
 struct Params {
   uint16_t width, height;  // área da página em px (240x320 em retrato)
-  uint16_t marginL, marginR, marginT, marginB;
-  uint16_t footerHeight;   // rodapé de percentual
+  uint16_t marginL, marginR, marginT, marginB;  // sem rodapé (0.4.0: o percentual fica no menu de leitura)
   uint8_t lineSpacingPct;  // 100 = lineHeight da fonte
   uint16_t indentPx, paragraphGapPx;
   bool justify;
@@ -31,7 +30,7 @@ struct Params {
 //   !lastOfBlock: extra = (box.avail - width) dividido entre os `spaces`.
 // - `y` = topo da linha (a linha ocupa [y, y + lineHeight)); linhas seguintes andam
 //   lineHeight*lineSpacingPct/100, mais gapBefore(...) antes de uma linha que abre bloco (nunca na 1ª da
-//   página). Uma linha cabe se y + lineHeight <= height - marginB - footerHeight (a 1ª sempre entra).
+//   página). Uma linha cabe se y + lineHeight <= height - marginB (a 1ª sempre entra).
 struct Line {
   flow::Offset start, end;
   uint16_t y, width;

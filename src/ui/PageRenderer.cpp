@@ -80,10 +80,9 @@ class FastSink : public layout::GlyphSink {
 }  // namespace
 
 void PageRenderer::drawBand(const layout::Page& page, const layout::PageText* text, flow::FlowSource& flow,
-                            const layout::Params& p, uint8_t percent, uint8_t k, lgfx::LGFX_Sprite& spr) {
+                            const layout::Params& p, uint8_t k, lgfx::LGFX_Sprite& spr) {
   const uint16_t bandH = hal::CydDisplay::kBandH;
   const uint16_t y0 = uint16_t(k * bandH);
-  const int32_t footerTop = int32_t(p.height) - p.footerHeight;
   spr.fillScreen(colors_.bg);
   spr.setFont(font_.gfxFont());
   spr.setTextSize(1);
@@ -104,20 +103,10 @@ void PageRenderer::drawBand(const layout::Page& page, const layout::PageText* te
     SpriteSink sink(spr);
     layout::drawBand(page, text, flow, font_.metrics(), p, int16_t(y0), bandH, sink);
   }
-  if (p.footerHeight > 0 && footerTop < int32_t(y0) + bandH && int32_t(p.height) > int32_t(y0)) {
-    char footer[8];
-    snprintf(footer, sizeof footer, str::kPercentFmt, unsigned(percent));
-    spr.setFont(uiFont());
-    spr.setTextColor(colors_.muted, colors_.bg);
-    spr.setTextDatum(lgfx::textdatum_t::top_center);
-    const int32_t fy = footerTop + (int32_t(p.footerHeight) - uiLineHeight()) / 2 - y0;
-    spr.drawString(footer, hal::CydDisplay::kW / 2, fy);
-    spr.setTextDatum(lgfx::textdatum_t::top_left);
-  }
 }
 
 RenderTimes PageRenderer::render(const layout::Page& page, const layout::PageText* text, flow::FlowSource& flow,
-                                 const layout::Params& p, uint8_t percent, uint16_t maxY) {
+                                 const layout::Params& p, uint16_t maxY) {
   RenderTimes t;
   if (display_.bandCount() == 0) return t;  // display não iniciou (o App já parou em erro): nada a desenhar
   const uint16_t bandH = hal::CydDisplay::kBandH;
@@ -128,7 +117,7 @@ RenderTimes PageRenderer::render(const layout::Page& page, const layout::PageTex
     uint32_t t0 = micros();
     const uint8_t bi = uint8_t(k % display_.bandCount());
     lgfx::LGFX_Sprite& spr = display_.bandSprite(bi);
-    drawBand(page, text, flow, p, percent, uint8_t(k), spr);
+    drawBand(page, text, flow, p, uint8_t(k), spr);
     const uint32_t t1 = micros();
     t.drawUs += t1 - t0;
     display_.pushBand(y0, bi);

@@ -225,7 +225,6 @@ Params screen() {  // 240x320, padrões das configurações
   p.marginL = p.marginR = 10;
   p.marginT = 8;
   p.marginB = 0;
-  p.footerHeight = 22;
   p.lineSpacingPct = 120;
   p.indentPx = 16;
   p.paragraphGapPx = 0;

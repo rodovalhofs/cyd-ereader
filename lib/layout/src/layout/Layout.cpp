@@ -37,7 +37,7 @@ struct VGeom {
   uint32_t top, avail, lh, adv;
   VGeom(const Params& p, const font::FontMetrics& fm) {
     top = p.marginT;
-    const uint32_t used = static_cast<uint32_t>(p.marginT) + p.marginB + p.footerHeight;
+    const uint32_t used = static_cast<uint32_t>(p.marginT) + p.marginB;
     avail = p.height > used ? p.height - used : 0;
     lh = fm.lineHeight();
     adv = lh * p.lineSpacingPct / 100u;

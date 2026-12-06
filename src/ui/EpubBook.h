@@ -70,6 +70,8 @@ class EpubBook {
   // corrente no ponto (ch, pos) — a última cuja âncora é <= o ponto (-1: antes da 1ª).
   Status anchorOffset(uint16_t ch, uint32_t fragment, uint32_t& off);
   int32_t locateToc(uint16_t ch, uint32_t pos);
+  // Título da entrada idx do sumário (lido do book.idx). false se não houver.
+  bool tocTitle(int32_t idx, char* out, size_t cap);
   flow::FlowSource& flow() { return *flow_; }
   bool chapterEmpty() const { return !flow_ || flow_->empty(); }
 

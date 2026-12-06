@@ -36,7 +36,6 @@ Params params(bool justify) {
   p.marginR = 5;
   p.marginT = 0;
   p.marginB = 0;
-  p.footerHeight = 0;
   p.lineSpacingPct = 100;
   p.indentPx = 0;
   p.paragraphGapPx = 0;
