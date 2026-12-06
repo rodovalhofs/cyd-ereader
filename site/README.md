@@ -101,14 +101,16 @@ cores do aparelho. Brief completo da direção visual: issue #23.
 ### Capturas do aparelho
 
 Ficam em `docs/images/device/` com nomes descritivos e são tiradas com o `shot` do console serial
-(`tools/ota/shot.py`). Três arquivos ainda são **espaços reservados** com o mesmo nome do arquivo final:
-basta sobrescrever com a captura de verdade.
+(`tools/ota/shot.py`). Quatro arquivos ainda são **espaços reservados** (só a cor da página e um contorno,
+sem texto; a legenda fica no HTML) com o mesmo nome do arquivo final: basta sobrescrever com a captura de
+verdade.
 
 | Arquivo | Conteúdo esperado |
 |---|---|
 | `page-sepia.png` | A mesma página de `page-d-gloria.png` (Dom Casmurro, cap. VII, 15 px) nas cores Sépia |
 | `page-dark.png` | A mesma página nas cores Escuro |
 | `preparing.png` | A tela "Preparando o livro..." na primeira abertura de um EPUB |
+| `page-turn-2.png` | A página seguinte a `page-turn-1.png` (cópia de `page-d-gloria.png`): Dom Casmurro, cap. VII, 15 px, Claro, sem menu. É a segunda tela da demonstração de virar a página no início |
 
 ## Idiomas
 

@@ -73,42 +73,35 @@
           </div>
         </div>
         <div class="plate">
-          <figure class="shot shot--2x">
-            <img src="img/device/page-d-gloria.png" width="240" height="320" fetchpriority="high" alt="Chapter VII of Dom Casmurro, “D. Gloria”, on the device, in the Literata font at 15 px" data-i18n-attr="alt=home.heroAlt">
+          <figure class="shot shot--2x turn" id="turn">
+            <div class="shot__screen">
+              <img id="turn-1" src="img/device/page-turn-1.png" width="240" height="320" fetchpriority="high" alt="Chapter VII of Dom Casmurro, “D. Gloria”, on the device, in the Literata font at 15 px" data-i18n-attr="alt=home.heroAlt">
+              <img id="turn-2" src="img/device/page-turn-2.png" width="240" height="320" decoding="async" alt="The next page of chapter VII of Dom Casmurro on the device" data-i18n-attr="alt=home.turn2Alt" hidden>
+              <button class="turn__zone turn__zone--prev" type="button" id="turn-prev" aria-label="Previous page" data-i18n-attr="aria-label=guide.zPrev" hidden></button>
+              <button class="turn__zone turn__zone--next" type="button" id="turn-next" aria-label="Next page" data-i18n-attr="aria-label=guide.zNext" hidden></button>
+            </div>
+            <figcaption data-i18n="home.turnCap">Tap the right third of the screen to turn the page, the left third to go back.</figcaption>
           </figure>
         </div>
       </div>
     </section>
 
     <section class="section" aria-labelledby="speed-title">
-      <div class="container split">
-        <div class="prose">
-          <h2 class="h2" id="speed-title" data-i18n="home.speedTitle">A tap turns the page</h2>
-          <p data-i18n="home.speed">Tap the right third of the screen to go forward, the left third to go back, the middle for the menu. There is no animation: the next page is simply there.</p>
-          <div class="md-table-wrap">
-            <table class="md-table md-table--num">
-              <caption data-i18n="home.mCaption">Measured on the board. “Typical” is the median.</caption>
-              <tbody>
-                <tr><th scope="row" data-i18n="home.mTurnTxt">Turn a page, TXT</th><td data-i18n="home.mTurnTxtV">~20 ms typical, 95% under 36 ms</td></tr>
-                <tr><th scope="row" data-i18n="home.mTurnEpub">Turn a page, EPUB</th><td data-i18n="home.mTurnEpubV">~20 ms typical, 95% under 28 ms</td></tr>
-                <tr><th scope="row" data-i18n="home.mChapter">Go to the next chapter, EPUB</th><td data-i18n="home.mChapterV">71 ms at most</td></tr>
-                <tr><th scope="row" data-i18n="home.mTxt">Open a TXT book</th><td>~50 ms</td></tr>
-                <tr><th scope="row" data-i18n="home.mEpub">Open an EPUB already prepared</th><td>~100–140 ms</td></tr>
-                <tr><th scope="row" data-i18n="home.mFirst">First open of an EPUB</th><td data-i18n="home.mFirstV">~1 s, once: the device prepares the book on the card</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-        <div class="rail">
-          <figure class="shot turn" id="turn">
-            <div class="shot__screen">
-              <img id="turn-1" src="img/device/page-turn-1.png" width="240" height="320" loading="lazy" decoding="async" alt="First page of the Project Gutenberg edition of Dom Casmurro on the device" data-i18n-attr="alt=home.turn1Alt">
-              <img id="turn-2" src="img/device/page-turn-2.png" width="240" height="320" decoding="async" alt="Second page of the Project Gutenberg edition of Dom Casmurro on the device" data-i18n-attr="alt=home.turn2Alt" hidden>
-              <button class="turn__zone turn__zone--prev" type="button" id="turn-prev" aria-label="Previous page" data-i18n-attr="aria-label=guide.zPrev" hidden></button>
-              <button class="turn__zone turn__zone--next" type="button" id="turn-next" aria-label="Next page" data-i18n-attr="aria-label=guide.zNext" hidden></button>
-            </div>
-            <figcaption data-i18n="home.turnCap">Two real captures. Tap the left or the right third of the picture.</figcaption>
-          </figure>
+      <div class="container prose">
+        <h2 class="h2" id="speed-title" data-i18n="home.speedTitle">A tap turns the page</h2>
+        <p data-i18n="home.speed">Tap the right third of the screen to go forward, the left third to go back, the middle for the menu. There is no animation: the next page is simply there.</p>
+        <div class="md-table-wrap">
+          <table class="md-table md-table--num">
+            <caption data-i18n="home.mCaption">Measured on the board, firmware 0.6.0. “Typical” is the median.</caption>
+            <tbody>
+              <tr><th scope="row" data-i18n="home.mTurnTxt">Turn a page, TXT</th><td data-i18n="home.mTurnTxtV">~20 ms typical, 95% under 35 ms</td></tr>
+              <tr><th scope="row" data-i18n="home.mTurnEpub">Turn a page, EPUB</th><td data-i18n="home.mTurnEpubV">~20 ms typical, 95% under 28 ms</td></tr>
+              <tr><th scope="row" data-i18n="home.mChapter">Go to the next chapter, EPUB</th><td data-i18n="home.mChapterV">69 ms at most</td></tr>
+              <tr><th scope="row" data-i18n="home.mTxt">Open a TXT book</th><td>~50 ms</td></tr>
+              <tr><th scope="row" data-i18n="home.mEpub">Open an EPUB already prepared</th><td>~100–140 ms</td></tr>
+              <tr><th scope="row" data-i18n="home.mFirst">First open of an EPUB</th><td data-i18n="home.mFirstV">~1.3 s, once: the device prepares the book on the card</td></tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </section>
@@ -117,7 +110,7 @@
       <div class="container stack">
         <div class="prose">
           <h2 class="h2" id="epub-title" data-i18n="home.epubTitle">EPUB 2 and 3, without DRM</h2>
-          <p data-i18n="home.epub">Headings, quotes, lists, bold and italic, a table of contents that jumps to the chapter, and progress counted over the whole book. The first time you open a book, the device prepares it on the card, which takes about a second; after that it opens straight away. EPUBs you have opened show their cover in the library.</p>
+          <p data-i18n="home.epub">Headings, quotes, lists, bold and italic, a table of contents that jumps to the chapter, and progress counted over the whole book. The first time you open a book, the device prepares it on the card, which takes a little over a second; after that it opens straight away. EPUBs you have opened show their cover in the library.</p>
           <p class="muted" data-i18n="home.epubLimits">What it doesn't do: images inside the text show as “[imagem]”, and books with DRM don't open. PDF and MOBI are not planned for 1.0.</p>
         </div>
         <div class="shots shots--strip" role="region" tabindex="0" aria-label="EPUB screens" data-i18n-attr="aria-label=home.epubShots">
@@ -138,61 +131,53 @@
     </section>
 
     <section class="section" aria-labelledby="page-title">
-      <div class="container stack">
-        <div class="prose">
-          <h2 class="h2" id="page-title" data-i18n="home.pageTitle">Literata, from 13 to 22 px</h2>
-          <blockquote class="book-quote">
-            <p lang="pt-BR">Uma noite destas, vindo da cidade para o Engenho Novo, encontrei no trem da Central um rapaz aqui do bairro, que eu conheço de vista e de chapéu.</p>
-            <footer data-i18n-html="home.quoteSrc">Machado de Assis, <cite>Dom Casmurro</cite>: the first line, in the font the device reads with.</footer>
-          </blockquote>
-          <p data-i18n="home.page">Five sizes, three levels of margins and three of line spacing, and justification on or off. Changing any of them keeps you on the same passage. Portuguese hyphenation for TXT files and for EPUBs in Portuguese.</p>
-        </div>
-        <div class="shots shots--strip" role="region" tabindex="0" aria-label="Page layout" data-i18n-attr="aria-label=home.layoutShots">
-          <figure class="shot">
-            <img src="img/device/page-default.png" width="240" height="320" loading="lazy" decoding="async" alt="A page of Dom Casmurro with the default margins and line spacing, at 15 px" data-i18n-attr="alt=home.altDefault">
-            <figcaption data-i18n="home.capDefault">Default margins and line spacing, 15 px</figcaption>
+      <div class="container stack stack--lg">
+        <div class="split split--feature">
+          <div class="prose">
+            <h2 class="h2" id="page-title" data-i18n="home.pageTitle">Literata, from 13 to 22 px</h2>
+            <blockquote class="book-quote">
+              <p lang="pt-BR">Uma noite destas, vindo da cidade para o Engenho Novo, encontrei no trem da Central um rapaz aqui do bairro, que eu conheço de vista e de chapéu.</p>
+              <footer data-i18n-html="home.quoteSrc">Machado de Assis, <cite>Dom Casmurro</cite>: the first line, in the font the device reads with.</footer>
+            </blockquote>
+            <p data-i18n="home.page">Five sizes, three levels of margins and three of line spacing, and justification on or off. Changing any of them keeps you on the same passage. Portuguese hyphenation for TXT files and for EPUBs in Portuguese.</p>
+          </div>
+          <div class="rail">
+            <figure class="shot shot--2x shot--fit">
+            <img src="img/device/page-wide.png" width="240" height="320" loading="lazy" decoding="async" alt="A passage of Dom Casmurro with wide margins, more line spacing and 17 px text" data-i18n-attr="alt=home.altWide">
+            <figcaption data-i18n="home.capWide">Wide margins, more line spacing, 17&nbsp;px</figcaption>
           </figure>
-          <figure class="shot">
-            <img src="img/device/page-wide.png" width="240" height="320" loading="lazy" decoding="async" alt="The same passage with wide margins, more line spacing and 17 px text" data-i18n-attr="alt=home.altWide">
-            <figcaption data-i18n="home.capWide">Wide margins, more line spacing, 17 px</figcaption>
-          </figure>
+          </div>
         </div>
-        <p class="prose" data-i18n="home.colors">Light, sepia or dark, from the reading menu. Brightness by hand or from the board's light sensor.</p>
-        <div class="shots shots--strip" role="region" tabindex="0" aria-label="Reading colors" data-i18n-attr="aria-label=home.colorsShots">
-          <figure class="shot">
+        <div class="stack">
+          <p class="prose" data-i18n="home.colors">Light, sepia or dark, from the reading menu. Brightness by hand or from the board's light sensor.</p>
+          <div class="shots shots--strip" role="region" tabindex="0" aria-label="Reading colors" data-i18n-attr="aria-label=home.colorsShots">
+            <figure class="shot">
             <img src="img/device/page-d-gloria.png" width="240" height="320" loading="lazy" decoding="async" alt="A page in the light reading colors: black text on white" data-i18n-attr="alt=home.altLight">
             <figcaption data-i18n="home.capLight">Light</figcaption>
           </figure>
-          <figure class="shot">
+            <figure class="shot">
             <img src="img/device/page-sepia.png" width="240" height="320" loading="lazy" decoding="async" alt="A page in the sepia reading colors" data-i18n-attr="alt=home.altSepia">
             <figcaption data-i18n="home.capSepia">Sepia</figcaption>
           </figure>
-          <figure class="shot">
+            <figure class="shot">
             <img src="img/device/page-dark.png" width="240" height="320" loading="lazy" decoding="async" alt="A page in the dark reading colors: light text on black" data-i18n-attr="alt=home.altDark">
             <figcaption data-i18n="home.capDark">Dark</figcaption>
           </figure>
+          </div>
         </div>
       </div>
     </section>
 
     <section class="section" aria-labelledby="bm-title">
-      <div class="container stack">
+      <div class="container split">
         <div class="prose">
           <h2 class="h2" id="bm-title" data-i18n="home.bmTitle">Bookmarks, and the library in your order</h2>
           <p data-i18n="home.bm">Bookmark a page from the reading menu, up to 40 per book, in TXT and EPUB. The list shows the start of each page, the percentage and the chapter; a tap takes you there. In the library, “Continuar lendo” at the top opens the last book you read, and the books can be sorted by title, by the ones read most recently or by author.</p>
         </div>
-        <div class="shots shots--strip" role="region" tabindex="0" aria-label="Bookmarks and library screens" data-i18n-attr="aria-label=home.bmShots">
+        <div class="rail">
           <figure class="shot">
             <img src="img/device/bookmarks.png" width="240" height="320" loading="lazy" decoding="async" alt="The Marcadores list with one bookmark: the start of the page, 0% and the chapter" data-i18n-attr="alt=home.altBookmarks">
             <figcaption data-i18n="home.capBookmarks">Bookmarks</figcaption>
-          </figure>
-          <figure class="shot">
-            <img src="img/device/library-continue.png" width="240" height="320" loading="lazy" decoding="async" alt="The library root with Continuar lendo at the top, above the collections" data-i18n-attr="alt=home.altContinue">
-            <figcaption data-i18n="home.capContinue">Continue reading</figcaption>
-          </figure>
-          <figure class="shot">
-            <img src="img/device/library-sort.png" width="240" height="320" loading="lazy" decoding="async" alt="The Ordenar por dialog with Título, Recentes and Autor" data-i18n-attr="alt=home.altSort">
-            <figcaption data-i18n="home.capSort">Sort order</figcaption>
           </figure>
         </div>
       </div>
@@ -254,7 +239,6 @@
           <div><dt data-i18n="home.alsoLib">Collections</dt><dd data-i18n-html="home.alsoLibD">Subfolders of <code>/books/</code> are collections, up to 4 levels.</dd></div>
           <div><dt data-i18n="home.alsoSleep">Sleep</dt><dd data-i18n="home.alsoSleepD">The screen dims and the device sleeps on its own; a tap wakes it on the same page. “Desligar” sleeps until you press BOOT or RST.</dd></div>
           <div><dt data-i18n="home.alsoUsb">USB updates</dt><dd data-i18n="home.alsoUsbD">Once installed, new firmware and books go over the USB cable, without BOOT or RST.</dd></div>
-          <div><dt data-i18n="home.alsoClock">Clock in the menu</dt><dd data-i18n="home.alsoClockD">The reading menu shows the time, in Brasília time, once the device knows it. There is no clock source yet: network time arrives with Wi-Fi in 0.7.0.</dd></div>
           <div><dt data-i18n="home.alsoSettings">Settings on the device</dt><dd data-i18n="home.alsoSettingsD">Reading, appearance, brightness, power times and system info.</dd></div>
         </dl>
       </div>

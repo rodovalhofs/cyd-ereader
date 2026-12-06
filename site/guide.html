@@ -72,12 +72,15 @@
           </div>
           <div class="rail">
             <figure class="shot">
-              <div class="shot__screen" role="img" aria-label="The screen is split in three vertical strips: left goes back a page, center opens the menu, right goes forward" data-i18n-attr="aria-label=guide.diagram">
-                <img src="img/device/page-d-gloria.png" width="240" height="320" alt="">
-                <div class="tapzones" aria-hidden="true">
-                  <span><b data-i18n="guide.zPrev">Previous page</b></span>
-                  <span><b data-i18n="guide.zMenu">Menu</b></span>
-                  <span><b data-i18n="guide.zNext">Next page</b></span>
+              <div class="tapdiagram" role="img" aria-label="The screen is split in three vertical strips: left goes back a page, center opens the menu, right goes forward" data-i18n-attr="aria-label=guide.diagram">
+                <div class="shot__screen">
+                  <img src="img/device/page-d-gloria.png" width="240" height="320" alt="">
+                  <div class="tapzones" aria-hidden="true"><span></span><span></span><span></span></div>
+                </div>
+                <div class="tapzones__labels" aria-hidden="true">
+                  <span data-i18n="guide.zPrev">Previous page</span>
+                  <span data-i18n="guide.zMenu">Menu</span>
+                  <span data-i18n="guide.zNext">Next page</span>
                 </div>
               </div>
             </figure>
@@ -91,7 +94,7 @@
         <div class="prose">
           <h2 class="h2" id="menu-title" data-i18n="guide.menuTitle">In the reading menu</h2>
           <ul class="guide-list">
-            <li data-i18n="guide.mHead">The top line shows how far you are and where: “14% · chapter” in EPUBs, the percentage and the file name in TXT. On the right, the time in Brasília time, but only once the device's clock is set; there is no clock source until Wi-Fi arrives in 0.7.0.</li>
+            <li data-i18n="guide.mHead">The top line shows how far you are and where: “14% · chapter” in EPUBs, the percentage and the file name in TXT.</li>
             <li data-i18n-html="guide.mBright"><span class="cyd-btn" translate="no" lang="pt-BR">Brilho</span>: brightness slider.</li>
             <li data-i18n-html="guide.mSize"><span class="cyd-btn" translate="no" lang="pt-BR">A-</span> <span class="cyd-btn" translate="no" lang="pt-BR">A+</span>: font size, 13 to 22 px. You stay on the same passage.</li>
             <li data-i18n-html="guide.mColor"><span class="cyd-btn" translate="no" lang="pt-BR">Tema</span>: reading colors. The button shows the current one; tap to go to the next (Tema, Claro, Sépia, Escuro).</li>
@@ -172,7 +175,7 @@
         <div class="prose">
           <h2 class="h2" id="wrong-title" data-i18n="guide.wrongTitle">When the device shows a message</h2>
           <dl class="deflist">
-            <div><dt data-i18n-html="guide.firstTitle"><span class="cyd-title" translate="no" lang="pt-BR">Preparando o livro...</span></dt><dd data-i18n="guide.first">The device is indexing the EPUB and converting the first chapter on the card. It happens once per book and takes about a second; later opens are quick.</dd></div>
+            <div><dt data-i18n-html="guide.firstTitle"><span class="cyd-title" translate="no" lang="pt-BR">Preparando o livro...</span></dt><dd data-i18n="guide.first">The device is indexing the EPUB and converting the first chapter on the card. It happens once per book and takes a little over a second; later opens are quick.</dd></div>
             <div><dt data-i18n-html="guide.drmTitle"><span class="cyd-title" translate="no" lang="pt-BR">Livro protegido por DRM</span></dt><dd data-i18n="guide.drm">Store-bought EPUBs usually have DRM, and the device can't open them. Use DRM-free books, such as the ones from Project Gutenberg or Standard Ebooks.</dd></div>
             <div><dt data-i18n-html="guide.crashTitle"><span class="cyd-title" translate="no" lang="pt-BR">Reinício inesperado</span></dt><dd data-i18n-html="guide.crash">If the device restarted while a book was open, it marks that book as a problem and doesn't reopen it on its own. Open it again from the library, or run it through <code>cyd-convert</code>.</dd></div>
           </dl>

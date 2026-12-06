@@ -48,15 +48,18 @@ body {
 img { max-width: 100%; height: auto; }
 a { color: var(--md-sys-color-primary); text-underline-offset: 0.18em; text-decoration-thickness: 1px; }
 a:hover { text-decoration-thickness: 2px; }
-a:focus-visible { outline: 3px solid var(--md-sys-color-secondary); outline-offset: 2px; border-radius: 2px; }
+a:focus-visible { outline: 3px solid var(--md-sys-color-secondary); outline-offset: 2px; }
+/* Só links de texto ganham o canto de 2 px; botões e itens da navegação mantêm o próprio raio no anel. */
+a:not(.md-icon-btn, .md-btn, .md-nav__item, .cyd-btn, .brand):focus-visible { border-radius: 2px; }
 code, kbd, pre { font-family: var(--md-ref-typeface-mono); font-size: 0.875em; }
 code {
   background: var(--md-sys-color-surface-container-high);
   color: var(--md-sys-color-on-surface);
   padding: 0.1em 0.35em;
   border-radius: var(--md-sys-shape-corner-extra-small);
-  overflow-wrap: anywhere;
 }
+/* Nomes curtos (cyd-convert, theme.txt) não quebram no hífen; caminhos longos ficam em <pre>. */
+:not(pre) > code { white-space: nowrap; }
 kbd {
   display: inline-block;
   padding: 0.05em 0.45em;
@@ -232,14 +235,15 @@ main:focus { outline: none; }
   padding: 0 var(--gutter);
 }
 
-/* Seções: separadas por espaço e por um divisor de 1 px, sem cartões. */
-.section { padding-top: var(--space-section); }
+/* Seções: separadas por espaço e por um divisor de 1 px, sem cartões. Metade do espaço acima do
+ * divisor, metade abaixo: ~96 px de seção a seção no desktop. */
+.section { padding-top: calc(var(--space-section) / 2); }
 .section + .section::before { /* o divisor fica na seção (bloco), fora das grades do conteúdo */
   content: "";
   display: block;
   width: calc(100% - 2 * var(--gutter));
   max-width: var(--content-max);
-  margin: 0 auto var(--space-section);
+  margin: 0 auto calc(var(--space-section) / 2);
   border-top: 1px solid var(--md-sys-color-outline-variant);
 }
 
@@ -258,6 +262,7 @@ h2.h2 { font: var(--md-sys-typescale-headline-small); }
 h3.h3 { font: var(--md-sys-typescale-title-medium); }
 .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .stack { display: grid; gap: 16px; align-content: start; }
+.stack--lg { gap: 48px; }
 
 /* Texto à esquerda, trilho de telas à direita (módulo de 240 px + bezel). */
 .split { display: grid; gap: 32px; }
@@ -266,6 +271,9 @@ h3.h3 { font: var(--md-sys-typescale-title-medium); }
   .split--wide-rail { grid-template-columns: minmax(0, 1fr) minmax(0, 300px); }
 }
 .rail { display: grid; gap: 24px; justify-items: start; align-content: start; }
+/* Seção de destaque: uma tela grande ao lado do texto (2x só onde cabe com folga). */
+@media (min-width: 900px) { .split--feature { align-items: center; } }
+@media (max-width: 1239px) { .shot--2x.shot--fit { --cyd-shot: 240px; } }
 
 /* ---- Captura do aparelho --------------------------------------------------------------------- */
 .shot { margin: 0; display: grid; gap: 8px; justify-items: start; width: max-content; max-width: 100%; }
@@ -284,6 +292,7 @@ h3.h3 { font: var(--md-sys-typescale-title-medium); }
 .shot--2x { --cyd-shot: 480px; }
 .shot figcaption {
   font: var(--md-sys-typescale-body-medium);
+  text-wrap: pretty;
   color: var(--md-sys-color-on-surface-variant);
   max-width: calc(var(--cyd-shot) + 2 * var(--cyd-bezel));
 }
@@ -307,7 +316,7 @@ h3.h3 { font: var(--md-sys-typescale-title-medium); }
 /* ---- Início ---------------------------------------------------------------------------------- */
 .hero { padding-top: 24px; }
 .hero__grid { display: grid; gap: 40px; }
-.hero__text { display: grid; gap: 20px; align-content: center; max-width: 36rem; }
+.hero__text { display: grid; gap: 20px; align-content: center; max-width: 40rem; }
 .hero__title { font: var(--md-sys-typescale-display-small); letter-spacing: -0.02em; }
 .hero__lead { font-size: 1.125rem; line-height: 1.6; color: var(--md-sys-color-on-surface-variant); }
 .hero__actions { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 4px; }
@@ -363,7 +372,7 @@ h3.h3 { font: var(--md-sys-typescale-title-medium); }
 
 /* Lista de definição compacta ("Também faz", "Se não conectar") */
 .deflist { display: grid; gap: 20px; margin: 0; }
-.deflist > div { display: grid; gap: 4px; }
+.deflist > div { display: grid; gap: 4px; align-content: start; }
 .deflist dt { font: var(--md-sys-typescale-title-medium); }
 .deflist dd { margin: 0; color: var(--md-sys-color-on-surface-variant); }
 @media (min-width: 900px) { .deflist--2 { grid-template-columns: 1fr 1fr; gap: 28px 48px; } }
@@ -384,6 +393,8 @@ h3.h3 { font: var(--md-sys-typescale-title-medium); }
 .install-panel { display: grid; gap: 16px; padding: 24px; max-width: 64ch; justify-items: start; }
 .install-panel esp-web-install-button { display: inline-block; }
 .version-line { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; font: var(--md-sys-typescale-body-medium); color: var(--md-sys-color-on-surface-variant); }
+/* Alvo de toque de 48 px para o link das notas, sem mudar a altura da linha. */
+.version-line #fw-notes { display: inline-block; padding-block: 12px; margin-block: -12px; }
 .version-line #fw-version { font-weight: 600; color: var(--md-sys-color-on-surface); font-variant-numeric: tabular-nums; }
 
 /* ---- Enviar livros --------------------------------------------------------------------------- */
@@ -393,7 +404,7 @@ h3.h3 { font: var(--md-sys-typescale-title-medium); }
 .flow > section + section { border-top: 1px solid var(--md-sys-color-outline-variant); }
 .flow h2 { font: var(--md-sys-typescale-headline-small); }
 .aside { display: grid; gap: 24px; align-content: start; font: var(--md-sys-typescale-body-medium); color: var(--md-sys-color-on-surface-variant); }
-.aside h2 { font: var(--md-sys-typescale-title-medium); color: var(--md-sys-color-on-surface); margin-bottom: 4px; }
+.aside h2 { font: var(--md-sys-typescale-title-large); color: var(--md-sys-color-on-surface); margin-bottom: 4px; }
 .aside strong { color: var(--md-sys-color-on-surface); font-weight: 600; }
 @media (min-width: 900px) { .aside { padding-inline-start: 32px; border-inline-start: 1px solid var(--md-sys-color-outline-variant); } }
 
@@ -463,31 +474,28 @@ h3.h3 { font: var(--md-sys-typescale-title-medium); }
 }
 .cyd-path { display: inline; white-space: normal; }
 
-/* Sobreposição dos terços de toque sobre a captura */
+/* Terços de toque: as linhas tracejadas ficam sobre a captura; os rótulos, embaixo dela,
+ * para não cobrir o texto da página. */
+.tapdiagram { display: grid; gap: 8px; width: calc(var(--cyd-shot) + 2 * var(--cyd-bezel)); }
 .tapzones {
   position: absolute;
   inset: var(--cyd-bezel);
   display: grid;
   grid-template-columns: repeat(3, 1fr);
 }
-.tapzones > span {
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  padding-bottom: 10px;
-  line-height: 1.2;
-}
 .tapzones > span + span { border-inline-start: 2px dashed var(--md-sys-color-primary); }
-.tapzones b {
-  padding: 3px 6px;
-  border-radius: 4px;
-  background: var(--md-sys-color-inverse-surface);
-  color: var(--md-sys-color-inverse-on-surface);
+.tapzones__labels {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding-inline: var(--cyd-bezel);
   font: var(--md-sys-typescale-label-medium);
+  color: var(--md-sys-color-on-surface-variant);
   text-align: center;
 }
+.tapzones__labels > span { padding: 2px 4px; }
+.tapzones__labels > span + span { border-inline-start: 2px dashed var(--md-sys-color-outline-variant); }
 
-/* Réplica do menu de leitura (firmware 0.5.0) em HTML */
+/* Réplica do menu de leitura (firmware 0.6.0) em HTML */
 .cyd-menu {
   width: calc(var(--cyd-shot) + 2 * var(--cyd-bezel));
   border: var(--cyd-bezel) solid var(--cyd-dark);
@@ -529,11 +537,18 @@ h3.h3 { font: var(--md-sys-typescale-title-medium); }
 /* ---- Rodapé ---------------------------------------------------------------------------------- */
 .footer {
   margin-inline-start: var(--nav-rail-w);
-  padding: 32px 0 calc(var(--nav-bar-h) + 32px);
-  border-top: 1px solid var(--md-sys-color-outline-variant);
+  padding: 0 0 calc(var(--nav-bar-h) + 32px);
   color: var(--md-sys-color-on-surface-variant);
   font: var(--md-sys-typescale-body-small);
   letter-spacing: 0.025rem;
+}
+.footer::before {
+  content: "";
+  display: block;
+  width: calc(100% - 2 * var(--gutter));
+  max-width: var(--content-max);
+  margin: 0 auto 32px;
+  border-top: 1px solid var(--md-sys-color-outline-variant);
 }
 .footer .container { display: grid; gap: 10px; }
 .footer a { color: inherit; }
