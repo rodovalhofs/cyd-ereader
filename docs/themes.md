@@ -17,15 +17,19 @@ Choose one in **Settings > Appearance**. Tap a theme to preview the whole page i
 | Folder (id) | Name on screen | Style | Suggested reading colors |
 |---|---|---|---|
 | `classico` | Clássico | The 0.1/0.2 look: graphite title bar, flat gray buttons | Light |
-| `macos` | macOS | Light gray window, title bar with three circles, pill buttons | Light |
-| `win10` | Windows 10 | Flat, square corners, blue title bar | Light |
-| `win7` | Windows 7 | Light blue glass title bar, glossy buttons | Light |
-| `vista` | Windows Vista | Dark "Aero" look: black glass title bar with a strong reflection and a cyan glow, graphite cards, rounded glossy buttons with a cyan rim | Light |
+| `grafite` | Grafite | Light gray window, title bar with three circles, pill buttons | Light |
+| `plano` | Plano | Flat, square corners, blue title bar | Light |
+| `vidro` | Vidro | Light blue glass title bar, glossy buttons | Light |
+| `vidro-escuro` | Vidro Escuro | Dark glass look: black glass title bar with a strong reflection and a cyan glow, graphite cards, rounded glossy buttons with a cyan rim | Light |
 | `natal` | Natal | Red, green and gold, snow on the title bar | Sepia |
 | `noturno` | Noturno | Dark, amber accent, stars on the title bar | Dark |
 
-The themes imitate the style of familiar systems (colors, title bars, buttons, gradients, corners). They
-contain no logos or trademarks.
+Some themes are inspired by the look of familiar desktop systems (colors, title bars, buttons, gradients,
+corners). They contain no logos, trademarks or official assets.
+
+Up to 0.7.x four themes had other ids: `macos`, `win10`, `win7` and `vista`. These ids still work in the
+settings file and in `base=`, and a customization folder with the old name (for example `/.cyd/themes/win7/`)
+is still loaded when the folder with the new id does not exist.
 
 ## Customizing a theme
 
@@ -33,7 +37,7 @@ Put the files in `/.cyd/themes/<id>/` on the microSD card, where `<id>` is the f
 above. Everything is optional: a missing file means "use the built-in look".
 
 ```
-/.cyd/themes/win7/
+/.cyd/themes/vidro/
   theme.txt        colors and style (optional)
   fundo.jpg        background, 240 × 320 (optional)
   cabecalho.bmp    title bar, 240 × 40 (optional)
@@ -50,9 +54,9 @@ A UTF-8 text file with one `key=value` per line, at most 2,048 bytes. Lines star
 comments. Unknown keys and invalid values are ignored, so a typo never breaks the theme.
 
 ```
-# A darker Windows 7
-base=win7
-nome=Meu Windows 7
+# A darker Vidro
+base=vidro
+nome=Meu Vidro
 cor.fundo=#DDE6F0
 cor.titulo_topo=#9DB9D9
 cor.titulo_base=#4F7CB0
@@ -83,7 +87,7 @@ leitura.cores=sepia
 | `cor.lista_alternada` | color | Every other row in the library |
 | `cor.selecao` | color | Selected item |
 | `cor.colecao` | color | Collection names and the folder icon |
-| `estilo.titulo` | `plano`, `gradiente`, `vidro`, `mac`, `win10`, `festivo`, `aero` | Title bar style |
+| `estilo.titulo` | `plano`, `gradiente`, `vidro`, `circulos`, `filete`, `festivo`, `aero` | Title bar style (`circulos`: three colored circles on the left; `filete`: flat with an accent line below; up to 0.7.x these were `mac` and `win10`, which still work) |
 | `estilo.botao` | `plano`, `relevo`, `brilho`, `pilula` | Button style |
 | `estilo.enfeite` | `nenhum`, `neve`, `estrelas` | Decoration on the background and on the free parts of the title bar (never over text) |
 | `estilo.cantos` | 0 to 12 | Corner radius, in pixels |

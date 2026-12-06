@@ -38,7 +38,7 @@ cada livro.
   as duas embutidas no firmware e com todos os acentos. Margens e entrelinha (três níveis cada) e
   justificação são ajustáveis, e mudar o layout mantém a sua página.
 - **Cores de leitura.** Claro, sépia ou escuro, trocadas a qualquer momento pelo menu de leitura.
-- **Sete temas** para a biblioteca e os menus (Clássico, macOS, Windows 10, Windows 7, Windows Vista,
+- **Sete temas** para a biblioteca e os menus (Clássico, Grafite, Plano, Vidro, Vidro Escuro,
   Natal e Noturno), personalizáveis com as suas cores e imagens: veja
   [docs/themes.pt-BR.md](docs/themes.pt-BR.md).
 - **Brilho** à mão ou automático pelo sensor de luz da placa.

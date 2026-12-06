@@ -19,7 +19,7 @@ void tearDown() {}
 #define ASSERT_STATUS(e, a) TEST_ASSERT_EQUAL(static_cast<int>(e), static_cast<int>(a))
 
 static void test_builtins_are_the_seven_themes_in_order() {
-  const char* ids[] = {"classico", "macos", "win10", "win7", "vista", "natal", "noturno"};
+  const char* ids[] = {"classico", "grafite", "plano", "vidro", "vidro-escuro", "natal", "noturno"};
   TEST_ASSERT_EQUAL_UINT32(7, builtinCount());
   for (size_t i = 0; i < 7; ++i) {
     TEST_ASSERT_EQUAL_STRING(ids[i], builtin(i).id);
@@ -107,8 +107,8 @@ static void test_theme_txt_base_only_first_and_invalid_values() {
   TEST_ASSERT_EQUAL_HEX16(builtin(1).pal.bg, u.pal.bg);
 }
 
-static void test_vista_is_dark_aero_and_distinct_from_win7() {
-  const int vi = findBuiltin("vista"), w7 = findBuiltin("win7");
+static void test_dark_glass_is_aero_and_distinct_from_glass() {
+  const int vi = findBuiltin("vidro-escuro"), w7 = findBuiltin("vidro");
   TEST_ASSERT_TRUE(vi >= 0 && w7 >= 0);
   const ThemeSpec& v = builtin(size_t(vi));
   const ThemeSpec& w = builtin(size_t(w7));
@@ -119,6 +119,34 @@ static void test_vista_is_dark_aero_and_distinct_from_win7() {
   const std::string txt = "estilo.titulo=aero\n";
   ASSERT_STATUS(Status::Ok, applyThemeTxt(txt.data(), txt.size(), t));
   TEST_ASSERT_EQUAL(static_cast<int>(TitleStyle::Aero), static_cast<int>(t.title));
+}
+
+static void test_legacy_ids_and_title_names_still_work() {
+  // Ids e nomes de estilo até a 0.7.x (issue #32): configurações e theme.txt antigos continuam valendo.
+  const char* olds[] = {"macos", "win10", "win7", "vista"};
+  const char* nows[] = {"grafite", "plano", "vidro", "vidro-escuro"};
+  for (size_t i = 0; i < 4; ++i) {
+    TEST_ASSERT_EQUAL_INT(findBuiltin(nows[i]), findBuiltin(olds[i]));
+    TEST_ASSERT_EQUAL_STRING(nows[i], builtinOrDefault(olds[i]).id);
+    TEST_ASSERT_EQUAL_STRING(olds[i], legacyId(nows[i]));
+  }
+  TEST_ASSERT_NULL(legacyId("classico"));
+  TEST_ASSERT_NULL(legacyId("macos"));
+  ThemeSpec t = builtin(0);
+  std::string txt = "base=win7\n";
+  ASSERT_STATUS(Status::Ok, applyThemeTxt(txt.data(), txt.size(), t));
+  TEST_ASSERT_EQUAL_HEX16(builtinOrDefault("vidro").pal.bg, t.pal.bg);
+  TEST_ASSERT_EQUAL_STRING("classico", t.id);  // a pasta continua sendo a identidade
+  const char* titles[][2] = {{"circulos", "mac"}, {"filete", "win10"}};
+  for (const auto& p : titles) {
+    ThemeSpec a = builtin(0), b = builtin(0);
+    const std::string ta = std::string("estilo.titulo=") + p[0] + "\n";
+    const std::string tb = std::string("estilo.titulo=") + p[1] + "\n";
+    ASSERT_STATUS(Status::Ok, applyThemeTxt(ta.data(), ta.size(), a));
+    ASSERT_STATUS(Status::Ok, applyThemeTxt(tb.data(), tb.size(), b));
+    TEST_ASSERT_EQUAL(static_cast<int>(a.title), static_cast<int>(b.title));
+    TEST_ASSERT_TRUE(a.title != TitleStyle::Flat);
+  }
 }
 
 static void test_reading_palette_follows_choice_or_theme() {
@@ -234,7 +262,8 @@ int main(int, char**) {
   RUN_TEST(test_mix565_endpoints_and_middle);
   RUN_TEST(test_theme_txt_overrides_colors_styles_and_name);
   RUN_TEST(test_theme_txt_base_only_first_and_invalid_values);
-  RUN_TEST(test_vista_is_dark_aero_and_distinct_from_win7);
+  RUN_TEST(test_dark_glass_is_aero_and_distinct_from_glass);
+  RUN_TEST(test_legacy_ids_and_title_names_still_work);
   RUN_TEST(test_reading_palette_follows_choice_or_theme);
   RUN_TEST(test_image_info_bmp);
   RUN_TEST(test_image_info_jpeg_baseline_progressive_and_garbage);

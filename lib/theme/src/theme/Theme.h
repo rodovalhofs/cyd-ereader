@@ -15,9 +15,9 @@
 namespace cyd::theme {
 
 // Barra de título: plano (cor única), gradiente vertical, vidro (gradiente + faixa de brilho na metade de
-// cima), mac (claro com três círculos coloridos à esquerda), win10 (plano com filete de destaque embaixo),
+// cima), círculos (claro com três círculos coloridos à esquerda), filete (plano com filete de destaque embaixo),
 // festivo (gradiente + enfeite).
-// Aero: vidro escuro com reflexo forte na metade de cima e um filete de brilho ciano embaixo (Vista).
+// Aero: vidro escuro com reflexo forte na metade de cima e um filete de brilho ciano embaixo (Vidro Escuro).
 enum class TitleStyle : uint8_t { Flat, Gradient, Glass, Mac, Win10, Festive, Aero };
 // Botões: plano (retângulo + borda), relevo (gradiente leve + borda), brilho (vidro: metade de cima mais
 // clara), pílula (cantos totalmente redondos).
@@ -62,7 +62,9 @@ store::ReadingColors effectiveReading(store::ReadingColors choice, const ThemeSp
 // Temas embutidos, na ordem da tela Aparência > Tema. O 1º (clássico) é o padrão.
 size_t builtinCount();
 const ThemeSpec& builtin(size_t i);
-int findBuiltin(const char* id);  // índice, ou -1
+int findBuiltin(const char* id);  // índice, ou -1; aceita também os ids antigos (macos, win10, win7, vista)
+// Id antigo (até a 0.7.x) de um tema embutido renomeado na issue #32, ou nullptr.
+const char* legacyId(const char* id);
 const ThemeSpec& builtinOrDefault(const char* id);
 
 // RGB888 (0xRRGGBB) -> RGB565.
