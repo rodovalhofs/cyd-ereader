@@ -246,7 +246,20 @@ constexpr const char* kNetInfoTitle = "Wi-Fi";
 constexpr const char* kNetInfoFmt = "Rede: %s\nEndereço: %s\nSinal: %d dBm";
 constexpr const char* kNetChange = "Trocar rede";
 constexpr const char* kNetClockFmt = "Hora: %s";
-constexpr const char* kNetLeaving = "Saindo do modo rede...";
+constexpr const char* kNetLeaving = "Voltando ao Leitor...";
+// Troca de firmware (0.7.0): o Leitor e a Rede são dois apps na mesma placa.
+constexpr const char* kNetOpening = "Abrindo a Rede...";
+constexpr const char* kNetNeedCalibration = "O toque não está calibrado. Voltando ao Leitor para calibrar...";
+constexpr const char* kNetNeedCard = "Sem cartão microSD: a Rede grava os livros nele. Voltando ao Leitor...";
+constexpr const char* kNetAppTitle = "Rede";
+constexpr const char* kNetAppMissing =
+    "O firmware Rede não está instalado nesta placa. Grave a versão completa (Leitor e Rede) pelo site ou pela "
+    "USB.";
+constexpr const char* kNetAppInvalid =
+    "O firmware Rede está com defeito (gravação interrompida?). Grave a Rede de novo pela serial ou pela USB.";
+constexpr const char* kReaderMissing =
+    "O Leitor não está disponível nesta placa (ausente ou com defeito). Grave o Leitor pela serial ou pela USB; "
+    "toque na tela para tentar de novo.";
 constexpr const char* kNetNoMemory = "Memória insuficiente para a rede.";
 constexpr const char* kNetWifiFail = "O Wi-Fi não iniciou.";
 

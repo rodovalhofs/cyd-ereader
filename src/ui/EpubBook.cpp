@@ -211,13 +211,6 @@ void EpubBook::reserveEarly() {
         int(s_worker.started()), unsigned(before), unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT)));
 }
 
-size_t EpubBook::releaseForNetwork() {
-  if (!s_ws || s_worker.busy()) return 0;
-  delete s_ws;
-  s_ws = nullptr;
-  return sizeof(epub::Workspace);
-}
-
 bool EpubBook::chapterImageOnly() const {
   return flow_ && (flow_->header().flags & epub::kFlagImageOnly) != 0;
 }

@@ -1,9 +1,10 @@
-// Modo rede (fase 3, issue #7, ADR-0009): Wi-Fi configurado na tela, catálogos OPDS com download e o servidor
-// "Receber livros por Wi-Fi". O App entra aqui depois de liberar a memória da leitura (livro, fonte, ícones do
-// tema, 2ª faixa, SD com menos arquivos) e sai com esp_restart — por isso nada daqui é liberado com cuidado
-// para "voltar": tudo é alocado no heap ao entrar e o reinício devolve o heap inteiro.
+// Telas da Rede (fase 3, issue #7, ADR-0009): Wi-Fi configurado na tela, catálogos OPDS com download e o
+// servidor "Receber livros por Wi-Fi". Só existe no firmware Rede (env cyd2usb_net): o NetApp cria o NetMode no
+// boot (sem leitor na imagem; ícones do tema, 2ª faixa e SD com menos arquivos já liberados) e a saída troca
+// de firmware com esp_restart. Por isso nada daqui é liberado com cuidado para "voltar": tudo é alocado no heap
+// ao abrir e o reinício devolve o heap inteiro.
 //
-// A tela do modo rede é uma só para o App (Screen::Net), com vistas internas (View). Operações longas (feed,
+// Uma tela só, com vistas internas (View). Operações longas (feed,
 // download) bloqueiam o laço, com progresso na tela e "Cancelar" consultado pelo toque durante a transferência.
 #pragma once
 #include <stdint.h>

@@ -63,7 +63,7 @@ jobs:
             echo "Release mais recente: $tag"
             gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir fw \
               --pattern 'cyd-ereader-*.bin' --pattern 'SHA256SUMS.txt'
-            rm -f fw/*-app.bin  # o site só publica a imagem completa (offset 0x0)
+            rm -f fw/*-app.bin fw/*-leitor.bin fw/*-rede.bin  # o site só publica a imagem completa (offset 0x0)
             gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName,publishedAt,url > fw/release.json
             ls -l fw
           else

@@ -1,7 +1,6 @@
-// Relógio do sistema (fase 5, issue #21): interface mínima para a interface mostrar a hora quando ela for
-// confiável. Hoje nada acerta o relógio (o time() começa em 1970 a cada boot) e o relógio nunca aparece; a
-// fase 3 (Wi-Fi/NTP) acerta o relógio com settimeofday/configTzTime e tudo o que usa esta interface passa a
-// mostrar a hora sem outra mudança. Regra de validade: core::timeIsValid (ano >= 2025).
+// Relógio do sistema, só na Rede (0.7.0): o NTP acerta a hora ao conectar (WifiHal::startClock, fuso
+// core::kTimezone) e o cabeçalho da Rede mostra HH:MM. O Leitor não mostra hora: a placa a perde sem energia e,
+// sem cristal de 32 kHz, ela desvia durante o sono. Regra de validade: core::timeIsValid (ano >= 2025).
 #pragma once
 #include <stddef.h>
 #include <stdlib.h>
@@ -11,8 +10,8 @@
 
 namespace cyd::hal::wallclock {
 
-// Aplica o fuso de Brasília (core::kTimezone) ao localtime(). Chamar uma vez no boot; o NTP (fase 3) só acerta
-// o relógio em UTC e não deve trocar o fuso.
+// Aplica o fuso de Brasília (core::kTimezone) ao localtime(). O configTzTime do NTP faz o mesmo; isto vale
+// para a hora acertada por outro caminho (comando "hora").
 inline void applyTimezone() {
   setenv("TZ", core::kTimezone, 1);
   tzset();

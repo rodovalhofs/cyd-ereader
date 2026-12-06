@@ -43,9 +43,6 @@ class EpubBook {
   // Boot (antes de qualquer alocação passageira): aloca o Workspace e cria a tarefa de preparação segurando o
   // maior bloco livre, para as estruturas permanentes irem para blocos menores. Idempotente.
   static void reserveEarly();
-  // Modo rede (fase 3): com o livro fechado, devolve o Workspace (~12 KB) ao heap. A tarefa fica (parada, só a
-  // pilha). Não há volta: o modo rede sai com esp_restart. Devolve os bytes liberados.
-  static size_t releaseForNetwork();
 
   // Abre o livro: lê o índice ou indexa (com progresso) e, se acabou de indexar, gera a miniatura da capa.
   // Erro: Status + mensagem pt-BR (DRM, EPUB inválido, cartão, memória).

@@ -4,13 +4,17 @@
 // de diagnóstico (bench/benchb/heap/help).
 //
 // Protocolo (linhas terminadas em '\n', 115200 bps):
-//   PC -> "PING"                    placa -> "PONG cyd-ereader <versao+build>" (ex.: 0.2.0+g1a2b3c4)
-//   PC -> "OTA <bytes> <md5hex>"    placa -> "OTA READY" | "OTA FAIL <motivo>"
+//   PC -> "PING"                    placa -> "PONG cyd-ereader <versao+build> app=<leitor|rede> slot=<app0|app1>
+//                                            outro=<leitor|rede|nenhum|outro_firmware>[:<build>]"
+//   PC -> "OTA <bytes> <md5hex> [leitor|rede]"   placa -> "OTA READY" | "OTA FAIL <motivo>"
 //   PC -> blocos de até kChunk bytes; após cada bloco a placa responde "OTA ACK <total>"
 //   fim -> "OTA OK" e reinicia na nova imagem | "OTA FAIL <motivo>"
-//   PC -> "REBOOT"                  placa reinicia
-// A imagem vai para a partição OTA livre (min_spiffs.csv tem duas); a atual só é trocada se o MD5 bater.
-// PC: tools/ota/serial_ota.py.
+//   PC -> "REBOOT"                  placa reinicia (no app que estiver como boot)
+//   PC -> "APP <leitor|rede>"       troca de app (0.7.0): "APP OK <papel>" e reinicia no outro | "APP FAIL <motivo>"
+// A imagem vai SEMPRE para o outro slot (min_spiffs.csv: app0 = Leitor, app1 = Rede; um app nunca grava a si
+// mesmo). Com o papel no comando, a placa recusa gravar o papel que está rodando ("OTA FAIL slot_em_execucao")
+// e confere o marcador da imagem gravada (hal/AppSlots.h) antes de aceitar. Sem o papel (ferramenta antiga),
+// grava o outro slot como antes. A atual só é trocada se o MD5 bater. PC: tools/ota/serial_ota.py.
 #pragma once
 
 #include <cstddef>
@@ -39,12 +43,21 @@ class SerialOta {
     beforeRestart_ = fn;
     ctx_ = ctx;
   }
+  // "APP <papel>": o app monta a intenção (hal/RestartIntent.h) e chama hal::apps::switchTo; só volta em erro,
+  // com o motivo. Sem handler, a troca vai sem intenção (o outro app abre na tela inicial).
+  void setSwitchHandler(const char* (*fn)(void*, uint8_t role), void* ctx) {
+    switch_ = fn;
+    switchCtx_ = ctx;
+  }
 
  private:
-  void runOta(uint32_t size, const char* md5, bool endedWithCr);
+  void runOta(uint32_t size, const char* md5, bool endedWithCr, uint8_t role);
+  void runSwitch(const char* arg);
   [[noreturn]] void restart(uint32_t waitMs);
   void (*beforeRestart_)(void*) = nullptr;
   void* ctx_ = nullptr;
+  const char* (*switch_)(void*, uint8_t) = nullptr;
+  void* switchCtx_ = nullptr;
 };
 
 }  // namespace cyd::app

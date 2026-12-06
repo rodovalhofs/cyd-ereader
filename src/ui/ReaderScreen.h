@@ -196,7 +196,6 @@ class ReaderScreen {
   char path_[kPathMax] = {0};
   bool menuOpen_ = false;
   char menuHead_[112] = {0};  // cabeçalho do menu: "14% · <entrada do sumário>" (TXT: "14% · <arquivo>")
-  char menuClock_[6] = {0};   // "HH:MM" à direita do cabeçalho, só com hora válida (hal::wallclock)
   uint32_t lastShownMs_ = 0;  // última página desenhada (o pré-cálculo espera a página "parar")
   bool problem_ = false;  // problema=1 no progress.txt: preservado em cada gravação (RNF-08)
   bool bench_ = false;    // sessão aberta pela bancada: nada do estado de leitura é gravado

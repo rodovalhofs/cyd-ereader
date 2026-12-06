@@ -2,7 +2,6 @@
 #pragma once
 #include <stdint.h>
 
-#include "app/NetMode.h"
 #include "app/SerialOta.h"
 #include "diag/Console.h"
 #include "hal/CydDisplay.h"
@@ -35,7 +34,7 @@ class App {
   void tick();
 
  private:
-  enum class Screen : uint8_t { None, NoCard, Library, Reader, Diagnostic, Message, AutoTurn, Settings, Net };
+  enum class Screen : uint8_t { None, NoCard, Library, Reader, Diagnostic, Message, AutoTurn, Settings };
   // O que a serial atende: Full (OTA + console inteiro), NoReader (OTA + help/heap/irq: espera da
   // calibração) e OtaOnly (display falhou: PING/OTA/REBOOT).
   enum class SerialScope : uint8_t { Full, NoReader, OtaOnly };
@@ -96,11 +95,11 @@ class App {
   void markProblemBook();
   void applySettings();
   void bootDone();
-  // Modo rede (fase 3): libera a memória da leitura e entra (NetMode); a saída grava a intenção e reinicia.
-  void enterNetMode(netmode::Target t);
-  [[noreturn]] void leaveNetMode(bool openDownloaded);
-  void netTick(uint32_t nowMs);
-  void runNetCommand(diag::Command& c);
+  // Rede (fase 3, 0.7.0): é o outro firmware da placa (app1; hal/AppSlots.h). Grava onde o usuário estava e a
+  // tela pedida na RTC e reinicia na Rede; em erro (Rede ausente/inválida) mostra a mensagem e fica aqui.
+  void enterNetApp(hal::NetTarget t);
+  hal::RestartIntent originIntent() const;  // o livro aberto (na posição) ou a pasta da biblioteca
+  static const char* switchFromSerial(void* self, uint8_t role);  // "APP rede" (SerialOta)
 
   hal::CydDisplay display_;
   hal::CydTouch touch_;
@@ -158,10 +157,8 @@ class App {
   // Virada automática (M-09).
   uint32_t lastAutoMs_ = 0;
 
-  // Modo rede (fase 3): alocado ao entrar, nunca liberado (a saída reinicia). origin_ = para onde voltar.
-  NetMode* net_ = nullptr;
-  hal::RestartIntent origin_{};
-  hal::RestartIntent intent_{};  // intenção do boot (volta do modo rede)
+  // Volta da Rede (intenção do boot): a biblioteca na mesma coleção, o livro aberto ou o recém-baixado.
+  hal::RestartIntent intent_{};
   bool hasIntent_ = false;
 };
 

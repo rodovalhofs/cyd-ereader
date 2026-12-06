@@ -7,7 +7,7 @@
 namespace cyd::hal {
 namespace {
 
-constexpr uint32_t kMagic = 0x43594431;  // "CYD1"
+constexpr uint32_t kMagic = 0x43594432;  // "CYD2" (0.7.0: netTarget)
 
 struct Block {
   uint32_t magic;

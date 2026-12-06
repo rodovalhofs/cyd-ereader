@@ -9,22 +9,27 @@ All notable changes to the cyd-ereader firmware are documented here. The format 
 ## [0.7.0] — 06/12/2026
 
 Wi-Fi (issue #7): network set up on the device, OPDS catalogs with downloads, and sending books from a
-phone or computer over Wi-Fi. The radio is only on inside the new network mode; entering it closes the
-book and hands the reading memory to Wi-Fi and TLS, and leaving it restarts the device back to where you
-were.
+phone or computer over Wi-Fi. The network features are a second firmware, the **Network app** ("Rede"),
+installed next to the **Reader** ("Leitor") on the same board: the Reader stays as lean as 0.6.0 and the
+Network app gets the whole memory for Wi-Fi and TLS. Entering a network feature restarts into the Network
+app; leaving it restarts back to where you were.
 
 ### Added
 
-- **Network mode** from the library menu: **Catálogos** and **Receber livros por Wi-Fi**. On entry the
-  device closes the book and frees the reading font, theme icons, EPUB workspace and the second display
-  band, and remounts the card with fewer open files. Leaving (**Sair** / **Concluir**) records where you
-  were in RTC memory and restarts into the same collection, the open book at the same page, or the book
-  you just downloaded (**Ler agora**).
-- **Wi-Fi on the device**: network list sorted by signal, with signal bars and a padlock on protected
-  networks; on-screen QWERTY keyboard with accents, upper case, symbols and **Mostrar** (show password);
-  saved networks (up to three, most recent first) are joined automatically, best signal first, and can be
-  forgotten (**Salvas > Esquecer**). Wrong password, missing network and timeouts are shown in Portuguese.
-  Credentials live in a dedicated NVS namespace, never on the card or in logs.
+- **Two firmwares on the board** (ADR-0009): the Reader in `app0` (env `cyd2usb`) and the Network app in
+  `app1` (env `cyd2usb_net`), on the same `min_spiffs` partition table. **Catálogos** and **Receber livros
+  por Wi-Fi** in the library menu record the screen to open and where you were in RTC memory, point the
+  boot partition to the Network app and restart ("Abrindo a Rede..."). **Sair** / **Concluir** / **Ler
+  agora** restart back into the same collection, the open book at the same page, or the book just
+  downloaded. The Network app points the boot partition back to the Reader as soon as it starts, so any
+  reset, power loss, crash, sleep or power-off returns to the Reader. If the Network app is missing or
+  damaged, the Reader shows a message instead of restarting.
+- **Wi-Fi on the device**: network list sorted by signal, with signal bars (unlit bars dimmed) and a
+  padlock on protected networks; on-screen QWERTY keyboard with accents, upper case, symbols and
+  **Mostrar** (show password); saved networks (up to three, most recent first) are joined automatically,
+  best signal first, and can be forgotten (**Salvas > Esquecer**). Wrong password, missing network and
+  timeouts are shown in Portuguese. Credentials live in a dedicated NVS namespace, never on the card or in
+  logs.
 - **OPDS 1.x catalogs** from `/.cyd/catalogs.txt` (written with the two Project Gutenberg defaults when
   missing): feed pages with local paging and the server's "next" link, a back stack, entry details (title,
   author, format, size, summary), search (catalog template, feed template or OpenSearch), and downloads to
@@ -38,20 +43,40 @@ were.
   to a `.part` file on the card in 4 KB blocks and renamed only when complete; names follow the same
   FAT32 rule as the USB sender. The screen shows `http://<ip>/`, `http://cyd-ereader.local/` (mDNS), a QR
   code of the address, the file being received and the last results.
-- **Clock** from NTP when connected (server in `rede.ntp` in `settings.txt`), always in Brasília time
-  (UTC−3, the fixed zone from 0.6.0). It appears in the network mode header and in the reading menu
-  header, which until now had no clock source.
-- **Serial console**: `wifi scan|status|join|forget`, `net get <url>` (status, bytes, heap during TLS),
-  `opds <url> [n]`, `recv on|off`. `wifi` lines are never echoed and are wiped from memory after use.
-- Heap probes `H7` (network mode entered), `H7c` (connected), `H8` (before the first TLS) and `H9`
-  (receive server up).
+- **Network time** from NTP in the Network app header when connected (server in `rede.ntp` in
+  `settings.txt`), in Brasília time (UTC−3).
+- **Serial**: `PING` answers `PONG cyd-ereader <version> app=<leitor|rede> slot=<app0|app1> outro=...`;
+  `APP leitor|rede` switches firmware; `OTA <bytes> <md5> [leitor|rede]` refuses the running firmware and
+  an image of the wrong role (each firmware carries a role marker right after the app descriptor).
+  `tools/ota/serial_ota.py flash <leitor.bin> <rede.bin> [--app leitor|rede|ambos]` reads the role from
+  each image, switches firmware when the target is running, writes, and returns to the firmware that was
+  running; `serial_ota.py app leitor|rede` switches by hand.
+- **Network app console**: `wifi scan|status|join|forget`, `net get <url>` (status, bytes, heap during
+  TLS), `opds <url> [n]`, `recv on|off`, `hora`. `wifi` lines are never echoed and are wiped from memory
+  after use. In the Reader these commands answer that they belong to the Network app.
+- Heap probes `H7` (Network app ready), `H7c` (connected), `H8` (before the first TLS) and `H9` (receive
+  server up).
 
 ### Changed
 
 - The library menu has eight items in six rows: Ordem, Catálogos, Receber livros por Wi-Fi,
   Configurações, Dormir | Desligar and Diagnóstico | Fechar (side by side).
-- The firmware build follows `#include`s without evaluating conditions (`lib_ldf_mode = chain`), so the
-  core Wi-Fi libraries find their dependencies.
+- Release assets: `cyd-ereader-X.Y.Z.bin` (full image at `0x0`, now with both firmwares),
+  `cyd-ereader-X.Y.Z-leitor.bin` and `cyd-ereader-X.Y.Z-rede.bin` (replace `-app.bin`), and the converter
+  zip. `pio run -e cyd2usb_net -t upload` writes the Network app to `app1`.
+- Memory: the Reader keeps the 0.6.0 footprint (static RAM 84.5 KB, flash 49%); linking Wi-Fi into one
+  firmware had cost about 54 KB of free heap and taken flash to 97%. The Network app uses 79.4 KB of static
+  RAM and 76% of its slot.
+
+### Removed
+
+- The clock in the reading menu header (the board loses the time without power and drifts while asleep),
+  and the Reader's `hora` console command.
+
+### Notes
+
+- Each firmware writes the other one, so there is no longer a spare A/B copy: a failed update leaves the
+  running firmware intact, and the full image over USB restores both.
 
 ### Security
 

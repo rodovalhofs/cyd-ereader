@@ -9,7 +9,6 @@
 #include "diag/ClipBox.h"
 #include "hal/CydDisplay.h"
 #include "hal/NvsStore.h"
-#include "hal/WallClock.h"
 #include "hal/SdFileSystem.h"
 #include "layout/PageText.h"
 #include "library/Catalog.h"
@@ -910,10 +909,10 @@ void ReaderScreen::chapterLabel(char* out, size_t cap) {
 }
 
 // Cabeçalho do menu de leitura: o percentual do livro inteiro (antes no rodapé da página) e o capítulo (EPUB) ou
-// o nome do arquivo (TXT); à direita, o relógio HH:MM — só com hora válida (fase 5; o NTP vem na fase 3).
-// Montado ao abrir o menu. Sem barra de status na página: o texto fica com a tela inteira.
+// o nome do arquivo (TXT). Sem relógio (0.7.0: a placa perde a hora sem energia e não tem cristal de 32 kHz,
+// então a hora desviaria no sono). Montado ao abrir o menu. Sem barra de status na página: o texto fica com a
+// tela inteira.
 void ReaderScreen::buildMenuHeader() {
-  hal::wallclock::hhmm(menuClock_, sizeof menuClock_);
   const int n = snprintf(menuHead_, sizeof menuHead_, str::kPercentFmt, unsigned(percentShown()));
   if (!session_ || n <= 0 || size_t(n) >= sizeof menuHead_) return;
   char name[epub::kMaxTocTitle > 64 ? epub::kMaxTocTitle : 64];
@@ -928,7 +927,7 @@ void ReaderScreen::buildMenuHeader() {
 
 void ReaderScreen::drawMenuTitle() {
   auto& g = ctx_.display.gfx();
-  drawTitleBar(g, kSheetTitle, menuHead_[0] ? menuHead_ : str::kMenuTitle, menuClock_[0] ? menuClock_ : nullptr);
+  drawTitleBar(g, kSheetTitle, menuHead_[0] ? menuHead_ : str::kMenuTitle, nullptr);
   useUiFont(g);
 }
 

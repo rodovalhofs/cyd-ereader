@@ -1,13 +1,15 @@
 # Catálogos OPDS no cyd-ereader
 
-Como o aparelho navega em catálogos OPDS, baixa livros e recebe livros pelo Wi-Fi no **modo rede**
-(Fase 3, firmware 0.7.0). O desenho está no ADR-0009; este documento é o guia de uso e de limites.
+Como o aparelho navega em catálogos OPDS, baixa livros e recebe livros pelo Wi-Fi na **Rede**, o segundo
+firmware da placa (Fase 3, 0.7.0). O desenho está no ADR-0009; este documento é o guia de uso e de limites.
 Situação dos catálogos verificada em **05/12/2026**.
 
 ## 0. Usar no aparelho
 
 1. Na biblioteca, toque em **Menu > Catálogos** (ou **Menu > Receber livros por Wi-Fi**).
-2. O aparelho fecha o livro, libera a memória da leitura e liga o Wi-Fi. Se uma rede salva estiver ao
+2. O Leitor guarda onde você estava, mostra "Abrindo a Rede..." e reinicia na **Rede** (o firmware do
+   `app1`, sem o leitor de livros, com a memória toda para o Wi-Fi e o TLS), que liga o Wi-Fi. Se a Rede
+   faltar ou estiver danificada, o Leitor avisa e continua na biblioteca. Se uma rede salva estiver ao
    alcance, conecta sozinho (a de melhor sinal primeiro). Senão, mostra as redes com o sinal e um cadeado
    nas protegidas: toque numa e digite a senha (o botão **Mostrar** exibe o que foi digitado). A rede só é
    salva depois de conectar. Até 3 redes ficam salvas; **Salvas > Esquecer** apaga uma.
@@ -17,14 +19,14 @@ Situação dos catálogos verificada em **05/12/2026**.
    (o aparelho reinicia direto nele) e **Continuar** volta ao catálogo. **Buscar** abre o teclado.
 4. **Rede** (no rodapé dos catálogos) mostra a rede, o endereço, o sinal e a hora, e dá acesso a
    **Receber livros por Wi-Fi**, **Trocar rede** e às redes salvas.
-5. **Sair** (ou **Concluir**, no envio) desliga o Wi-Fi e reinicia o aparelho de volta à biblioteca, na
-   mesma coleção, ou ao livro que estava aberto, na mesma página. Fora do modo rede o rádio fica desligado.
+5. **Sair** (ou **Concluir**, no envio) desliga o Wi-Fi e reinicia no Leitor, na mesma coleção, ou no
+   livro que estava aberto, na mesma página. O Leitor não tem código de rede: o rádio só liga na Rede.
+   Qualquer reinício, falta de energia, sono ou travamento na Rede também volta ao Leitor (a Rede devolve a
+   partição de boot ao Leitor logo que inicia).
 
 A hora vem do NTP ao conectar (servidor em `rede.ntp` no `/.cyd/settings.txt`, padrão `pool.ntp.org`),
-sempre no horário de Brasília (`core::kTimezone`, UTC−3 fixo, o mesmo do relógio do menu de leitura). Aparece
-no cabeçalho do modo rede e no do menu de leitura. O ESP-IDF guarda a hora no temporizador RTC, que
-continua contando no reinício por software da saída; um corte de energia a apaga (a placa não tem RTC com
-bateria). **Não verificado na placa.**
+sempre no horário de Brasília (`core::kTimezone`, UTC−3 fixo), e aparece só no cabeçalho da Rede. O Leitor
+não mostra hora: a placa a perde sem energia e ela desvia durante o sono.
 
 ## 1. Catálogos suportados
 
@@ -135,11 +137,11 @@ API (JSON): `GET /api/info` (versão, espaço livre, limite, coleções), `GET /
 Codificação: UTF-8; ISO-8859-1 e windows-1252 são convertidos. Bytes inválidos viram `�`. UTF-16 não é
 suportado. Entidades declaradas em DTD não são expandidas.
 
-Memória no modo rede (medida nos testes do PC; no ESP32 os ponteiros são menores): página de feed
-~7,2 KB, parser OPDS ~0,85 KB, parser HTTP ~0,6 KB, download ~0,4 KB, lista de catálogos ~2,1 KB, pilha
-de URLs ~3 KB; servidor de envio ~13 KB (3 blocos de 4 KB). Tudo alocado ao entrar no modo rede, em blocos
-separados; o TLS (mbedTLS, ~40-50 KB no handshake) usa o que a leitura devolveu ao sair: livro, fonte de
-leitura, ícones do tema, Workspace do EPUB (~12 KB), 2ª faixa de vídeo (19 KB) e o SD remontado com 3
+Memória na Rede (medida nos testes do PC; no ESP32 os ponteiros são menores): página de feed ~7,2 KB,
+parser OPDS ~0,85 KB, parser HTTP ~0,6 KB, download ~0,4 KB, lista de catálogos ~2,1 KB, pilha de URLs
+~3 KB; servidor de envio ~13 KB (3 blocos de 4 KB). Tudo alocado ao abrir a Rede, em blocos separados. O
+TLS (mbedTLS, ~40-50 KB no handshake) tem o heap de um firmware sem leitor: sem livro, fonte de leitura nem
+Workspace do EPUB; a Rede ainda solta os ícones do tema e a 2ª faixa de vídeo (19 KB) e monta o SD com 3
 arquivos abertos em vez de 5 (~9 KB).
 
 ## 6. Privacidade
@@ -165,18 +167,23 @@ arquivos abertos em vez de 5 (~9 KB).
 
 ## 7. Console serial (testes)
 
+Os comandos de rede rodam na Rede; no Leitor eles respondem `ERRO comando da Rede`. `PING` mostra o firmware
+em execução (`PONG cyd-ereader <versão> app=leitor|rede slot=app0|app1 outro=...`) e `APP rede` / `APP leitor`
+troca de firmware (`tools/ota/serial_ota.py --port <PORTA> app rede` faz o mesmo e espera o outro responder).
+
 | Comando | Faz |
 |---|---|
-| `wifi scan` | Entra no modo rede (se preciso) e lista as redes: `WIFI rede i=... rssi=... protegida=... salva=... ssid="..."` |
+| `wifi scan` | Lista as redes: `WIFI rede i=... rssi=... protegida=... salva=... ssid="..."` |
 | `wifi status` | Estado, IP, sinal, hora, redes salvas, tela e servidor |
 | `wifi join <ssid> [senha]` | Só para testes: conecta e salva se der certo. SSID com espaço entre aspas; a senha é o resto da linha. Nunca ecoada |
 | `wifi forget <ssid>` | Esquece a rede salva |
 | `net get <url>` | Baixa sem gravar: `NET status=... http=... bytes=... ms=... heap_antes=... big_antes=... heap_min_tls=... heap_min_global=...` |
 | `opds <url> [n]` | Lê o feed e lista as n primeiras entradas (padrão 10, até 32) |
-| `recv on` / `recv off` | Servidor de envio / sai do modo rede (reinicia) |
+| `recv on` / `recv off` | Servidor de envio / volta ao Leitor (reinicia) |
+| `hora [<epoch>]` | Mostra ou acerta a hora do sistema |
 
-Sondas de heap (comando `heap`): `H7` ao entrar no modo rede (depois de liberar a leitura), `H7c` ao
-conectar, `H8` antes do 1º TLS, `H9` com o servidor de envio no ar.
+Sondas de heap (comando `heap`, na Rede): `H0` no boot, `H7` com a Rede pronta (Wi-Fi ainda desligado),
+`H7c` ao conectar, `H8` antes do 1º TLS, `H9` com o servidor de envio no ar.
 
 ## 8. Para quem mexe no código
 
@@ -189,7 +196,9 @@ conectar, `H8` antes do 1º TLS, `H9` com o servidor de envio no ar.
 | `lib/netmode` | Máquina de estados do Wi-Fi (`Session`), redes salvas (`Credentials`), pilha de URLs, classificação dos erros (RF-27) | `test/test_netmode` |
 | `lib/recv` | Servidor de envio: parser do pedido HTTP em streaming, rotas, `Upload` (`.part` em blocos), nomes FAT32, página embutida | `test/test_recv` |
 | `lib/keyboard`, `lib/qr` | Teclado na tela (layout e edição UTF-8) e código QR (versões 1 a 6) | `test/test_keyboard`, `test/test_qr` |
-| `src/app/NetMode`, `src/net`, `src/hal/WifiHal` | Telas do modo rede, transporte TCP/TLS, servidor sem bloqueio, Wi-Fi/mDNS/NTP | placa (docs internos de teste) |
+| `src/app/NetApp`, `src/main_rede.cpp` | O firmware Rede (env `cyd2usb_net`, `app1`): boot, volta ao Leitor, console | placa (docs internos de teste) |
+| `src/hal/AppSlots`, `src/hal/RestartIntent` | Troca entre Leitor e Rede (`esp_ota_set_boot_partition`), marcador do papel na imagem, intenção na RTC | placa |
+| `src/app/NetMode`, `src/net`, `src/hal/WifiHal` | Telas da Rede, transporte TCP/TLS, servidor sem bloqueio, Wi-Fi/mDNS/NTP | placa (docs internos de teste) |
 
 A página de envio fica em `lib/recv/web/index.html`; depois de editar, rode
 `python -I tools/web/embed_recv_page.py` (o teste `test_recv` falha se o `RecvPage.h` estiver

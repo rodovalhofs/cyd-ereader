@@ -1,6 +1,9 @@
-# Release: a cada tag vX.Y.Z, compila o firmware a partir da tag e publica uma Release com
-#   - cyd-ereader-X.Y.Z.bin      imagem completa para gravar em 0x0 (bootloader + partições + app)
-#   - cyd-ereader-X.Y.Z-app.bin  só o app, para atualizar pela serial (tools/ota/serial_ota.py)
+# Release: a cada tag vX.Y.Z, compila os dois firmwares a partir da tag e publica uma Release com
+#   - cyd-ereader-X.Y.Z.bin         imagem completa para gravar em 0x0 (bootloader + partições + otadata +
+#                                   Leitor no app0 em 0x10000 + Rede no app1 em 0x1F0000; ADR-0009)
+#   - cyd-ereader-X.Y.Z-leitor.bin  só o Leitor (env cyd2usb), para atualizar pela serial
+#   - cyd-ereader-X.Y.Z-rede.bin    só a Rede (env cyd2usb_net), idem (tools/ota/serial_ota.py flash)
+#   - cyd-convert-X.Y.Z.zip         o conversor do PC
 # e as notas da seção correspondente do CHANGELOG.md. Também pode ser disparada à mão para uma tag
 # que já existe (ex.: tags criadas antes deste workflow).
 name: Release
@@ -47,18 +50,21 @@ jobs:
           [ "v${ver}" = "${TAG}" ] || { echo "::error::tag ${TAG} difere da versão ${ver} do platformio.ini"; exit 1; }
           echo "VERSION=${ver}" >> "$GITHUB_ENV"
       - name: Build
-        run: pio run -e cyd2usb
+        run: pio run -e cyd2usb -e cyd2usb_net
       - name: Montar os binários
         run: |
           set -e
           b=.pio/build/cyd2usb
+          n=.pio/build/cyd2usb_net
           boot_app0=$(find ~/.platformio/packages -path '*framework-arduinoespressif32*/tools/partitions/boot_app0.bin' | head -1)
           [ -n "$boot_app0" ] || { echo "::error::boot_app0.bin não encontrado"; exit 1; }
           mkdir -p dist
           esptool --chip esp32 merge-bin -o "dist/cyd-ereader-${VERSION}.bin" \
             --flash-mode keep --flash-freq keep --flash-size 4MB \
-            0x1000 "$b/bootloader.bin" 0x8000 "$b/partitions.bin" 0xe000 "$boot_app0" 0x10000 "$b/firmware.bin"
-          cp "$b/firmware.bin" "dist/cyd-ereader-${VERSION}-app.bin"
+            0x1000 "$b/bootloader.bin" 0x8000 "$b/partitions.bin" 0xe000 "$boot_app0" \
+            0x10000 "$b/firmware.bin" 0x1F0000 "$n/firmware.bin"
+          cp "$b/firmware.bin" "dist/cyd-ereader-${VERSION}-leitor.bin"
+          cp "$n/firmware.bin" "dist/cyd-ereader-${VERSION}-rede.bin"
           if [ -d tools/converter ]; then
             (cd tools && zip -qr "../dist/cyd-convert-${VERSION}.zip" converter -x '*/tests/*' '*__pycache__*' 'converter/pytest.ini')
           fi
@@ -84,8 +90,11 @@ jobs:
           body = "\n".join(out).strip() or "See [CHANGELOG.md](CHANGELOG.md)."
           body += (
               "\n\n---\n"
-              f"**Install:** flash `cyd-ereader-{v}.bin` at offset `0x0` (see the README).\n"
-              f"**Update over USB:** `python tools/ota/serial_ota.py --port <PORT> flash cyd-ereader-{v}-app.bin`.\n"
+              f"**Install:** flash `cyd-ereader-{v}.bin` at offset `0x0` (see the README). It holds both "
+              "firmwares: the Reader (app0) and the Network app (app1).\n"
+              f"**Update over USB:** `python tools/ota/serial_ota.py --port <PORT> flash "
+              f"cyd-ereader-{v}-leitor.bin cyd-ereader-{v}-rede.bin` (it switches apps by itself; "
+              "`--app leitor|rede` writes only one).\n"
           )
           if os.path.isfile(f"dist/cyd-convert-{v}.zip"):
               body += (

@@ -46,8 +46,8 @@ cada livro.
 - **Economia de bateria.** A tela escurece e o aparelho dorme sozinho; um toque o acorda na mesma página.
   **Desligar** o põe para dormir até você apertar BOOT ou RST.
 - **Wi-Fi configurado no aparelho** (0.7.0): escolha a rede numa lista com a força do sinal, digite a senha
-  num teclado na tela com acentos e símbolos, e até três redes ficam salvas. O rádio só fica ligado enquanto
-  você usa o Wi-Fi; ao sair, o aparelho reinicia e volta para onde você estava.
+  num teclado na tela com acentos e símbolos, e até três redes ficam salvas. As funções de Wi-Fi ficam num
+  firmware separado na mesma placa (veja [A Rede](#a-rede)); ao sair, você volta para onde estava.
 - **Catálogos OPDS** (0.7.0): navegue pelo Project Gutenberg (em português e completo) ou pelos seus
   catálogos (o calibre, por exemplo) listados em `/.cyd/catalogs.txt`, busque, veja o resumo e o tamanho e
   baixe o livro direto para `/books/Downloads`, com barra de progresso. O HTTPS é sempre verificado. Veja
@@ -55,7 +55,7 @@ cada livro.
 - **Envio de livros pelo Wi-Fi** (0.7.0): "Receber livros por Wi-Fi" mostra um endereço (e um QR code) para
   abrir em qualquer celular ou computador na mesma rede; arraste arquivos `.txt` e `.epub` para a página,
   escolha a coleção e eles vão direto para o microSD. Sem aplicativo e sem internet.
-- **Atualização pela USB**, sem apertar BOOT/RST depois da primeira instalação.
+- **Atualização pela USB**, sem apertar BOOT/RST depois da primeira instalação (veja [Atualizar](#atualizar)).
 - **Conversor no PC**: prepara de uma vez uma pasta inteira de EPUB, TXT e HTML para o cartão, consertando
   livros quebrados e convertendo TXT em codificações antigas: veja [docs/converter.md](docs/converter.md)
   (em inglês).
@@ -82,7 +82,7 @@ Instale pelo navegador: https://rodovalhofs.github.io/cyd-ereader
 Ou instale à mão:
 
 1. Baixe o `cyd-ereader-<versão>.bin` da [última versão](https://github.com/rodovalhofs/cyd-ereader/releases).
-2. Grave no endereço `0x0`:
+2. Grave no endereço `0x0` (a imagem leva os dois firmwares, o Leitor e a Rede):
 
    ```sh
    pip install esptool
@@ -106,6 +106,35 @@ Ou instale à mão:
 > https://rodovalhofs.github.io/cyd-ereader/send.html (firmware 0.3.0 ou mais novo, Chrome ou Edge), ou
 > pelo Wi-Fi com **Menu > Receber livros por Wi-Fi** (firmware 0.7.0 ou mais novo, qualquer navegador).
 
+## A Rede
+
+Desde a 0.7.0 a placa leva dois firmwares lado a lado: o **Leitor** (biblioteca, leitura, configurações) e a
+**Rede** (Wi-Fi, catálogos OPDS, downloads e recebimento de livros pelo Wi-Fi). Com o código de rede fora do
+Leitor, toda a memória dele fica para os livros, e o Wi-Fi e o HTTPS têm a memória inteira quando rodam.
+
+- **Menu > Catálogos** ou **Menu > Receber livros por Wi-Fi** reinicia a placa na Rede, que abre a tela
+  escolhida. A troca leva alguns segundos e mostra "Abrindo a Rede...".
+- **Sair** (ou **Concluir**, ou **Ler agora** depois de um download) reinicia de volta no Leitor: na mesma
+  coleção, no livro aberto na mesma página ou no livro que você acabou de baixar.
+- Qualquer reinício, falta de energia, travamento ou sono na Rede volta ao Leitor. Se a Rede faltar ou estiver
+  danificada, o Leitor mostra um aviso e continua funcionando.
+
+## Atualizar
+
+Com a 0.7.0 instalada, atualize os dois firmwares pela USB, sem apertar botões:
+
+```sh
+pip install pyserial
+python tools/ota/serial_ota.py --port COM5 flash cyd-ereader-<versão>-leitor.bin cyd-ereader-<versão>-rede.bin
+```
+
+Cada firmware só grava o outro, então a ferramenta troca entre eles sozinha (a placa pode reiniciar duas ou
+três vezes) e termina no firmware que estava rodando. `--app leitor` ou `--app rede` grava só um.
+`python tools/ota/serial_ota.py --port COM5 app rede` troca de firmware à mão, e `ping` mostra qual está
+rodando. Vindo da 0.6.0 ou anterior, use o mesmo comando: a primeira imagem entra como antes e a segunda é
+gravada pelo firmware novo. Gravar a imagem completa em `0x0` (veja [Instalação](#instalação)) também funciona e
+sempre restaura os dois.
+
 ## Roteiro
 
 - [x] **0.1.0**: fundação (tela, toque, microSD, biblioteca com coleções, leitura de TXT, dormir)
@@ -114,10 +143,9 @@ Ou instale à mão:
   leitura claro/sépia/escuro, dormir e desligar
 - [x] **0.4.0**: EPUB 2 e 3 (sem DRM), sumário, hifenização em português, capas na biblioteca
 - [x] **0.5.0**: conversor no PC
-- [x] **0.6.0**: marcadores, ordenação da biblioteca e "Continuar lendo", margens e entrelinha, relógio no
-  menu de leitura
+- [x] **0.6.0**: marcadores, ordenação da biblioteca e "Continuar lendo", margens e entrelinha
 - [x] **0.7.0**: Wi-Fi, catálogos OPDS (Project Gutenberg e outros), envio de livros pelo celular ou
-  computador via Wi-Fi
+  computador via Wi-Fi, num firmware Rede separado
 - [ ] **1.0.0**: instalador pelo navegador, guia de uso, binários prontos para gravar
 
 Fora da 1.0: DRM, PDF, MOBI, imagens dentro do texto, OPDS 2.0 e catálogos com login.
@@ -128,8 +156,10 @@ O firmware usa [PlatformIO](https://platformio.org/), o framework Arduino-ESP32 
 [LovyanGFX](https://github.com/lovyan03/LovyanGFX).
 
 ```sh
-pio run -e cyd2usb                 # compila
-pio run -e cyd2usb -t upload       # grava pela USB
+pio run -e cyd2usb                 # compila o Leitor (app0)
+pio run -e cyd2usb_net             # compila a Rede (app1)
+pio run -e cyd2usb -t upload       # grava o Leitor pela USB
+pio run -e cyd2usb_net -t upload   # grava a Rede pela USB (vai para o app1)
 pio test -e native                 # testes no computador (precisa de GCC)
 ```
 
