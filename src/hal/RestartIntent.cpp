@@ -15,7 +15,9 @@ struct Block {
   uint32_t sum;
 };
 
-RTC_NOINIT_ATTR Block s_block;
+// Bytes crus (não um Block): RestartIntent tem inicializadores de membro, e um objeto com construtor numa
+// seção NOINIT arriscaria ser "inicializado" no boot, apagando justamente o que precisa sobreviver.
+RTC_NOINIT_ATTR uint32_t s_raw[(sizeof(Block) + 3) / 4];
 
 uint32_t checksum(const RestartIntent& in) {
   // FNV-1a sobre os bytes da intenção (detecta lixo da RTC depois de um corte curto de energia).
@@ -28,21 +30,25 @@ uint32_t checksum(const RestartIntent& in) {
 }  // namespace
 
 void saveRestartIntent(const RestartIntent& in) {
-  memset(&s_block, 0, sizeof s_block);
-  s_block.intent = in;
-  s_block.intent.path[sizeof s_block.intent.path - 1] = '\0';
-  s_block.sum = checksum(s_block.intent);
-  s_block.magic = kMagic;
+  Block b;
+  memset(&b, 0, sizeof b);
+  b.intent = in;
+  b.intent.path[sizeof b.intent.path - 1] = '\0';
+  b.sum = checksum(b.intent);
+  b.magic = kMagic;
+  memcpy(s_raw, &b, sizeof b);
 }
 
 bool takeRestartIntent(RestartIntent& out) {
-  const bool valid = s_block.magic == kMagic && s_block.sum == checksum(s_block.intent) &&
-                     esp_reset_reason() == ESP_RST_SW && s_block.intent.kind != IntentKind::None;
+  Block b;
+  memcpy(&b, s_raw, sizeof b);
+  const bool valid = b.magic == kMagic && b.sum == checksum(b.intent) && esp_reset_reason() == ESP_RST_SW &&
+                     b.intent.kind != IntentKind::None;
   if (valid) {
-    out = s_block.intent;
+    out = b.intent;
     out.path[sizeof out.path - 1] = '\0';
   }
-  memset(&s_block, 0, sizeof s_block);
+  memset(s_raw, 0, sizeof s_raw);
   return valid;
 }
 
