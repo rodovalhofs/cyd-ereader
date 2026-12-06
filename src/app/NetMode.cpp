@@ -77,8 +77,10 @@ void drawLock(lgfx::LovyanGFX& g, int16_t x, int16_t y, uint16_t c) {
   g.fillRoundRect(x, y + 6, 12, 9, 2, c);
 }
 
-// Barras de sinal (0..4).
-void drawBars(lgfx::LovyanGFX& g, int16_t x, int16_t y, uint8_t bars, uint16_t on, uint16_t off) {
+// Barras de sinal (0..4). As inativas ficam apagadas: o cinza do tema (muted) puxado para a cor de fundo,
+// porque o panelBorder de alguns temas é quase preto e as 4 barras pareciam sempre cheias.
+void drawBars(lgfx::LovyanGFX& g, int16_t x, int16_t y, uint8_t bars, uint16_t on, uint16_t under) {
+  const uint16_t off = theme::mix565(ui::pal().muted, under, 170);
   for (uint8_t i = 0; i < 4; ++i) {
     const int16_t h = int16_t(4 + i * 4);
     g.fillRect(x + i * 5, y + 16 - h, 3, h, i < bars ? on : off);
@@ -593,7 +595,7 @@ void NetMode::drawNetworks() {
       g.setTextColor(p.muted, fill);
       g.drawString(str::kNetSavedMark, 168, rr.y + 10);
     }
-    drawBars(g, 210, rr.y + 10, netmode::signalBars(it.rssi), p.fg, p.panelBorder);
+    drawBars(g, 210, rr.y + 10, netmode::signalBars(it.rssi), p.fg, fill);
   }
   footerBar(g);
   Rect b[4];
@@ -672,7 +674,7 @@ void NetMode::drawHub() {
   char line[80];
   snprintf(line, sizeof line, "%s", wifi_.ssid());
   ui::drawClipped(g, line, 14, 46, 170);
-  drawBars(g, 204, 44, netmode::signalBars(wifi_.rssi()), p.fg, p.panelBorder);
+  drawBars(g, 204, 44, netmode::signalBars(wifi_.rssi()), p.fg, p.panel);
   snprintf(line, sizeof line, "http://%s/", ip_);
   g.drawString(line, 14, 64);
   char clock[8];
