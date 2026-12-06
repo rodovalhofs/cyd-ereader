@@ -42,7 +42,8 @@ every book.
 - **Battery friendly.** The screen dims and the device sleeps automatically; a touch wakes it up on the
   same page. **Power off** puts it to sleep until you press BOOT or RST.
 - **Updates over USB** without pressing BOOT/RST, once the firmware is installed.
-- **PC converter** (coming with 0.6.0): prepares EPUB and TXT files for the device in batch.
+- **PC converter**: prepares a whole folder of EPUB, TXT and HTML files for the card in one go, repairing
+  broken books and converting old TXT encodings: see [docs/converter.md](docs/converter.md).
 
 ## Themes
 
@@ -69,7 +70,7 @@ Or install by hand:
 
    ```sh
    pip install esptool
-   esptool --chip esp32 --port COM5 write-flash 0x0 cyd-ereader-0.4.0.bin
+   esptool --chip esp32 --port COM5 write-flash 0x0 cyd-ereader-0.5.0.bin
    ```
 
    On Linux and macOS the port looks like `/dev/ttyUSB0`. If the tool cannot connect, hold **BOOT**, tap
@@ -95,9 +96,9 @@ Or install by hand:
 - [x] **0.3.0**: settings, 5 font sizes, brightness (manual and automatic), 7 themes, light/sepia/dark
   reading colors, sleep and power-off
 - [x] **0.4.0**: EPUB 2 and 3 (no DRM), table of contents, Portuguese hyphenation, covers in the library
-- [ ] **0.5.0**: Wi-Fi, OPDS catalogs (Project Gutenberg and others), send books from your phone over
+- [x] **0.5.0**: PC converter
+- [ ] **0.6.0**: Wi-Fi, OPDS catalogs (Project Gutenberg and others), send books from your phone over
   Wi-Fi
-- [ ] **0.6.0**: PC converter
 - [ ] **0.7.0**: bookmarks, status bar with clock and battery, library sorting
 - [ ] **1.0.0**: browser installer, user guide, ready-to-flash binaries
 

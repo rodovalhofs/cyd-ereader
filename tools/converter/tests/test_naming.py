@@ -16,7 +16,7 @@ def device_bytes(rel: PurePosixPath) -> int:
         ("Dom Casmurro", "Dom Casmurro"),
         ("Memórias Póstumas de Brás Cubas", "Memórias Póstumas de Brás Cubas"),
         ("Título: subtítulo", "Título - subtítulo"),
-        ('a<b>c"d|e?f*g/h\i', "abc'd-efg-h-i"),
+        ('a<b>c"d|e?f*g/h\\i',"abc'd-efg-h-i"),
         ("  espaços   demais  ", "espaços demais"),
         ("fim com ponto...", "fim com ponto"),
         (".oculto", "oculto"),

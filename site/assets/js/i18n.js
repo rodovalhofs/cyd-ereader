@@ -152,6 +152,8 @@ const PT = {
   "guide.r3": "O aparelho lembra a página de cada livro, mesmo depois de desligado.",
   "guide.libTitle": "Biblioteca",
   "guide.lib": "Toque num livro para abrir e numa coleção (pasta) para entrar. \"Subir\" volta um nível e \"Menu\" abre Ajustes, Diagnóstico, Dormir e Desligar.",
+  "guide.convTitle": "Muitos livros de uma vez",
+  "guide.conv": "O conversor no PC prepara de uma vez uma pasta inteira de EPUB, TXT e HTML para o cartão: as subpastas viram coleções, livros quebrados são consertados e TXT em codificações antigas são convertidos. Baixe o <code>cyd-convert</code> na <a href=\"https://github.com/rodovalhofs/cyd-ereader/releases/latest\">versão mais recente</a> e veja o <a href=\"https://github.com/rodovalhofs/cyd-ereader/blob/main/docs/converter.md\">guia do conversor</a> (em inglês).",
   "guide.lookTitle": "Cores e temas",
   "guide.look": "As cores de leitura (claro, sépia, escuro) mudam pelo menu de leitura. O tema da biblioteca fica em \"Ajustes\" › \"Aparência\", com prévia antes de aplicar.",
   "guide.brightTitle": "Brilho",

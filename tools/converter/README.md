@@ -1,29 +1,29 @@
 # cyd-convert
 
-Conversor de PC da Fase 4 (ADR-0008): prepara EPUB, TXT e HTML para o leitor CYD e grava tudo em
-`<destino>/books/<coleção>/`. O guia completo, com opções, limites e exemplos, está em
-[`docs/conversor.md`](../../docs/conversor.md).
+PC converter for cyd-ereader: prepares EPUB, TXT and HTML files for the device and writes everything to
+`<destination>/books/<collection>/`. The full guide, with options, limits and examples, is in
+[`docs/converter.md`](../../docs/converter.md).
 
 ```
-python -m pip install --user -r tools/converter/requirements.txt   # Pillow (opcional) e pytest
-python tools/converter/cyd_convert.py C:\Livros --out D:\
-python tools/converter/cyd_convert.py C:\Livros --out D:\ --dry-run
+python -m pip install --user -r tools/converter/requirements.txt   # Pillow (optional) and pytest
+python tools/converter/cyd_convert.py C:\Books --out D:\
+python tools/converter/cyd_convert.py C:\Books --out D:\ --dry-run
 python -m pytest tools/converter/tests -q
 ```
 
-Requer Python 3.10 ou mais novo. Só a biblioteca padrão é obrigatória. Sem a Pillow, a capa é removida
-em vez de reduzida, e o relatório avisa.
+Requires Python 3.10 or newer. Only the standard library is required; without Pillow the cover is
+removed instead of resized, and the report says so.
 
-## Estrutura
+## Layout
 
-| Arquivo | Papel |
+| File | Role |
 |---|---|
-| `cyd_convert.py` | ponto de entrada (`python tools/converter/cyd_convert.py …`) |
-| `cydconvert/cli.py` | opções da linha de comando |
-| `cydconvert/batch.py` | descoberta, coleções, gravação verificada e idempotente, relatório |
-| `cydconvert/epub.py` | EPUB → EPUB otimizado (DRM, OPF, spine, sumário, capa, divisão de capítulos) |
-| `cydconvert/markup.py` | leitura tolerante de XML/XHTML, subconjunto do RF-14, escrita bem-formada |
-| `cydconvert/textenc.py` | detecção de codificação (ADR-0005 §7) e TXT em UTF-8 |
-| `cydconvert/naming.py` | nomes seguros para FAT32 e limite de caminho do firmware |
-| `cydconvert/cover.py` | capa em JPEG baseline (Pillow) |
-| `tests/` | `pytest` sobre as fixtures de `test/fixtures/` (lidas no lugar, sem cópia) |
+| `cyd_convert.py` | entry point (`python tools/converter/cyd_convert.py …`) |
+| `cydconvert/cli.py` | command-line options |
+| `cydconvert/batch.py` | discovery, collections, verified idempotent writes, report |
+| `cydconvert/epub.py` | EPUB → optimized EPUB (DRM, OPF, spine, TOC, cover, chapter splitting) |
+| `cydconvert/markup.py` | tolerant XML/XHTML reading, the tag subset the device renders, well-formed output |
+| `cydconvert/textenc.py` | encoding detection (same rule as the firmware) and UTF-8 TXT |
+| `cydconvert/naming.py` | FAT32-safe names and the firmware's path limit |
+| `cydconvert/cover.py` | baseline JPEG cover (Pillow) |
+| `tests/` | `pytest` over the fixtures in `test/fixtures/` (read in place) |

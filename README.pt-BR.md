@@ -42,7 +42,9 @@ cada livro.
 - **Economia de bateria.** A tela escurece e o aparelho dorme sozinho; um toque o acorda na mesma página.
   **Desligar** o põe para dormir até você apertar BOOT ou RST.
 - **Atualização pela USB**, sem apertar BOOT/RST depois da primeira instalação.
-- **Conversor no PC** (chega na 0.6.0): prepara EPUB e TXT para o aparelho em lote.
+- **Conversor no PC**: prepara de uma vez uma pasta inteira de EPUB, TXT e HTML para o cartão, consertando
+  livros quebrados e convertendo TXT em codificações antigas: veja [docs/converter.md](docs/converter.md)
+  (em inglês).
 
 ## Temas
 
@@ -69,7 +71,7 @@ Ou instale à mão:
 
    ```sh
    pip install esptool
-   esptool --chip esp32 --port COM5 write-flash 0x0 cyd-ereader-0.4.0.bin
+   esptool --chip esp32 --port COM5 write-flash 0x0 cyd-ereader-0.5.0.bin
    ```
 
    No Linux e no macOS a porta é algo como `/dev/ttyUSB0`. Se não conectar, segure **BOOT**, toque em
@@ -95,9 +97,9 @@ Ou instale à mão:
 - [x] **0.3.0**: configurações, 5 tamanhos de fonte, brilho (manual e automático), 7 temas, cores de
   leitura claro/sépia/escuro, dormir e desligar
 - [x] **0.4.0**: EPUB 2 e 3 (sem DRM), sumário, hifenização em português, capas na biblioteca
-- [ ] **0.5.0**: Wi-Fi, catálogos OPDS (Project Gutenberg e outros), envio de livros pelo celular via
+- [x] **0.5.0**: conversor no PC
+- [ ] **0.6.0**: Wi-Fi, catálogos OPDS (Project Gutenberg e outros), envio de livros pelo celular via
   Wi-Fi
-- [ ] **0.6.0**: conversor no PC
 - [ ] **0.7.0**: marcadores, barra de status com relógio e bateria, ordenação da biblioteca
 - [ ] **1.0.0**: instalador pelo navegador, guia de uso, binários prontos para gravar
 
