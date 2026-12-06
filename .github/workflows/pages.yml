@@ -1,0 +1,98 @@
+# Site do projeto no GitHub Pages (https://rodovalhofs.github.io/cyd-ereader), issue #17.
+# Monta site/ + docs/images + firmware/ (assets da última Release, que não têm CORS para o navegador
+# baixar direto do GitHub, mais o manifest.json do ESP Web Tools) e publica com o deploy do Pages.
+#
+# Gatilhos: push na main que mexa no site; Release publicada; fim do workflow "Release" (a Release criada
+# por ele usa o GITHUB_TOKEN, e eventos gerados com esse token NÃO disparam outros workflows, então o
+# `release: published` sozinho não pegaria as Releases automáticas); e à mão.
+# Requer Settings > Pages > Source = GitHub Actions (build_type=workflow).
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "docs/images/**"
+      - ".github/workflows/pages.yml"
+  release:
+    types: [published]
+  workflow_run:
+    workflows: ["Release"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Uma publicação por vez; não cancela a que já está no ar.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Montar o site
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      # O site sai sempre da branch padrão (num evento de Release o ref seria a tag, com um site antigo).
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Testes do site (node --test)
+        working-directory: site
+        run: node --test "test/*.test.js"
+
+      - name: Baixar a última Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p fw
+          if tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName 2>/dev/null); then
+            echo "Release mais recente: $tag"
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir fw \
+              --pattern 'cyd-ereader-*.bin' --pattern 'SHA256SUMS.txt'
+            rm -f fw/*-app.bin  # o site só publica a imagem completa (offset 0x0)
+            gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName,publishedAt,url > fw/release.json
+            ls -l fw
+          else
+            echo "::warning::nenhuma Release publicada: o site vai sem firmware"
+          fi
+
+      - name: Montar
+        run: |
+          set -euo pipefail
+          if ls fw/cyd-ereader-*.bin >/dev/null 2>&1; then
+            python site/scripts/assemble.py _site --firmware fw
+          else
+            python site/scripts/assemble.py _site
+          fi
+
+      - name: Conferir HTML, links, traduções e ícones
+        run: python site/scripts/check.py _site
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    name: Publicar
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
