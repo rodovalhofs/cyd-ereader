@@ -9,7 +9,9 @@
 
 #include "hal/CydDisplay.h"
 #include "epub/BookCache.h"
+#include "library/Catalog.h"
 #include "hal/SdFileSystem.h"
+#include "store/AtomicWrite.h"
 #include "store/BookFiles.h"
 #include "store/BookId.h"
 #include "ui/CoverThumb.h"
@@ -19,14 +21,22 @@
 
 namespace cyd::ui {
 namespace {
+constexpr const char* kLastBookPath = "/.cyd/last.txt";
+
 // Nome do livro para a lista: sem a extensão do formato (.txt, .epub), como numa estante. O EPUB passa a
 // mostrar o título dos metadados quando houver o índice (fase 2c).
 void displayName(const library::Entry& e, char* out, size_t cap) {
-  strlcpy(out, e.name, cap);
-  if (e.kind == library::EntryKind::Collection) return;
-  char* dot = strrchr(out, '.');
-  if (!dot || dot == out) return;
-  if (strcasecmp(dot, ".txt") == 0 || strcasecmp(dot, ".epub") == 0) *dot = '\0';
+  if (e.kind == library::EntryKind::Collection) strlcpy(out, e.name, cap);
+  else library::stripBookExtension(e.name, out, cap);
+}
+
+const char* sortName(store::LibrarySort s) {
+  switch (s) {
+    case store::LibrarySort::Recent: return str::kSortByRecent;
+    case store::LibrarySort::Author: return str::kSortByAuthor;
+    case store::LibrarySort::Title: break;
+  }
+  return str::kSortByTitle;
 }
 
 // EPUB já aberto uma vez (há book.idx no cache): título e autor dos metadados e a miniatura da capa (fase 2c).
@@ -47,10 +57,16 @@ library::Entry s_entries[LibraryScreen::kMaxEntries];
 
 enum FooterBtn : uint8_t { kBtnUp, kBtnPrev, kBtnNext, kBtnMenu, kBtnCount };
 
-// Janela do menu da biblioteca: 5 botões de 40 px (RNF-12).
-constexpr Rect kMenuWin{16, 40, 208, 262};
-enum MenuItem : uint8_t { kMiSettings, kMiDiag, kMiSleep, kMiPowerOff, kMiClose, kMiCount };
+// Janela do menu da biblioteca: 6 botões de 40 px (RNF-12).
+constexpr Rect kMenuWin{16, 8, 208, 304};
+enum MenuItem : uint8_t { kMiSort, kMiSettings, kMiDiag, kMiSleep, kMiPowerOff, kMiClose, kMiCount };
 Rect menuButton(uint8_t i) { return Rect{int16_t(kMenuWin.x + 6), int16_t(kMenuWin.y + 34 + i * 44), int16_t(kMenuWin.w - 12), 40}; }
+
+// Janela "Ordenar por" (fase 5): as 3 ordens, a atual destacada; tocar aplica e volta à lista.
+constexpr Rect kSortWin{16, 60, 208, 172};
+constexpr store::LibrarySort kSortOrder[3] = {store::LibrarySort::Title, store::LibrarySort::Recent,
+                                              store::LibrarySort::Author};
+Rect sortButton(uint8_t i) { return Rect{int16_t(kSortWin.x + 6), int16_t(kSortWin.y + 34 + i * 44), int16_t(kSortWin.w - 12), 40}; }
 }  // namespace
 
 LibraryScreen::LibraryScreen(UiContext& ctx)
@@ -62,7 +78,7 @@ LibraryScreen::LibraryScreen(UiContext& ctx)
 uint8_t LibraryScreen::rowsPerPage() const { return uint8_t((320 - kHeaderH - kFooterH) / kRowH); }
 
 uint16_t LibraryScreen::pageCount() const {
-  const size_t n = listing_.count();
+  const size_t n = slotCount();
   const uint8_t r = rowsPerPage();
   return n == 0 ? 1 : uint16_t((n + r - 1) / r);
 }
@@ -87,10 +103,86 @@ Status LibraryScreen::reload(bool keepPage) {
     strcpy(folder_, kRoot);
     lastStatus_ = listing_.load(ctx_.sd, folder_);
   }
+  if (lastStatus_ != Status::IoError) {
+    loadContinue();
+    sortListing();
+  } else {
+    hasContinue_ = false;
+  }
   if (!keepPage || page_ >= pageCount()) page_ = 0;
   if (lastStatus_ == Status::Truncated) log_w("biblioteca: listagem truncada em %s", folder_);
   s_cardsKey = -1;
   return lastStatus_;
+}
+
+// Raiz: o último livro aberto (last.txt), se ainda existe no cartão, vira a 1ª linha "Continuar lendo".
+void LibraryScreen::loadContinue() {
+  hasContinue_ = false;
+  continueTitle_[0] = '\0';
+  if (strcmp(folder_, kRoot) != 0) return;
+  size_t n = 0;
+  if (store::readWithRecovery(ctx_.sd, kLastBookPath, reinterpret_cast<uint8_t*>(continuePath_),
+                              sizeof continuePath_ - 1, n) != Status::Ok)
+    return;
+  continuePath_[n] = '\0';
+  hasContinue_ = n > 0 && continuePath_[0] == '/' && ctx_.sd.exists(continuePath_);
+}
+
+// Ordem da biblioteca pelo catálogo (library::sortListing). O rascunho vem do heap só durante a ordenação (em
+// geral com a leitura fechada) e volta logo depois; sem memória, a pasta fica na ordem do nome.
+void LibraryScreen::sortListing() {
+  const size_t n = listing_.count();
+  const uint32_t t0 = millis();
+  size_t want = library::sortScratchFull(n);
+  if (want > kSortScratchMax) want = kSortScratchMax;
+  if (want < library::sortScratchMin(n)) want = library::sortScratchMin(n);
+  void* scratch = malloc(want);
+  if (!scratch) {
+    want = library::sortScratchMin(n);
+    scratch = malloc(want);
+  }
+  if (!scratch) {
+    log_w("biblioteca: sem memoria para ordenar (%u itens)", unsigned(n));
+    return;
+  }
+  library::SortResult res;
+  const Status st = library::sortListing(ctx_.sd, folder_, listing_, ctx_.settings.librarySort, scratch, want, &res,
+                                         hasContinue_ ? continuePath_ : nullptr, continueTitle_,
+                                         sizeof continueTitle_);
+  free(scratch);
+  log_i("biblioteca: ordem=%s itens=%u no_catalogo=%u em %lu ms%s", store::librarySortName(ctx_.settings.librarySort),
+        unsigned(n), unsigned(res.matched), (unsigned long)(millis() - t0), res.shortScratch ? " (rascunho curto)" : "");
+  if (st == Status::IoError) log_w("biblioteca: catalogo ilegivel (ordem por nome)");
+}
+
+const library::Entry* LibraryScreen::entryAtSlot(size_t slot) const {
+  if (hasContinue_) {
+    if (slot == 0) return nullptr;
+    --slot;
+  }
+  return slot < listing_.count() ? &listing_.at(slot) : nullptr;
+}
+
+void LibraryScreen::drawContinueRow(int16_t y, bool alt) {
+  auto& g = ctx_.display.gfx();
+  const theme::Palette& p = pal();
+  const uint16_t fill = alt ? p.rowAlt : p.panel;
+  drawCard(g, Rect{4, int16_t(y + 2), 232, int16_t(kRowH - 4)}, alt);
+  drawBookIcon(g, 10, y + 8, fill);
+  char name[96];
+  if (continueTitle_[0]) {
+    strlcpy(name, continueTitle_, sizeof name);
+  } else {
+    const char* slash = strrchr(continuePath_, '/');
+    library::stripBookExtension(slash ? slash + 1 : continuePath_, name, sizeof name);
+  }
+  const int16_t lh = int16_t(uiLineHeight());
+  useUiFont(g, p.accent, fill);
+  drawClipped(g, str::kContinueReading, 40, y + 2, 190);
+  g.setFont(uiFontSmall());
+  g.setTextColor(p.muted, fill);
+  drawClipped(g, name, 40, y + 2 + lh - 3, 190);
+  useUiFont(g);
 }
 
 bool LibraryScreen::goUp() {
@@ -118,17 +210,22 @@ void LibraryScreen::draw() {
   loadCards();
   if (listing_.count() == 0) {
     const char* msg = (lastStatus_ == Status::NotFound) ? str::kNoBooksDir : str::kEmptyFolder;
-    const Rect card{12, int16_t(kHeaderH + 24), 216, 96};
+    const Rect card{12, int16_t(kHeaderH + 24 + (hasContinue_ ? kRowH : 0)), 216, 96};
     drawCard(g, card);
     useUiFont(g, p.muted, p.panel);
     drawWrapped(g, msg, card.x + 8, card.y + 12, card.w - 16, 1);
   }
   for (uint8_t r = 0; r < rows; ++r) {
-    const size_t i = size_t(page_) * rows + r;
-    if (i >= listing_.count()) break;
-    const library::Entry& e = listing_.at(i);
+    const size_t slot = size_t(page_) * rows + r;
+    if (slot >= slotCount()) break;
     const int16_t y = kHeaderH + r * kRowH;
     const bool alt = (r & 1) != 0;
+    const library::Entry* ep = entryAtSlot(slot);
+    if (!ep) {
+      drawContinueRow(y, alt);
+      continue;
+    }
+    const library::Entry& e = *ep;
     const uint16_t fill = alt ? p.rowAlt : p.panel;
     drawCard(g, Rect{4, int16_t(y + 2), 232, int16_t(kRowH - 4)}, alt);
     const bool coll = e.kind == library::EntryKind::Collection;
@@ -168,6 +265,7 @@ void LibraryScreen::draw() {
   drawButtonOn(g, b[kBtnMenu], str::kMenuShort, p.panel);
   useUiFont(g);
   if (menuOpen_) drawMenu();
+  else if (sortOpen_) drawSortMenu();
 }
 
 void LibraryScreen::loadCards() {
@@ -180,9 +278,9 @@ void LibraryScreen::loadCards() {
   for (uint8_t r = 0; r < rows && r < sizeof s_cards / sizeof s_cards[0]; ++r) {
     EpubCard& c = s_cards[r];
     c = EpubCard{};
-    const size_t i = size_t(page_) * rows + r;
-    if (i >= listing_.count()) continue;
-    const library::Entry& e = listing_.at(i);
+    const library::Entry* ep = entryAtSlot(size_t(page_) * rows + r);
+    if (!ep) continue;
+    const library::Entry& e = *ep;
     if (e.kind == library::EntryKind::Collection || e.format != library::BookFormat::Epub) continue;
     char path[kPathMax];
     if (snprintf(path, sizeof path, "%s/%s", folder_, e.name) >= int(sizeof path)) continue;
@@ -221,10 +319,43 @@ bool LibraryScreen::drawThumb(store::BookId id, int16_t y) {
 void LibraryScreen::drawMenu() {
   auto& g = ctx_.display.gfx();
   drawWindow(g, kMenuWin, str::kMenuTitle);
-  static const char* const kLabels[kMiCount] = {str::kSettingsTitle, str::kBtnDiagnostic, str::kMenuSleep,
-                                                str::kMenuPowerOff, str::kMenuClose};
-  for (uint8_t i = 0; i < kMiCount; ++i) drawButtonOn(g, menuButton(i), kLabels[i], pal().panel);
+  char sortLabel[32];
+  snprintf(sortLabel, sizeof sortLabel, str::kSortFmt, sortName(ctx_.settings.librarySort));
+  const char* const labels[kMiCount] = {sortLabel, str::kSettingsTitle, str::kBtnDiagnostic, str::kMenuSleep,
+                                        str::kMenuPowerOff, str::kMenuClose};
+  for (uint8_t i = 0; i < kMiCount; ++i) drawButtonOn(g, menuButton(i), labels[i], pal().panel);
   useUiFont(g);
+}
+
+void LibraryScreen::drawSortMenu() {
+  auto& g = ctx_.display.gfx();
+  drawWindow(g, kSortWin, str::kSortTitle);
+  for (uint8_t i = 0; i < 3; ++i)
+    drawButtonOn(g, sortButton(i), sortName(kSortOrder[i]), pal().panel, true,
+                 ctx_.settings.librarySort == kSortOrder[i]);
+  useUiFont(g);
+}
+
+// Escolher a ordem grava nas configurações (biblioteca.ordem) e reordena já, voltando à 1ª página.
+Nav LibraryScreen::sortMenuTap(int16_t x, int16_t y) {
+  for (uint8_t i = 0; i < 3; ++i) {
+    if (!sortButton(i).contains(x, y)) continue;
+    sortOpen_ = false;
+    if (ctx_.settings.librarySort != kSortOrder[i]) {
+      ctx_.settings.librarySort = kSortOrder[i];
+      ctx_.settingsDirty = true;
+      ctx_.changes |= chg::kSave;
+      page_ = 0;
+      if (reload(false) == Status::IoError) return Nav::CardError;
+    }
+    draw();
+    return Nav::None;
+  }
+  if (!kSortWin.contains(x, y)) {  // fora da janela: fecha
+    sortOpen_ = false;
+    draw();
+  }
+  return Nav::None;
 }
 
 Nav LibraryScreen::menuTap(int16_t x, int16_t y) {
@@ -232,6 +363,10 @@ Nav LibraryScreen::menuTap(int16_t x, int16_t y) {
     if (!menuButton(i).contains(x, y)) continue;
     menuOpen_ = false;
     switch (i) {
+      case kMiSort:
+        sortOpen_ = true;
+        draw();  // a lista por baixo, sem o menu; a janela "Ordenar por" por cima
+        return Nav::None;
       case kMiSettings: return Nav::Settings;
       case kMiDiag: return Nav::Diagnostic;
       case kMiSleep: return Nav::Sleep;
@@ -248,6 +383,7 @@ Nav LibraryScreen::menuTap(int16_t x, int16_t y) {
 
 Nav LibraryScreen::onTap(int16_t x, int16_t y) {
   if (menuOpen_) return menuTap(x, y);
+  if (sortOpen_) return sortMenuTap(x, y);
   Rect b[kBtnCount];
   footerRects(kBtnCount, b);
   if (b[kBtnUp].contains(x, y)) {
@@ -278,9 +414,14 @@ Nav LibraryScreen::onTap(int16_t x, int16_t y) {
   }
 
   if (y < kHeaderH || y >= 320 - kFooterH) return Nav::None;
-  const size_t i = size_t(page_) * rowsPerPage() + size_t((y - kHeaderH) / kRowH);
-  if (i >= listing_.count()) return Nav::None;
-  const library::Entry& e = listing_.at(i);
+  const size_t slot = size_t(page_) * rowsPerPage() + size_t((y - kHeaderH) / kRowH);
+  if (slot >= slotCount()) return Nav::None;
+  const library::Entry* ep = entryAtSlot(slot);
+  if (!ep) {  // "Continuar lendo": o último livro aberto
+    strlcpy(selected_, continuePath_, sizeof selected_);
+    return Nav::OpenBook;
+  }
+  const library::Entry& e = *ep;
   const size_t need = strlen(folder_) + 1 + strlen(e.name) + 1;
   if (need > kPathMax) return Nav::None;  // caminho longo demais para o store
   if (e.kind == library::EntryKind::Collection) {

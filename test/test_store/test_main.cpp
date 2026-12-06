@@ -2,6 +2,7 @@
 // meta/progresso e configurações. Tudo em memória (MemFileSystem): não depende de fixtures nem de cwd.
 #include <unity.h>
 
+#include <cstdio>
 #include <cstring>
 #include <string>
 #include <utility>
@@ -10,7 +11,9 @@
 #include "store/AtomicWrite.h"
 #include "store/BookFiles.h"
 #include "store/BookId.h"
+#include "store/Bookmarks.h"
 #include "store/KeyValue.h"
+#include "store/LayoutLevels.h"
 #include "store/MemFileSystem.h"
 #include "store/ReadingSizes.h"
 #include "store/Settings.h"
@@ -769,6 +772,174 @@ void test_reading_sizes_table_and_steps() {
 void setUp() {}
 void tearDown() {}
 
+// ---- Fase 5 (issue #21): ordem da biblioteca, níveis de margem/entrelinha, marcadores ----
+void test_settings_library_sort_roundtrip_and_default() {
+  TEST_ASSERT_EQUAL(static_cast<int>(LibrarySort::Title), static_cast<int>(defaultSettings().librarySort));
+  MemFileSystem fs;
+  Settings a = defaultSettings();
+  a.librarySort = LibrarySort::Recent;
+  TEST_ASSERT_EQUAL((int)Status::Ok, (int)saveSettings(fs, a));
+  std::string text;
+  TEST_ASSERT_TRUE(fs.get("/.cyd/settings.txt", text));
+  TEST_ASSERT_NOT_NULL(std::strstr(text.c_str(), "biblioteca.ordem=recentes\n"));
+  Settings b{};
+  TEST_ASSERT_EQUAL((int)Status::Ok, (int)loadSettings(fs, b));
+  TEST_ASSERT_EQUAL(static_cast<int>(LibrarySort::Recent), static_cast<int>(b.librarySort));
+  fs.put("/.cyd/settings.txt", "versao=1\nbiblioteca.ordem=autor\n");
+  TEST_ASSERT_EQUAL((int)Status::Ok, (int)loadSettings(fs, b));
+  TEST_ASSERT_EQUAL(static_cast<int>(LibrarySort::Author), static_cast<int>(b.librarySort));
+  fs.put("/.cyd/settings.txt", "versao=1\nbiblioteca.ordem=data\n");  // inválido -> padrão
+  TEST_ASSERT_EQUAL((int)Status::Ok, (int)loadSettings(fs, b));
+  TEST_ASSERT_EQUAL(static_cast<int>(LibrarySort::Title), static_cast<int>(b.librarySort));
+}
+
+void test_layout_levels_steps_and_nearest() {
+  // O nível do meio é o padrão de sempre.
+  TEST_ASSERT_EQUAL_UINT8(defaultSettings().marginPx, kMarginLevels[1]);
+  TEST_ASSERT_EQUAL_UINT8(defaultSettings().lineSpacingPct, kSpacingLevels[1]);
+  TEST_ASSERT_EQUAL_UINT8(18, stepLevel(kMarginLevels, 10, +1));
+  TEST_ASSERT_EQUAL_UINT8(18, stepLevel(kMarginLevels, 18, +1));  // para na ponta
+  TEST_ASSERT_EQUAL_UINT8(4, stepLevel(kMarginLevels, 10, -1));
+  TEST_ASSERT_EQUAL_UINT8(4, stepLevel(kMarginLevels, 4, -1));
+  // Valor fora da tabela (arquivo antigo): vai ao vizinho daquele lado.
+  TEST_ASSERT_EQUAL_UINT8(18, stepLevel(kMarginLevels, 12, +1));
+  TEST_ASSERT_EQUAL_UINT8(10, stepLevel(kMarginLevels, 12, -1));
+  TEST_ASSERT_EQUAL_UINT8(140, stepLevel(kSpacingLevels, 160, +1));
+  TEST_ASSERT_EQUAL_UINT8(140, stepLevel(kSpacingLevels, 160, -1));
+  TEST_ASSERT_EQUAL_UINT32(1, nearestLevel(kMarginLevels, 12));
+  TEST_ASSERT_EQUAL_UINT32(2, nearestLevel(kMarginLevels, 24));
+  TEST_ASSERT_EQUAL_UINT32(0, nearestLevel(kSpacingLevels, 100));
+  TEST_ASSERT_EQUAL_UINT32(2, nearestLevel(kSpacingLevels, 180));
+}
+
+static Bookmark mark(uint16_t ch, uint32_t off, uint32_t ver, uint16_t pm, const char* label, const char* snip) {
+  Bookmark b;
+  b.chapter = ch;
+  b.offset = off;
+  b.flowVersion = ver;
+  b.permille = pm;
+  std::snprintf(b.label, sizeof b.label, "%s", label);
+  std::snprintf(b.snippet, sizeof b.snippet, "%s", snip);
+  return b;
+}
+
+void test_bookmarks_missing_is_empty_notfound() {
+  MemFileSystem fs;
+  BookmarkList l;
+  l.count = 3;
+  TEST_ASSERT_EQUAL((int)Status::NotFound, (int)loadBookmarks(fs, 7, l));
+  TEST_ASSERT_EQUAL_UINT8(0, l.count);
+}
+
+void test_bookmarks_roundtrip_sorted_next_to_progress() {
+  MemFileSystem fs;
+  BookmarkList l;
+  TEST_ASSERT_TRUE(l.add(mark(3, 500, 2, 400, "Capítulo III", "Era uma vez")));
+  TEST_ASSERT_TRUE(l.add(mark(1, 9000, 2, 120, "Capítulo I", "No começo")));
+  TEST_ASSERT_TRUE(l.add(mark(3, 100, 2, 390, "Capítulo III", "Antes")));
+  TEST_ASSERT_EQUAL((int)Status::Ok, (int)saveBookmarks(fs, 0xABCDEFull, l));
+  TEST_ASSERT_TRUE(fs.exists("/.cyd/books/0000000000abcdef/bookmarks.txt"));
+  TEST_ASSERT_FALSE(fs.exists("/.cyd/books/0000000000abcdef/bookmarks.txt.tmp"));
+  BookmarkList r;
+  TEST_ASSERT_EQUAL((int)Status::Ok, (int)loadBookmarks(fs, 0xABCDEFull, r));
+  TEST_ASSERT_EQUAL_UINT8(3, r.count);
+  // Ordem de posição no livro: (capítulo, offset).
+  TEST_ASSERT_EQUAL_UINT16(1, r.items[0].chapter);
+  TEST_ASSERT_EQUAL_UINT32(100, r.items[1].offset);
+  TEST_ASSERT_EQUAL_UINT32(500, r.items[2].offset);
+  TEST_ASSERT_EQUAL_UINT32(2, r.items[2].flowVersion);
+  TEST_ASSERT_EQUAL_UINT16(400, r.items[2].permille);
+  TEST_ASSERT_EQUAL_STRING("Capítulo III", r.items[2].label);
+  TEST_ASSERT_EQUAL_STRING("Era uma vez", r.items[2].snippet);
+}
+
+void test_bookmarks_find_in_page_and_flow_version_rule() {
+  BookmarkList l;
+  l.add(mark(0, 1000, 0, 10, "", "a"));
+  l.add(mark(0, 2500, 0, 20, "", "b"));
+  TEST_ASSERT_EQUAL_INT(0, l.findInPage(0, 1000, 2000, 0));
+  TEST_ASSERT_EQUAL_INT(0, l.findInPage(0, 900, 1001, 0));   // dentro da página (repaginou)
+  TEST_ASSERT_EQUAL_INT(-1, l.findInPage(0, 1001, 2500, 0));  // fim exclusivo
+  TEST_ASSERT_EQUAL_INT(1, l.findInPage(0, 2500, 2500, 0));   // página sem largura: só o início
+  TEST_ASSERT_EQUAL_INT(-1, l.findInPage(1, 0, 5000, 0));     // outro capítulo
+  // EPUB: versão do fluxo diferente -> vale o começo do capítulo (como o progress.txt).
+  BookmarkList e;
+  e.add(mark(4, 7000, 1, 300, "IV", "x"));
+  TEST_ASSERT_EQUAL_UINT32(7000, BookmarkList::effectiveOffset(e.items[0], 1));
+  TEST_ASSERT_EQUAL_UINT32(0, BookmarkList::effectiveOffset(e.items[0], 2));
+  TEST_ASSERT_EQUAL_INT(-1, e.findInPage(4, 6000, 8000, 2));
+  TEST_ASSERT_EQUAL_INT(0, e.findInPage(4, 0, 900, 2));
+  TEST_ASSERT_EQUAL_INT(0, e.findInPage(4, 6000, 8000, 1));
+}
+
+void test_bookmarks_remove_in_page_and_limit() {
+  BookmarkList l;
+  for (uint32_t i = 0; i < kMaxBookmarks; ++i) TEST_ASSERT_TRUE(l.add(mark(0, i * 100, 0, 0, "", "")));
+  TEST_ASSERT_FALSE(l.add(mark(0, 99999, 0, 0, "", "")));  // cheio
+  TEST_ASSERT_EQUAL_UINT8(kMaxBookmarks, l.count);
+  TEST_ASSERT_EQUAL_UINT8(3, l.removeInPage(0, 100, 400, 0));  // 100, 200, 300
+  TEST_ASSERT_EQUAL_UINT8(kMaxBookmarks - 3, l.count);
+  TEST_ASSERT_EQUAL_UINT32(0, l.items[0].offset);
+  TEST_ASSERT_EQUAL_UINT32(400, l.items[1].offset);
+  l.removeAt(0);
+  TEST_ASSERT_EQUAL_UINT32(400, l.items[0].offset);
+  l.removeAt(200);  // fora da lista: nada
+  TEST_ASSERT_EQUAL_UINT8(kMaxBookmarks - 4, l.count);
+}
+
+void test_bookmarks_fields_sanitized_and_truncated_on_code_point() {
+  char out[8];
+  copyField(out, sizeof out, "  a\tb\n\nc  ");
+  TEST_ASSERT_EQUAL_STRING("a b c", out);
+  copyField(out, sizeof out, "abcdeçã");  // "abcde" + ç (2 B) não cabe inteiro com o NUL em 8 B? cabe: 7 B
+  TEST_ASSERT_EQUAL_STRING("abcdeç", out);
+  copyField(out, sizeof out, "abcdefçã");  // o ç ficaria pela metade: sai inteiro
+  TEST_ASSERT_EQUAL_STRING("abcdef", out);
+  // Rótulo/trecho com TAB/LF não quebram o arquivo.
+  MemFileSystem fs;
+  BookmarkList l;
+  l.add(mark(0, 5, 0, 1, "rot\tulo", "linha1\nlinha2"));
+  TEST_ASSERT_EQUAL((int)Status::Ok, (int)saveBookmarks(fs, 1, l));
+  BookmarkList r;
+  TEST_ASSERT_EQUAL((int)Status::Ok, (int)loadBookmarks(fs, 1, r));
+  TEST_ASSERT_EQUAL_UINT8(1, r.count);
+  TEST_ASSERT_EQUAL_STRING("rot ulo", r.items[0].label);
+  TEST_ASSERT_EQUAL_STRING("linha1 linha2", r.items[0].snippet);
+}
+
+void test_bookmarks_bad_lines_ignored_and_bak_recovery() {
+  MemFileSystem fs;
+  const char* path = "/.cyd/books/0000000000000002/bookmarks.txt";
+  fs.put(path, "versao=1\n0\t10\t0\t5\t\tok\nlixo\n0\tx\t0\t5\t\t\n1\t20\t3\t1001\t\t\n0\t30\t0\t7\n");
+  BookmarkList r;
+  TEST_ASSERT_EQUAL((int)Status::Ok, (int)loadBookmarks(fs, 2, r));
+  TEST_ASSERT_EQUAL_UINT8(2, r.count);  // permille > 1000 e offset não numérico saem
+  TEST_ASSERT_EQUAL_STRING("ok", r.items[0].snippet);
+  TEST_ASSERT_EQUAL_UINT32(30, r.items[1].offset);
+  // Principal sem cabeçalho: vale o .bak.
+  fs.put(path, "lixo sem cabecalho\n");
+  fs.put(std::string(path) + ".bak", "versao=1\n2\t40\t1\t50\tII\tdo bak\n");
+  TEST_ASSERT_EQUAL((int)Status::Ok, (int)loadBookmarks(fs, 2, r));
+  TEST_ASSERT_EQUAL_UINT8(1, r.count);
+  TEST_ASSERT_EQUAL_STRING("do bak", r.items[0].snippet);
+  fs.put(std::string(path) + ".bak", "outro lixo");
+  TEST_ASSERT_EQUAL((int)Status::Corrupt, (int)loadBookmarks(fs, 2, r));
+  TEST_ASSERT_EQUAL_UINT8(0, r.count);
+}
+
+void test_bookmarks_save_failure_keeps_previous() {
+  MemFileSystem fs;
+  BookmarkList a;
+  a.add(mark(0, 1, 0, 0, "", "um"));
+  TEST_ASSERT_EQUAL((int)Status::Ok, (int)saveBookmarks(fs, 3, a));
+  a.add(mark(0, 2, 0, 0, "", "dois"));
+  fs.failNextOp(Op::Write);
+  TEST_ASSERT_NOT_EQUAL((int)Status::Ok, (int)saveBookmarks(fs, 3, a));
+  BookmarkList r;
+  TEST_ASSERT_EQUAL((int)Status::Ok, (int)loadBookmarks(fs, 3, r));
+  TEST_ASSERT_EQUAL_UINT8(1, r.count);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_mem_put_get_exists);
@@ -820,5 +991,14 @@ int main() {
   RUN_TEST(test_settings_2b_invalid_values_keep_default);
   RUN_TEST(test_settings_02_file_still_loads_with_new_defaults);
   RUN_TEST(test_reading_sizes_table_and_steps);
+  RUN_TEST(test_settings_library_sort_roundtrip_and_default);
+  RUN_TEST(test_layout_levels_steps_and_nearest);
+  RUN_TEST(test_bookmarks_missing_is_empty_notfound);
+  RUN_TEST(test_bookmarks_roundtrip_sorted_next_to_progress);
+  RUN_TEST(test_bookmarks_find_in_page_and_flow_version_rule);
+  RUN_TEST(test_bookmarks_remove_in_page_and_limit);
+  RUN_TEST(test_bookmarks_fields_sanitized_and_truncated_on_code_point);
+  RUN_TEST(test_bookmarks_bad_lines_ignored_and_bak_recovery);
+  RUN_TEST(test_bookmarks_save_failure_keeps_previous);
   return UNITY_END();
 }

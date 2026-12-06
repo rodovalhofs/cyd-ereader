@@ -6,6 +6,54 @@ All notable changes to the cyd-ereader firmware are documented here. The format 
 
 ## [Unreleased]
 
+## [0.6.0] — 06/12/2026
+
+Reading refinements (issue #21): bookmarks, a sortable library with "Continue reading", three levels of
+margins and line spacing, and the chapter and a clock in the reading menu header. Page turns take the same
+path as before: nothing new runs while turning a page.
+
+### Added
+
+- **Bookmarks** for TXT and EPUB. In the reading menu, "Marcar" bookmarks the current page and "Desmarcar"
+  removes it; "Marcadores" lists the bookmarks (start of the page, percentage and chapter), opens one with
+  a tap and deletes them with "Apagar". Stored next to `progress.txt` in `/.cyd/books/<id>/bookmarks.txt`
+  (written through a `.tmp` file, with a `.bak`), up to 40 per book. Positions follow the `progress.txt`
+  rule: TXT byte offset; EPUB chapter, offset and flow version, so a bookmark from another converter
+  version opens the start of its chapter. The list is only loaded while it is used (no fixed RAM).
+- **Library sort order**: "Menu" › "Ordem" chooses title ("Título", the previous order), most recently
+  read ("Recentes") or author ("Autor"), saved as `biblioteca.ordem` in `settings.txt`. Collections stay
+  first. The order comes from a small catalog, `/.cyd/library.txt`: a monotonic read counter (there is
+  no reliable clock yet) plus the title and author of EPUBs, for up to 256 books (the least recently read
+  ones drop out). It is read as a stream; the sort keys live in a temporary buffer of up to 16 KB that is
+  freed right after sorting. Folders are still listed up to 256 items. A book enters the catalog after its
+  page has been still for 1 s, or when it is closed — never during a page turn or while opening.
+- **"Continuar lendo"** at the top of the library root opens the last book read.
+- **Margins and line spacing in three levels** in "Ajustes" › "Leitura" (4/10/18 px and 105/120/140%;
+  the middle level is the old default). Values set by hand in `settings.txt` keep working.
+- **Reading menu header**: percentage plus the chapter (EPUB) or the file name (TXT), and the time on the
+  right, in Brasília time (UTC−3, no daylight saving), only when the system clock is valid (year 2025 or
+  later). There is no clock source yet, so the time stays hidden until network time arrives with the Wi-Fi
+  release (0.7.0). No status bar on the page.
+- Serial console: `bm add | list | go <n> | del <n>`, `lib sort recent|title|author`, `lib list` and
+  `hora [<epoch>]` (shows or sets the system clock, to check the header clock before network time).
+
+### Changed
+
+- **Reading menu layout**: "Continuar" became "Marcar" (tapping the page above the menu, or the menu
+  header, closes it), "Marcadores" sits next to it, "Sumário" moved to the second row (disabled for TXT)
+  next to "Biblioteca", and "Ajustes", "Dormir" and "Desligar" share the last row. TXT and EPUB use the
+  same layout.
+- The library menu gained "Ordem" as its first item.
+- The Wi-Fi features planned for this version move to 0.7.0.
+
+### Verified on the device
+
+- Page turn unchanged: TXT p50/p95 20/35 ms (open 50 ms), EPUB 20/28 ms, chapter change 69 ms; free heap
+  and largest free block unchanged (154 KB / 81,908 B while reading an EPUB). Static RAM +264 B.
+- Bookmark, list, jump and delete on a converted EPUB; sort dialog and "Recentes" order (kept after a
+  reboot); "Continuar lendo" reopens the last page; large margins + larger line spacing + 17 px keep the
+  page starting at the same text; header clock shows Brasília time when the clock is set.
+
 ## [0.5.0] — 06/12/2026
 
 PC converter (issue #6): `cyd-convert` prepares a whole folder of books on your computer and writes them
