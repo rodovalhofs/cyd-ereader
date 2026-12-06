@@ -903,18 +903,21 @@ void ReaderScreen::tick(uint32_t nowMs, bool idle) {
     return;
   }
   if (!idle || menuOpen_ || tocOpen_ || nowMs - lastShownMs_ < kBackPrefetchDelayMs) return;
-  if (session_->historySize() >= kBackPrefetchPages) {
-    if (kind_ == Kind::Epub) epub_.prefetchTick();  // capítulo seguinte (e o anterior) em segundo plano
-    return;
+  if (session_->historySize() < kBackPrefetchPages) {
+    const uint32_t t0 = micros();
+    const Status st = session_->extendBack();
+    if (st == Status::Ok) {
+      log_i("pre-calculo: pagina anterior em %lu us (historico=%u)", (unsigned long)(micros() - t0),
+            unsigned(session_->historySize()));
+      return;  // uma tarefa por laço
+    }
+    if (st != Status::End) {
+      lastShownMs_ = nowMs;  // erro de E/S: tenta de novo mais tarde (o próximo next/prev reporta)
+      return;
+    }
+    // End: início do capítulo/livro (ou histórico cheio) — nada mais a calcular para trás.
   }
-  const uint32_t t0 = micros();
-  const Status st = session_->extendBack();
-  if (st == Status::Ok) {
-    log_i("pre-calculo: pagina anterior em %lu us (historico=%u)", (unsigned long)(micros() - t0),
-          unsigned(session_->historySize()));
-  } else if (st != Status::End) {
-    lastShownMs_ = nowMs;  // erro de E/S: tenta de novo mais tarde (o próximo next/prev reporta)
-  }
+  if (kind_ == Kind::Epub) epub_.prefetchTick();  // capítulo seguinte (e o anterior) em segundo plano
 }
 
 void ReaderScreen::flushProgress() {

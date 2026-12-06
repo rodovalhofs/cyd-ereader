@@ -80,6 +80,18 @@ class ChapterWorker {
     while (busy()) vTaskDelay(1);
     cancel_.store(false);
   }
+  // Resultado da última preparação, para o laço registrar no log: a tarefa NÃO escreve na serial (uma linha
+  // dela no meio de um "OTA ACK"/"PUT ACK" quebraria o protocolo do console).
+  void reportIfAny() {
+    if (!report_.load() || busy()) return;
+    report_.store(false);
+    if (rep_.noMemory) {
+      log_w("capitulo %u: sem memoria para preparar antes da hora", unsigned(rep_.chapter));
+      return;
+    }
+    log_i("capitulo %u preparado em segundo plano: status=%u %lu ms (pilha livre %u B)", unsigned(rep_.chapter),
+          unsigned(rep_.status), (unsigned long)rep_.ms, unsigned(rep_.stackFree));
+  }
 
  private:
   enum : int { kIdle = 0, kPending = 1, kRunning = 2 };
@@ -105,14 +117,15 @@ class ChapterWorker {
     if (!f) return;
     InflateWindow win;
     if (heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) < 2 * inflate::kSegmentSize || !win.alloc()) {
-      log_w("capitulo %u: sem memoria para preparar antes da hora", unsigned(jobChapter_));
+      rep_ = Report{jobChapter_, Status::NoMemory, 0, 0, true};
+      report_.store(true);
       return;
     }
     lastYieldMs_ = millis();
     epub::HookedFile hf(*f, &ChapterWorker::hook, this);
     const epub::ChapterResult r = epub::buildChapter(*sd_, jobId_, hf, jobChapter_, item, *ws, win.w);
-    log_i("capitulo %u preparado em segundo plano: status=%u %lu ms (pilha livre %u B)", unsigned(jobChapter_),
-          unsigned(r.status), (unsigned long)(millis() - t0), unsigned(uxTaskGetStackHighWaterMark(nullptr)));
+    rep_ = Report{jobChapter_, r.status, millis() - t0, uint32_t(uxTaskGetStackHighWaterMark(nullptr)), false};
+    report_.store(true);
   }
 
   static void main(void* p) {
@@ -126,7 +139,16 @@ class ChapterWorker {
     }
   }
 
+  struct Report {
+    uint16_t chapter;
+    Status status;
+    uint32_t ms;
+    uint32_t stackFree;
+    bool noMemory;
+  };
   TaskHandle_t task_ = nullptr;
+  Report rep_{};
+  std::atomic<bool> report_{false};
   std::atomic<int> state_{kIdle};
   std::atomic<bool> cancel_{false};
   hal::SdFileSystem* sd_ = nullptr;
@@ -309,6 +331,7 @@ uint16_t EpubBook::permille(flow::Offset pos) const {
 }
 
 void EpubBook::prefetchTick() {
+  s_worker.reportIfAny();
   if (!open_ || !flow_ || s_worker.busy()) return;
   if (!nextQueued_) {
     nextQueued_ = true;
