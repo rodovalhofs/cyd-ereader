@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title data-i18n="guide.title">cyd-ereader quick guide</title>
-  <meta name="description" content="How to use cyd-ereader: turn pages, the reading menu, the library, settings and what the device's messages mean." data-i18n-attr="content=guide.desc">
+  <meta name="description" content="How to use cyd-ereader: turn pages, the reading menu, bookmarks, the library and its order, settings and what the device's messages mean." data-i18n-attr="content=guide.desc">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#fef8f6" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#151312" media="(prefers-color-scheme: dark)">
@@ -12,7 +12,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="cyd-ereader">
   <meta property="og:title" content="cyd-ereader quick guide">
-  <meta property="og:description" content="How to use cyd-ereader: turn pages, the reading menu, the library, settings and what the device's messages mean.">
+  <meta property="og:description" content="How to use cyd-ereader: turn pages, the reading menu, bookmarks, the library and its order, settings and what the device's messages mean.">
   <meta property="og:url" content="https://rodovalhofs.github.io/cyd-ereader/guide.html">
   <meta property="og:image" content="https://rodovalhofs.github.io/cyd-ereader/og.png">
   <meta property="og:image:width" content="1280">
@@ -20,7 +20,7 @@
   <meta property="og:image:alt" content="cyd-ereader: a page of Dom Casmurro on the device's 240 × 320 screen">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="cyd-ereader quick guide">
-  <meta name="twitter:description" content="How to use cyd-ereader: turn pages, the reading menu, the library, settings and what the device's messages mean.">
+  <meta name="twitter:description" content="How to use cyd-ereader: turn pages, the reading menu, bookmarks, the library and its order, settings and what the device's messages mean.">
   <meta name="twitter:image" content="https://rodovalhofs.github.io/cyd-ereader/og.png">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -58,7 +58,7 @@
     </ul>
   </nav>
   <main id="main" tabindex="-1">
-    <section class="section section--tight" aria-labelledby="guide-title">
+    <section class="section" aria-labelledby="guide-title">
       <div class="container">
         <div class="page-head">
           <h1 id="guide-title" data-i18n="guide.h1">Using the reader</h1>
@@ -91,25 +91,42 @@
         <div class="prose">
           <h2 class="h2" id="menu-title" data-i18n="guide.menuTitle">In the reading menu</h2>
           <ul class="guide-list">
-            <li data-i18n="guide.mHead">The top line shows how far you are: “14% · chapter” in EPUBs, only the percentage in TXT.</li>
+            <li data-i18n="guide.mHead">The top line shows how far you are and where: “14% · chapter” in EPUBs, the percentage and the file name in TXT. On the right, the time in Brasília time, but only once the device's clock is set; there is no clock source until Wi-Fi arrives in 0.7.0.</li>
             <li data-i18n-html="guide.mBright"><span class="cyd-btn" translate="no" lang="pt-BR">Brilho</span>: brightness slider.</li>
             <li data-i18n-html="guide.mSize"><span class="cyd-btn" translate="no" lang="pt-BR">A-</span> <span class="cyd-btn" translate="no" lang="pt-BR">A+</span>: font size, 13 to 22 px. You stay on the same passage.</li>
             <li data-i18n-html="guide.mColor"><span class="cyd-btn" translate="no" lang="pt-BR">Tema</span>: reading colors. The button shows the current one; tap to go to the next (Tema, Claro, Sépia, Escuro).</li>
-            <li data-i18n-html="guide.mToc"><span class="cyd-btn" translate="no" lang="pt-BR">Continuar</span> closes the menu. <span class="cyd-btn" translate="no" lang="pt-BR">Sumário</span> (EPUB only) lists the chapters and jumps to the one you tap.</li>
-            <li data-i18n-html="guide.mRest"><span class="cyd-btn" translate="no" lang="pt-BR">Biblioteca</span> goes back to the library, <span class="cyd-btn" translate="no" lang="pt-BR">Ajustes</span> opens the settings, <span class="cyd-btn" translate="no" lang="pt-BR">Dormir</span> and <span class="cyd-btn" translate="no" lang="pt-BR">Desligar</span> are below.</li>
+            <li data-i18n-html="guide.mMark"><span class="cyd-btn" translate="no" lang="pt-BR">Marcar</span> bookmarks the page (<span class="cyd-btn" translate="no" lang="pt-BR">Desmarcar</span> if it already has one); <span class="cyd-btn" translate="no" lang="pt-BR">Marcadores</span> opens the list of bookmarks.</li>
+            <li data-i18n-html="guide.mToc"><span class="cyd-btn" translate="no" lang="pt-BR">Sumário</span> (EPUB only) lists the chapters and jumps to the one you tap.</li>
+            <li data-i18n-html="guide.mRest"><span class="cyd-btn" translate="no" lang="pt-BR">Biblioteca</span> goes back to the library, <span class="cyd-btn" translate="no" lang="pt-BR">Ajustes</span> opens the settings, then <span class="cyd-btn" translate="no" lang="pt-BR">Dormir</span> and <span class="cyd-btn" translate="no" lang="pt-BR">Desligar</span>.</li>
+            <li data-i18n="guide.mClose">To close the menu, tap the page above it or the top line.</li>
           </ul>
         </div>
         <div class="rail">
           <figure class="shot">
-            <div class="cyd-menu" role="img" aria-label="The reading menu: a title line with the percentage and the chapter, a brightness slider, the buttons A−, 15 px, A+ and Tema, then Continuar and Sumário, Biblioteca and Ajustes, Dormir and Desligar" data-i18n-attr="aria-label=guide.menuAlt">
+            <div class="cyd-menu" role="img" aria-label="The reading menu: a title line with the percentage and the chapter, a brightness slider, the buttons A−, 15 px, A+ and Tema, then Marcar and Marcadores, Sumário and Biblioteca, Ajustes, Dormir and Desligar" data-i18n-attr="aria-label=guide.menuAlt">
               <div aria-hidden="true" translate="no" lang="pt-BR">
                 <div class="cyd-menu__title">4% · D. Gloria.</div>
                 <div class="cyd-menu__bright"><span>Brilho</span><i></i></div>
                 <div class="cyd-menu__grid cyd-menu__grid--4"><span class="cyd-btn">A-</span><span>15 px</span><span class="cyd-btn">A+</span><span class="cyd-btn">Tema</span></div>
-                <div class="cyd-menu__grid"><span class="cyd-btn">Continuar</span><span class="cyd-btn">Sumário</span><span class="cyd-btn">Biblioteca</span><span class="cyd-btn">Ajustes</span><span class="cyd-btn">Dormir</span><span class="cyd-btn">Desligar</span></div>
+                <div class="cyd-menu__grid"><span class="cyd-btn">Marcar</span><span class="cyd-btn">Marcadores</span><span class="cyd-btn">Sumário</span><span class="cyd-btn">Biblioteca</span></div>
+                <div class="cyd-menu__grid cyd-menu__grid--3"><span class="cyd-btn">Ajustes</span><span class="cyd-btn">Dormir</span><span class="cyd-btn">Desligar</span></div>
               </div>
             </div>
-            <figcaption data-i18n="guide.menuCap">Redrawn from the screen of firmware 0.5.0.</figcaption>
+            <figcaption data-i18n="guide.menuCap">Redrawn from the screen of firmware 0.6.0.</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="bm-title">
+      <div class="container split">
+        <div class="prose">
+          <h2 class="h2" id="bm-title" data-i18n="guide.bmTitle">Bookmarks</h2>
+          <p data-i18n-html="guide.bm"><span class="cyd-btn" translate="no" lang="pt-BR">Marcadores</span> lists the bookmarks of the open book, up to 40, with the start of each page, the percentage and the chapter. Tap one to go there. To delete, tap <span class="cyd-btn" translate="no" lang="pt-BR">Apagar</span>, then the bookmarks you want to remove, then <span class="cyd-btn" translate="no" lang="pt-BR">Pronto</span>.</p>
+        </div>
+        <div class="rail">
+          <figure class="shot">
+            <img src="img/device/bookmarks.png" width="240" height="320" loading="lazy" decoding="async" alt="The Marcadores list with one bookmark, and the Voltar and Apagar buttons at the bottom" data-i18n-attr="alt=guide.bmAlt">
           </figure>
         </div>
       </div>
@@ -119,25 +136,34 @@
       <div class="container split">
         <div class="prose">
           <h2 class="h2" id="lib-title" data-i18n="guide.libTitle">In the library</h2>
-          <p data-i18n-html="guide.lib">Tap a book to open it, a folder to enter it. <span class="cyd-btn" translate="no" lang="pt-BR">Subir</span> goes up a level; <span class="cyd-btn" translate="no" lang="pt-BR">&lt;</span> and <span class="cyd-btn" translate="no" lang="pt-BR">&gt;</span> change the page of the list; <span class="cyd-btn" translate="no" lang="pt-BR">Menu</span> has Configurações, Diagnóstico, Dormir and Desligar. EPUBs you have opened show title, author and cover.</p>
+          <p data-i18n-html="guide.lib">Tap a book to open it, a folder to enter it. <span class="cyd-btn" translate="no" lang="pt-BR">Subir</span> goes up a level; <span class="cyd-btn" translate="no" lang="pt-BR">&lt;</span> and <span class="cyd-btn" translate="no" lang="pt-BR">&gt;</span> change the page of the list; <span class="cyd-btn" translate="no" lang="pt-BR">Menu</span> has Ordem, Configurações, Diagnóstico, Dormir and Desligar. EPUBs you have opened show title, author and cover.</p>
+          <p data-i18n-html="guide.libSort"><span class="cyd-btn" translate="no" lang="pt-BR">Continuar lendo</span>, at the top of the library, opens the last book you read on the page where you stopped. <span class="cyd-btn" translate="no" lang="pt-BR">Menu</span> › <span class="cyd-btn" translate="no" lang="pt-BR">Ordem</span> sorts the books by title (<span class="cyd-btn" translate="no" lang="pt-BR">Título</span>), by the most recently read (<span class="cyd-btn" translate="no" lang="pt-BR">Recentes</span>) or by author (<span class="cyd-btn" translate="no" lang="pt-BR">Autor</span>); collections stay first.</p>
         </div>
         <div class="rail">
           <figure class="shot">
-            <img src="img/device/theme-classic.png" width="240" height="320" loading="lazy" decoding="async" alt="A collection in the library: four books by Machado de Assis, with the Subir, previous, next and Menu buttons at the bottom" data-i18n-attr="alt=guide.libAlt">
+            <img src="img/device/library-continue.png" width="240" height="320" loading="lazy" decoding="async" alt="The library root: Continuar lendo at the top, with the last book read, above the collections; Subir, previous, next and Menu at the bottom" data-i18n-attr="alt=guide.libAlt">
           </figure>
         </div>
       </div>
     </section>
 
     <section class="section" aria-labelledby="set-title">
-      <div class="container prose">
-        <h2 class="h2" id="set-title" data-i18n="guide.setTitle">In the settings</h2>
-        <dl class="deflist">
-          <div><dt data-i18n="guide.lookTitle">Colors and themes</dt><dd data-i18n-html="guide.look">Reading colors (light, sepia, dark) change from the reading menu. The library theme is in <span class="cyd-btn" translate="no" lang="pt-BR">Ajustes</span> › <span class="cyd-btn" translate="no" lang="pt-BR">Aparência</span>, with a preview before applying.</dd></div>
-          <div><dt data-i18n="guide.brightTitle">Brightness</dt><dd data-i18n-html="guide.bright">Use the slider in the reading menu, or turn on automatic brightness in <span class="cyd-btn" translate="no" lang="pt-BR">Ajustes</span> › <span class="cyd-btn" translate="no" lang="pt-BR">Brilho</span>.</dd></div>
-          <div><dt data-i18n="guide.sleepTitle">Sleep and power off</dt><dd><span data-i18n-html="guide.sleep"><span class="cyd-btn" translate="no" lang="pt-BR">Dormir</span> turns the screen off; a touch wakes it on the same page. The device also dims and sleeps on its own (times in <span class="cyd-btn" translate="no" lang="pt-BR">Ajustes</span> › <span class="cyd-btn" translate="no" lang="pt-BR">Energia</span>).</span> <span data-i18n-html="guide.off"><span class="cyd-btn" translate="no" lang="pt-BR">Desligar</span> sleeps until you press <kbd>BOOT</kbd> or <kbd>RST</kbd> on the board; touch does not wake it.</span></dd></div>
-          <div><dt data-i18n="guide.calTitle">Touch feels off?</dt><dd data-i18n-html="guide.cal">Recalibrate in <span class="cyd-btn" translate="no" lang="pt-BR">Ajustes</span> › <span class="cyd-btn" translate="no" lang="pt-BR">Sistema</span> › <span class="cyd-btn" translate="no" lang="pt-BR">Recalibrar o toque</span>, or keep a finger on the screen while powering on.</dd></div>
-        </dl>
+      <div class="container split">
+        <div class="prose">
+          <h2 class="h2" id="set-title" data-i18n="guide.setTitle">In the settings</h2>
+          <dl class="deflist">
+            <div><dt data-i18n="guide.layoutTitle">Margins and line spacing</dt><dd data-i18n-html="guide.layout"><span class="cyd-btn" translate="no" lang="pt-BR">Ajustes</span> › <span class="cyd-btn" translate="no" lang="pt-BR">Leitura</span> has the font size, the reading colors, <span class="cyd-btn" translate="no" lang="pt-BR">Margens</span> and <span class="cyd-btn" translate="no" lang="pt-BR">Entrelinha</span> with three levels each, and <span class="cyd-btn" translate="no" lang="pt-BR">Justificar</span>. Changing them keeps your page.</dd></div>
+            <div><dt data-i18n="guide.lookTitle">Colors and themes</dt><dd data-i18n-html="guide.look">Reading colors (light, sepia, dark) change from the reading menu. The library theme is in <span class="cyd-btn" translate="no" lang="pt-BR">Ajustes</span> › <span class="cyd-btn" translate="no" lang="pt-BR">Aparência</span>, with a preview before applying.</dd></div>
+            <div><dt data-i18n="guide.brightTitle">Brightness</dt><dd data-i18n-html="guide.bright">Use the slider in the reading menu, or turn on automatic brightness in <span class="cyd-btn" translate="no" lang="pt-BR">Ajustes</span> › <span class="cyd-btn" translate="no" lang="pt-BR">Brilho</span>.</dd></div>
+            <div><dt data-i18n="guide.sleepTitle">Sleep and power off</dt><dd><span data-i18n-html="guide.sleep"><span class="cyd-btn" translate="no" lang="pt-BR">Dormir</span> turns the screen off; a touch wakes it on the same page. The device also dims and sleeps on its own (times in <span class="cyd-btn" translate="no" lang="pt-BR">Ajustes</span> › <span class="cyd-btn" translate="no" lang="pt-BR">Energia</span>).</span> <span data-i18n-html="guide.off"><span class="cyd-btn" translate="no" lang="pt-BR">Desligar</span> sleeps until you press <kbd>BOOT</kbd> or <kbd>RST</kbd> on the board; touch does not wake it.</span></dd></div>
+            <div><dt data-i18n="guide.calTitle">Touch feels off?</dt><dd data-i18n-html="guide.cal">Recalibrate in <span class="cyd-btn" translate="no" lang="pt-BR">Ajustes</span> › <span class="cyd-btn" translate="no" lang="pt-BR">Sistema</span> › <span class="cyd-btn" translate="no" lang="pt-BR">Recalibrar o toque</span>, or keep a finger on the screen while powering on.</dd></div>
+          </dl>
+        </div>
+        <div class="rail">
+          <figure class="shot">
+            <img src="img/device/settings-reading.png" width="240" height="320" loading="lazy" decoding="async" alt="The Leitura settings: Tamanho 17 px, Cores, Margens Larga, Entrelinha Maior and the Justificar switch" data-i18n-attr="alt=guide.setAlt">
+          </figure>
+        </div>
       </div>
     </section>
 

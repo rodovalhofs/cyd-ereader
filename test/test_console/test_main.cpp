@@ -184,6 +184,59 @@ static void test_put_errors() {
   TEST_ASSERT_TRUE(parseCommand(line, c));
 }
 
+// Fase 5: marcadores e biblioteca pelo console.
+static void test_bookmark_commands() {
+  Command c;
+  TEST_ASSERT_TRUE(parseCommand("bm add", c));
+  TEST_ASSERT_EQUAL(static_cast<int>(CmdKind::Bookmark), static_cast<int>(c.kind));
+  TEST_ASSERT_EQUAL(static_cast<int>(BmOp::Add), static_cast<int>(c.bmOp));
+  TEST_ASSERT_TRUE(parseCommand("bm list", c));
+  TEST_ASSERT_EQUAL(static_cast<int>(BmOp::List), static_cast<int>(c.bmOp));
+  TEST_ASSERT_TRUE(parseCommand("bm go 3", c));
+  TEST_ASSERT_EQUAL(static_cast<int>(BmOp::Go), static_cast<int>(c.bmOp));
+  TEST_ASSERT_EQUAL_UINT32(3, c.index);
+  TEST_ASSERT_TRUE(parseCommand("  bm   del  12 ", c));
+  TEST_ASSERT_EQUAL(static_cast<int>(BmOp::Del), static_cast<int>(c.bmOp));
+  TEST_ASSERT_EQUAL_UINT32(12, c.index);
+  TEST_ASSERT_FALSE(parseCommand("bm", c));
+  TEST_ASSERT_FALSE(parseCommand("bm go", c));
+  TEST_ASSERT_FALSE(parseCommand("bm go 0", c));  // a lista começa em 1
+  TEST_ASSERT_FALSE(parseCommand("bm del x", c));
+  TEST_ASSERT_FALSE(parseCommand("bm add 1", c));
+  TEST_ASSERT_FALSE(parseCommand("bm apagar 1", c));
+}
+
+static void test_library_commands() {
+  Command c;
+  TEST_ASSERT_TRUE(parseCommand("lib sort recent", c));
+  TEST_ASSERT_EQUAL(static_cast<int>(CmdKind::Library), static_cast<int>(c.kind));
+  TEST_ASSERT_EQUAL(static_cast<int>(LibOp::Sort), static_cast<int>(c.libOp));
+  TEST_ASSERT_EQUAL(static_cast<int>(LibSortKey::Recent), static_cast<int>(c.libSort));
+  TEST_ASSERT_TRUE(parseCommand("lib sort title", c));
+  TEST_ASSERT_EQUAL(static_cast<int>(LibSortKey::Title), static_cast<int>(c.libSort));
+  TEST_ASSERT_TRUE(parseCommand("lib sort author", c));
+  TEST_ASSERT_EQUAL(static_cast<int>(LibSortKey::Author), static_cast<int>(c.libSort));
+  TEST_ASSERT_TRUE(parseCommand("lib list", c));
+  TEST_ASSERT_EQUAL(static_cast<int>(LibOp::List), static_cast<int>(c.libOp));
+  TEST_ASSERT_FALSE(parseCommand("lib", c));
+  TEST_ASSERT_FALSE(parseCommand("lib sort", c));
+  TEST_ASSERT_FALSE(parseCommand("lib sort data", c));
+  TEST_ASSERT_FALSE(parseCommand("lib sort title x", c));
+  TEST_ASSERT_FALSE(parseCommand("lib list 2", c));
+}
+
+static void test_clock_command() {
+  Command c;
+  TEST_ASSERT_TRUE(parseCommand("hora", c));
+  TEST_ASSERT_EQUAL(static_cast<int>(CmdKind::Clock), static_cast<int>(c.kind));
+  TEST_ASSERT_FALSE(c.setClock);
+  TEST_ASSERT_TRUE(parseCommand("hora 1796083200", c));
+  TEST_ASSERT_TRUE(c.setClock);
+  TEST_ASSERT_EQUAL_UINT32(1796083200u, c.epoch);
+  TEST_ASSERT_FALSE(parseCommand("hora 12:30", c));
+  TEST_ASSERT_FALSE(parseCommand("hora 99999999999", c));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_line_reader_splits_on_cr_lf);
@@ -199,5 +252,8 @@ int main(int, char**) {
   RUN_TEST(test_shot_ldr_and_font_commands);
   RUN_TEST(test_put_command);
   RUN_TEST(test_put_errors);
+  RUN_TEST(test_bookmark_commands);
+  RUN_TEST(test_library_commands);
+  RUN_TEST(test_clock_command);
   return UNITY_END();
 }

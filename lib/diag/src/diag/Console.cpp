@@ -111,6 +111,53 @@ bool parseTap(const char* b, const char* e, Command& out) {
   return parseCoord(b, xe, Command::kScreenW, out.x) && parseCoord(yb, ye, Command::kScreenH, out.y);
 }
 
+// Próxima palavra de [b, e) em [wb, we); b avança para depois dela (e dos espaços).
+void nextWord(const char*& b, const char* e, const char*& wb, const char*& we) {
+  while (b < e && isSpace(*b)) ++b;
+  wb = b;
+  while (b < e && !isSpace(*b)) ++b;
+  we = b;
+  while (b < e && isSpace(*b)) ++b;
+}
+
+bool wordIs(const char* wb, const char* we, const char* s) {
+  const size_t n = std::strlen(s);
+  return size_t(we - wb) == n && std::memcmp(wb, s, n) == 0;
+}
+
+// bm add | bm list | bm go <n> | bm del <n>
+bool parseBookmark(const char* b, const char* e, Command& out) {
+  const char *wb, *we;
+  nextWord(b, e, wb, we);
+  if (wordIs(wb, we, "add")) out.bmOp = BmOp::Add;
+  else if (wordIs(wb, we, "list")) out.bmOp = BmOp::List;
+  else if (wordIs(wb, we, "go")) out.bmOp = BmOp::Go;
+  else if (wordIs(wb, we, "del")) out.bmOp = BmOp::Del;
+  else return false;
+  if (out.bmOp == BmOp::Add || out.bmOp == BmOp::List) return b == e;
+  nextWord(b, e, wb, we);
+  return b == e && parseU32(wb, we, out.index) && out.index >= 1 && out.index <= 255;
+}
+
+// lib sort <recent|title|author> | lib list
+bool parseLibrary(const char* b, const char* e, Command& out) {
+  const char *wb, *we;
+  nextWord(b, e, wb, we);
+  if (wordIs(wb, we, "list")) {
+    out.libOp = LibOp::List;
+    return b == e;
+  }
+  if (!wordIs(wb, we, "sort")) return false;
+  out.libOp = LibOp::Sort;
+  nextWord(b, e, wb, we);
+  if (b != e) return false;
+  if (wordIs(wb, we, "recent")) out.libSort = LibSortKey::Recent;
+  else if (wordIs(wb, we, "title")) out.libSort = LibSortKey::Title;
+  else if (wordIs(wb, we, "author")) out.libSort = LibSortKey::Author;
+  else return false;
+  return true;
+}
+
 }  // namespace
 
 bool LineReader::push(char c) {
@@ -193,6 +240,20 @@ bool parseCommand(const char* line, Command& out) {
     else if (m == 4 && std::memcmp(w, "lgfx", 4) == 0) out.fastGlyphs = false;
     else return false;
     return true;
+  }
+  if (is("bm")) {
+    out.kind = CmdKind::Bookmark;
+    return parseBookmark(w, e, out);
+  }
+  if (is("lib")) {
+    out.kind = CmdKind::Library;
+    return parseLibrary(w, e, out);
+  }
+  if (is("hora")) {
+    out.kind = CmdKind::Clock;
+    if (w == e) return true;
+    out.setClock = true;
+    return parseU32(w, e, out.epoch);
   }
   if (is("bench") || is("benchb")) {
     out.kind = is("bench") ? CmdKind::Bench : CmdKind::BenchBack;

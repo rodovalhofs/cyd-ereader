@@ -608,6 +608,35 @@ static void test_saved_offset_survives_taller_page() {
   TEST_ASSERT_EQUAL_UINT32(saved, b.page().start);
 }
 
+// Fase 5: margens e entrelinha em 3 níveis repaginam pela mesma âncora do A+/A- (o progresso é um deslocamento).
+// Em qualquer combinação, a página nova contém a âncora na 1ª linha, e voltar ao layout original volta à
+// mesma página.
+static void test_margin_and_spacing_levels_keep_anchor() {
+  const std::string text = bookText(23, 6000);
+  FakeFlow f(text);
+  auto p = readerParams();
+  p.marginB = 0;
+  p.paragraphGapPx = 0;
+  ReaderSession rs(f, kFont, p, kNoHyph);
+  ASSERT_STATUS(Status::Ok, rs.openAt(0));
+  for (int i = 0; i < 15; ++i) ASSERT_STATUS(Status::Ok, rs.next());
+  const Offset anchor = rs.position().offset;
+  const uint8_t margins[] = {4, 10, 18};
+  const uint8_t spacings[] = {105, 120, 140};
+  for (uint8_t m : margins) {
+    for (uint8_t sp : spacings) {
+      auto q = p;
+      q.marginL = q.marginR = m;
+      q.lineSpacingPct = sp;
+      cyd::layout::Page pg{};
+      reopenWith(f, kFont, q, anchor, &pg);
+      TEST_ASSERT_TRUE(pg.start <= anchor);
+      TEST_ASSERT_TRUE(anchor < pg.lines[0].end);
+    }
+  }
+  TEST_ASSERT_EQUAL_UINT32(anchor, reopenWith(f, kFont, p, anchor));  // layout original: mesma página
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_empty_file_is_empty);
@@ -615,6 +644,7 @@ int main(int, char**) {
   RUN_TEST(test_resize_toggle_does_not_drift);
   RUN_TEST(test_resize_anchor_forgotten_after_turn);
   RUN_TEST(test_saved_offset_survives_taller_page);
+  RUN_TEST(test_margin_and_spacing_levels_keep_anchor);
   RUN_TEST(test_permille_zero_on_first_page_and_1000_on_last);
   RUN_TEST(test_forward_10_back_10_same_start);
   RUN_TEST(test_forward_10_back_10_after_open_mid_file_without_history);

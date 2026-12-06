@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "fw_version.h"
+#include "hal/WallClock.h"
 #include "perf_flags.h"
 #include "store/AtomicWrite.h"
 #include "store/BookFiles.h"
@@ -71,6 +72,7 @@ App::App()
 void App::setup() {
   bootStartMs_ = millis();
   Serial.begin(115200);
+  hal::wallclock::applyTimezone();  // relógio do menu em horário de Brasília
   heap_.mark("H0");
   ota_.setBeforeRestart(&App::beforeRestart, this);
   Serial.printf("cyd-ereader %s reset=%s\n", CYD_FW_BUILD, hal::PowerHal::resetReasonName());

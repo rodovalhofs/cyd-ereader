@@ -69,7 +69,7 @@
           </div>
           <div class="hero__meta">
             <p id="fw-chip" hidden><span id="fw-chip-text"></span></p>
-            <p data-i18n-html="home.status">Pre-1.0. It reads EPUB and TXT today. On the way: Wi-Fi with OPDS catalogs, bookmarks and library sorting. <a href="https://github.com/rodovalhofs/cyd-ereader#roadmap">Roadmap</a></p>
+            <p data-i18n-html="home.status">Pre-1.0. It reads EPUB and TXT, with bookmarks. On the way in 0.7.0: Wi-Fi, OPDS catalogs and sending books over Wi-Fi. <a href="https://github.com/rodovalhofs/cyd-ereader#roadmap">Roadmap</a></p>
           </div>
         </div>
         <div class="plate">
@@ -145,9 +145,19 @@
             <p lang="pt-BR">Uma noite destas, vindo da cidade para o Engenho Novo, encontrei no trem da Central um rapaz aqui do bairro, que eu conheço de vista e de chapéu.</p>
             <footer data-i18n-html="home.quoteSrc">Machado de Assis, <cite>Dom Casmurro</cite>: the first line, in the font the device reads with.</footer>
           </blockquote>
-          <p data-i18n="home.page">Five sizes, with margins, line spacing and justification you can change. Changing the size keeps you on the same passage. Portuguese hyphenation for TXT files and for EPUBs in Portuguese.</p>
-          <p data-i18n="home.colors">Light, sepia or dark, from the reading menu. Brightness by hand or from the board's light sensor.</p>
+          <p data-i18n="home.page">Five sizes, three levels of margins and three of line spacing, and justification on or off. Changing any of them keeps you on the same passage. Portuguese hyphenation for TXT files and for EPUBs in Portuguese.</p>
         </div>
+        <div class="shots shots--strip" role="region" tabindex="0" aria-label="Page layout" data-i18n-attr="aria-label=home.layoutShots">
+          <figure class="shot">
+            <img src="img/device/page-default.png" width="240" height="320" loading="lazy" decoding="async" alt="A page of Dom Casmurro with the default margins and line spacing, at 15 px" data-i18n-attr="alt=home.altDefault">
+            <figcaption data-i18n="home.capDefault">Default margins and line spacing, 15 px</figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="img/device/page-wide.png" width="240" height="320" loading="lazy" decoding="async" alt="The same passage with wide margins, more line spacing and 17 px text" data-i18n-attr="alt=home.altWide">
+            <figcaption data-i18n="home.capWide">Wide margins, more line spacing, 17 px</figcaption>
+          </figure>
+        </div>
+        <p class="prose" data-i18n="home.colors">Light, sepia or dark, from the reading menu. Brightness by hand or from the board's light sensor.</p>
         <div class="shots shots--strip" role="region" tabindex="0" aria-label="Reading colors" data-i18n-attr="aria-label=home.colorsShots">
           <figure class="shot">
             <img src="img/device/page-d-gloria.png" width="240" height="320" loading="lazy" decoding="async" alt="A page in the light reading colors: black text on white" data-i18n-attr="alt=home.altLight">
@@ -160,6 +170,29 @@
           <figure class="shot">
             <img src="img/device/page-dark.png" width="240" height="320" loading="lazy" decoding="async" alt="A page in the dark reading colors: light text on black" data-i18n-attr="alt=home.altDark">
             <figcaption data-i18n="home.capDark">Dark</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="bm-title">
+      <div class="container stack">
+        <div class="prose">
+          <h2 class="h2" id="bm-title" data-i18n="home.bmTitle">Bookmarks, and the library in your order</h2>
+          <p data-i18n="home.bm">Bookmark a page from the reading menu, up to 40 per book, in TXT and EPUB. The list shows the start of each page, the percentage and the chapter; a tap takes you there. In the library, “Continuar lendo” at the top opens the last book you read, and the books can be sorted by title, by the ones read most recently or by author.</p>
+        </div>
+        <div class="shots shots--strip" role="region" tabindex="0" aria-label="Bookmarks and library screens" data-i18n-attr="aria-label=home.bmShots">
+          <figure class="shot">
+            <img src="img/device/bookmarks.png" width="240" height="320" loading="lazy" decoding="async" alt="The Marcadores list with one bookmark: the start of the page, 0% and the chapter" data-i18n-attr="alt=home.altBookmarks">
+            <figcaption data-i18n="home.capBookmarks">Bookmarks</figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="img/device/library-continue.png" width="240" height="320" loading="lazy" decoding="async" alt="The library root with Continuar lendo at the top, above the collections" data-i18n-attr="alt=home.altContinue">
+            <figcaption data-i18n="home.capContinue">Continue reading</figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="img/device/library-sort.png" width="240" height="320" loading="lazy" decoding="async" alt="The Ordenar por dialog with Título, Recentes and Autor" data-i18n-attr="alt=home.altSort">
+            <figcaption data-i18n="home.capSort">Sort order</figcaption>
           </figure>
         </div>
       </div>
@@ -221,6 +254,7 @@
           <div><dt data-i18n="home.alsoLib">Collections</dt><dd data-i18n-html="home.alsoLibD">Subfolders of <code>/books/</code> are collections, up to 4 levels.</dd></div>
           <div><dt data-i18n="home.alsoSleep">Sleep</dt><dd data-i18n="home.alsoSleepD">The screen dims and the device sleeps on its own; a tap wakes it on the same page. “Desligar” sleeps until you press BOOT or RST.</dd></div>
           <div><dt data-i18n="home.alsoUsb">USB updates</dt><dd data-i18n="home.alsoUsbD">Once installed, new firmware and books go over the USB cable, without BOOT or RST.</dd></div>
+          <div><dt data-i18n="home.alsoClock">Clock in the menu</dt><dd data-i18n="home.alsoClockD">The reading menu shows the time, in Brasília time, once the device knows it. There is no clock source yet: network time arrives with Wi-Fi in 0.7.0.</dd></div>
           <div><dt data-i18n="home.alsoSettings">Settings on the device</dt><dd data-i18n="home.alsoSettingsD">Reading, appearance, brightness, power times and system info.</dd></div>
         </dl>
       </div>

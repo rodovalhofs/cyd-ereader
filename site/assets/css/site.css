@@ -234,13 +234,14 @@ main:focus { outline: none; }
 
 /* Seções: separadas por espaço e por um divisor de 1 px, sem cartões. */
 .section { padding-top: var(--space-section); }
-.section + .section > .container::before {
+.section + .section::before { /* o divisor fica na seção (bloco), fora das grades do conteúdo */
   content: "";
   display: block;
+  width: calc(100% - 2 * var(--gutter));
+  max-width: var(--content-max);
+  margin: 0 auto var(--space-section);
   border-top: 1px solid var(--md-sys-color-outline-variant);
-  margin-bottom: var(--space-section);
 }
-.section--tight + .section > .container::before { margin-bottom: 48px; }
 
 .prose { display: grid; gap: 16px; max-width: 64ch; align-content: start; }
 /* .container.prose: a coluna de texto continua alinhada à esquerda com o resto da página */
@@ -501,12 +502,14 @@ h3.h3 { font: var(--md-sys-typescale-title-medium); }
 .cyd-menu__bright i { flex: 1; height: 4px; border-radius: 2px; background: linear-gradient(90deg, #0082ff 0 88%, #c5c2c5 88%); position: relative; }
 .cyd-menu__bright i::after { content: ""; position: absolute; inset-inline-start: 86%; top: -5px; width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 2px solid #0082ff; box-sizing: border-box; }
 .cyd-menu__grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; padding: 0 5px; }
-.cyd-menu__grid--4 { grid-template-columns: auto 1fr auto auto; align-items: center; margin-bottom: 5px; }
+.cyd-menu__grid--4 { grid-template-columns: auto 1fr auto auto; align-items: center; }
+.cyd-menu__grid + .cyd-menu__grid { margin-top: 5px; }
+.cyd-menu__grid--3 { grid-template-columns: repeat(3, 1fr); }
 .cyd-menu__grid .cyd-btn { display: block; text-align: center; padding: 6px 4px; font-size: 15px; line-height: 1.2; }
 .cyd-menu__grid--4 > span:not(.cyd-btn) { text-align: center; }
 
-.guide-list { list-style: none; padding: 0; display: grid; gap: 14px; }
-.guide-list li { display: grid; gap: 2px; }
+.prose .guide-list, .guide-list { list-style: none; padding: 0; display: grid; gap: 14px; }
+.guide-list li { line-height: 1.75; }
 
 /* ---- 404: o diálogo de erro do próprio aparelho ---------------------------------------------- */
 .cyd-dialog {

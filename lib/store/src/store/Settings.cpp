@@ -17,6 +17,7 @@ constexpr uint32_t kFormatVersion = 1;
 constexpr uint32_t kMaxEnergyS = 86400;
 
 const char* const kColorNames[] = {"tema", "claro", "sepia", "escuro"};
+const char* const kSortNames[kLibrarySortCount] = {"titulo", "recentes", "autor"};
 
 bool validThemeId(const char* v) {
   const size_t n = std::strlen(v);
@@ -81,9 +82,26 @@ void onPair(const char* k, const char* v, void* c) {
     if (detail::parseU32(v, 4095, n)) s.ldrBright = static_cast<uint16_t>(n);
   } else if (!std::strcmp(k, "brilho.ldr_escuro")) {
     if (detail::parseU32(v, 4095, n)) s.ldrDark = static_cast<uint16_t>(n);
+  } else if (!std::strcmp(k, "biblioteca.ordem")) {
+    parseLibrarySort(v, s.librarySort);
   }
 }
 }  // namespace
+
+const char* librarySortName(LibrarySort s) {
+  const unsigned i = static_cast<unsigned>(s);
+  return kSortNames[i < kLibrarySortCount ? i : 0];
+}
+
+bool parseLibrarySort(const char* v, LibrarySort& out) {
+  for (uint8_t i = 0; i < kLibrarySortCount; ++i) {
+    if (!std::strcmp(v, kSortNames[i])) {
+      out = static_cast<LibrarySort>(i);
+      return true;
+    }
+  }
+  return false;
+}
 
 Settings defaultSettings() {
   Settings s{};
@@ -107,6 +125,7 @@ Settings defaultSettings() {
   s.autoMinPct = 10;
   s.ldrBright = 100;
   s.ldrDark = 2500;
+  s.librarySort = LibrarySort::Title;
   return s;
 }
 
@@ -140,7 +159,7 @@ Status saveSettings(FileSystem& fs, const Settings& s) {
       "layout.justificar=%u\nbrilho.nivel=%u\nenergia.escurecer_s=%lu\nenergia.apagar_s=%lu\n"
       "energia.dormir_s=%lu\nbateria.instalada=%u\nbateria.divisor_x1000=%u\nbiblioteca.abrir_ultimo=%u\n"
       "fonte.tamanho=%u\nfonte.memoria=%s\nleitura.cores=%s\ntema=%s\nbrilho.auto=%u\nbrilho.auto_min=%u\n"
-      "brilho.ldr_claro=%u\nbrilho.ldr_escuro=%u\n",
+      "brilho.ldr_claro=%u\nbrilho.ldr_escuro=%u\nbiblioteca.ordem=%s\n",
       static_cast<unsigned>(kFormatVersion), s.readingFont, static_cast<unsigned>(s.marginPx),
       static_cast<unsigned>(s.lineSpacingPct), static_cast<unsigned>(s.indentPx), s.justify ? 1u : 0u,
       static_cast<unsigned>(s.brightness), static_cast<unsigned long>(s.dimAfterS),
@@ -148,7 +167,7 @@ Status saveSettings(FileSystem& fs, const Settings& s) {
       s.batteryInstalled ? 1u : 0u, static_cast<unsigned>(s.batteryDividerX1000), s.openLastBook ? 1u : 0u,
       static_cast<unsigned>(s.fontPx), s.fontInRam ? "ram" : "flash", kColorNames[colors], s.theme,
       s.autoBrightness ? 1u : 0u, static_cast<unsigned>(s.autoMinPct), static_cast<unsigned>(s.ldrBright),
-      static_cast<unsigned>(s.ldrDark));
+      static_cast<unsigned>(s.ldrDark), librarySortName(s.librarySort));
   if (n < 0 || static_cast<size_t>(n) >= sizeof text) return Status::IoError;
   if (!fs.mkdirs(kDir)) return Status::IoError;
   return writeAtomically(fs, kPath, reinterpret_cast<const uint8_t*>(text), static_cast<size_t>(n));

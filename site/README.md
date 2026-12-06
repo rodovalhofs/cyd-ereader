@@ -1,7 +1,7 @@
 # Site do cyd-ereader
 
 Fonte de https://rodovalhofs.github.io/cyd-ereader (issue #17). HTML, CSS e JS puros: **sem build step e
-sem dependências em tempo de execução** além do Google Fonts (Literata, Roboto, Material Symbols) e do
+sem dependências em tempo de execução** além do Google Fonts (Noto Sans, Literata, Material Symbols) e do
 [ESP Web Tools](https://github.com/esphome/esp-web-tools) 10.5.2 (unpkg, versão fixada).
 
 ## Estrutura
@@ -28,7 +28,9 @@ site/
 ```
 
 O cabeçalho, a navegação e o rodapé se repetem em cada página (sem build step): ao mudar um, mude em
-todas. `img/` e `firmware/` são gerados e ficam fora do git.
+todas. `img/` e `firmware/` são gerados e ficam fora do git: `assemble.py` copia `docs/images/**.png` para
+`img/`, mantendo as subpastas. As capturas do aparelho usadas nas páginas ficam em `docs/images/device/`
+(240×320, uma tela por arquivo; ver "Capturas do aparelho" abaixo).
 
 ## Desenvolver
 
@@ -59,14 +61,24 @@ python scripts/check.py . --fix-icons # depois de usar um ícone novo: atualiza 
 O workflow `.github/workflows/pages.yml` roda os testes, monta o site em `_site/` com o firmware da última
 Release e roda o `check.py` antes de publicar.
 
-## Design (Material Design 3)
+## Design: "Tela de verdade" (Material Design 3 em CSS próprio)
+
+O produto é uma tela de 240×320, então o site mostra essa tela pixel por pixel e usa as mesmas fontes e
+cores do aparelho. Brief completo da direção visual: issue #23.
 
 - **Por que não `@material/web`:** o projeto está em modo de manutenção ("MWC is in maintenance mode
   pending new maintainers", README e roadmap do repositório). Os componentes são CSS próprio sobre os
-  tokens oficiais `--md-sys-*`, seguindo as especificações de m3.material.io (camadas de estado, foco,
-  elevação, formas, escala tipográfica, navegação por classe de largura).
-- **Cores:** `tokens.css` sai da semente âmbar `#C27C2C` (luz de leitura, combina com o modo sépia do
-  aparelho) pela biblioteca oficial, esquema TonalSpot, claro e escuro. Para trocar a semente:
+  tokens oficiais `--md-sys-*` (camadas de estado 8/10%, foco de 3 px, elevação 0–5, formas até 48 px,
+  durações e easings, botões S/M com morph do raio ao pressionar, barra de navegação de 64 px e trilho de
+  80/96 px), com valores dos tokens da Compose Material 3 e do material-web.
+- **Capturas:** sempre em escala inteira (1× em listas e no celular, 2× no topo do início a partir de
+  1240 px), com `image-rendering: pixelated`, `width`/`height` fixos e um bezel preto reto (`.shot`).
+  Legendas e `alt` em HTML, traduzidos. No celular, fileiras de telas rolam na horizontal (`.shots--strip`).
+- **Cores:** `tokens.css` sai da semente âmbar `#C27C2C` pela biblioteca oficial, variante **Fidelity**
+  (a semente vai fiel para primary-container) com as paletas neutras trocadas por **croma 1**: superfícies
+  quase cinza, para a tela capturada ser a coisa mais clara da página. Também gera a cor custom
+  `warning` (harmonizada com a semente, para avisos de atenção diferentes do âmbar das ações) e os papéis
+  *fixed*; os papéis descontinuados (background, surface-variant, surface-tint) saíram. Para regerar:
 
   ```sh
   cd site
@@ -74,10 +86,29 @@ Release e roda o `check.py` antes de publicar.
   node scripts/gen-tokens.mjs "#C27C2C"
   ```
 
-  O script falha se algum par texto/fundo usado no site ficar abaixo do contraste AA (4,5:1).
-- **Tipografia:** marca = Literata (a fonte de leitura do próprio aparelho), texto = Roboto.
-- **Ícones:** Material Symbols Rounded pelo Google Fonts, só com os ícones usados (`icon_names`).
+  O script falha se algum par texto/fundo usado no site ficar abaixo do contraste AA (4,5:1). Depois de
+  mudar a superfície, atualize o `theme-color` das páginas e os dois valores fixos em `assets/js/app.js`.
+- **Cores do aparelho** (`--cyd-*` em `site.css`, fora do arquivo gerado): barra de título, botão, página
+  clara/sépia/escura e o amarelo da placa (`--cyd-board`, ajustado no olho, sem foto de referência). Só
+  aparecem nas réplicas do aparelho (bezel, botões `.cyd-btn`, menu e diálogo do 404) e uma vez na chapa
+  atrás da tela do início.
+- **Tipografia:** Noto Sans (a fonte dos menus do aparelho) na interface e nos títulos; Literata (a fonte
+  de leitura) só em texto de livro, carregada só no início.
+- **Ícones:** Material Symbols Rounded pelo Google Fonts, só com os ícones usados (`icon_names` em ordem
+  alfabética; `check.py --fix-icons`), eixos `opsz 20..24` e `GRAD -25..0` (−25 no tema escuro).
 - **Imagem de compartilhamento:** `python site/scripts/make_og.py` refaz o `og.png` (1280×640, Pillow).
+
+### Capturas do aparelho
+
+Ficam em `docs/images/device/` com nomes descritivos e são tiradas com o `shot` do console serial
+(`tools/ota/shot.py`). Três arquivos ainda são **espaços reservados** com o mesmo nome do arquivo final:
+basta sobrescrever com a captura de verdade.
+
+| Arquivo | Conteúdo esperado |
+|---|---|
+| `page-sepia.png` | A mesma página de `page-d-gloria.png` (Dom Casmurro, cap. VII, 15 px) nas cores Sépia |
+| `page-dark.png` | A mesma página nas cores Escuro |
+| `preparing.png` | A tela "Preparando o livro..." na primeira abertura de um EPUB |
 
 ## Idiomas
 
