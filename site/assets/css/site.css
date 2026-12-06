@@ -251,6 +251,7 @@ main:focus { outline: none; }
 /* .container.prose: a coluna de texto continua alinhada à esquerda com o resto da página */
 .container.prose { max-width: calc(var(--content-max) + 2 * var(--gutter)); }
 .container.prose > * { max-width: 64ch; }
+.container.prose > pre { max-width: 100%; } /* comandos longos cabem inteiros no desktop */
 .prose > h2 + *, .prose > h1 + * { margin-top: -4px; }
 .prose ul, .prose ol { padding-inline-start: 1.25em; display: grid; gap: 6px; }
 .lead { font-size: 1.125rem; line-height: 1.55; color: var(--md-sys-color-on-surface-variant); }
@@ -527,6 +528,38 @@ h3.h3 { font: var(--md-sys-typescale-title-medium); }
 .cyd-progress__title { display: flex; align-items: center; height: 28px; padding: 0 8px; background: var(--cyd-titlebar); color: #fff; border-radius: 3px 3px 0 0; }
 .cyd-progress p { margin: 0; padding: 13px 13px 0; font-size: 12px; line-height: 1.3; color: #7b7d7b; }
 .cyd-progress__bar { position: absolute; inset-inline: 15px; bottom: 13px; height: 12px; box-sizing: border-box; border: 1px solid #000; }
+
+/* Réplica da lista "Redes Wi-Fi" da Rede 0.7.0 (NetMode::drawNetworks, tema Clássico), com nomes fictícios:
+ * cabeçalho de 36 px, linhas de 40 px (cartão de 232 × 36 em x = 4), cadeado em x = 10, nome em x = 28,
+ * "salva" em x = 168, barras de 3 px a cada 5 px em x = 210 e rodapé de 44 px com 4 botões de 55 × 40. */
+.cyd-netlist > div { display: grid; grid-template-rows: 36px 1fr 44px; height: 100%; }
+.cyd-netlist__head { display: flex; align-items: center; justify-content: space-between; padding: 0 8px; background: var(--cyd-titlebar); color: #fff; }
+.cyd-netlist__rows { list-style: none; margin: 0; padding: 2px 4px 0; display: grid; gap: 4px; align-content: start; }
+.cyd-netlist__rows li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 36px;
+  box-sizing: border-box;
+  padding-inline-start: 23px;
+  border: 1px solid var(--cyd-border);
+  border-radius: 6px;
+  background: #fff;
+}
+.cyd-netlist__rows small { position: absolute; inset-inline-start: 164px; top: 8px; font-size: 12px; color: #7b7d7b; }
+.cyd-lock { position: absolute; inset-inline-start: 5px; top: 8px; width: 12px; height: 15px; }
+.cyd-lock::before { content: ""; position: absolute; inset-inline-start: 2px; top: 0; width: 8px; height: 9px; box-sizing: border-box; border: 2px solid #7b7d7b; border-radius: 3px; }
+.cyd-lock::after { content: ""; position: absolute; inset-inline-start: 0; top: 6px; width: 12px; height: 9px; border-radius: 2px; background: #7b7d7b; }
+.cyd-bars { position: absolute; inset-inline-start: 205px; top: 9px; display: flex; align-items: flex-end; gap: 2px; height: 16px; }
+.cyd-bars i { width: 3px; background: #d2d3d2; }
+.cyd-bars i:nth-child(1) { height: 4px; }
+.cyd-bars i:nth-child(2) { height: 8px; }
+.cyd-bars i:nth-child(3) { height: 12px; }
+.cyd-bars i:nth-child(4) { height: 16px; }
+.cyd-bars i.on { background: #000; }
+.cyd-netlist__foot { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 2px 4px 0; border-top: 1px solid #000; }
+.cyd-netlist__foot span { display: grid; place-items: center; height: 40px; box-sizing: border-box; border: 1px solid #c0c0c0; border-radius: 6px; background: #dcdedc; font-size: 14px; }
+.cyd-netlist__foot span.off { background: #f0f0f0; color: #7b7d7b; border-color: #d8d8d8; }
 
 /* Réplica do menu de leitura (firmware 0.6.0) em HTML */
 .cyd-menu {

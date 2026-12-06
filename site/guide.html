@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title data-i18n="guide.title">cyd-ereader quick guide</title>
-  <meta name="description" content="How to use cyd-ereader: turn pages, the reading menu, bookmarks, the library and its order, settings and what the device's messages mean." data-i18n-attr="content=guide.desc">
+  <meta name="description" content="How to use cyd-ereader: turn pages, the reading menu, bookmarks, the library and its order, Wi-Fi and catalogs, settings and what the device's messages mean." data-i18n-attr="content=guide.desc">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#fef8f6" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#151312" media="(prefers-color-scheme: dark)">
@@ -12,7 +12,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="cyd-ereader">
   <meta property="og:title" content="cyd-ereader quick guide">
-  <meta property="og:description" content="How to use cyd-ereader: turn pages, the reading menu, bookmarks, the library and its order, settings and what the device's messages mean.">
+  <meta property="og:description" content="How to use cyd-ereader: turn pages, the reading menu, bookmarks, the library and its order, Wi-Fi and catalogs, settings and what the device's messages mean.">
   <meta property="og:url" content="https://rodovalhofs.github.io/cyd-ereader/guide.html">
   <meta property="og:image" content="https://rodovalhofs.github.io/cyd-ereader/og.png">
   <meta property="og:image:width" content="1280">
@@ -20,13 +20,13 @@
   <meta property="og:image:alt" content="cyd-ereader: a page of Dom Casmurro on the device's 240 × 320 screen">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="cyd-ereader quick guide">
-  <meta name="twitter:description" content="How to use cyd-ereader: turn pages, the reading menu, bookmarks, the library and its order, settings and what the device's messages mean.">
+  <meta name="twitter:description" content="How to use cyd-ereader: turn pages, the reading menu, bookmarks, the library and its order, Wi-Fi and catalogs, settings and what the device's messages mean.">
   <meta name="twitter:image" content="https://rodovalhofs.github.io/cyd-ereader/og.png">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700;800&amp;display=swap">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..24,400,0..1,-25..0&amp;icon_names=arrow_forward,auto_stories,block,brightness_auto,cancel,check_circle,close,dark_mode,description,do_not_disturb_on,error,home,info,install_desktop,library_books,light_mode,link_off,lock,menu_book,send,sync,translate,upload,upload_file,usb,usb_off,warning&amp;display=block">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..24,400,0..1,-25..0&amp;icon_names=arrow_forward,auto_stories,block,brightness_auto,cancel,check_circle,close,dark_mode,description,do_not_disturb_on,error,home,info,install_desktop,library_books,light_mode,link_off,lock,menu_book,send,sync,translate,upload,upload_file,usb,usb_off,warning,wifi&amp;display=block">
   <link rel="stylesheet" href="assets/css/tokens.css">
   <link rel="stylesheet" href="assets/css/md3.css">
   <link rel="stylesheet" href="assets/css/site.css">
@@ -139,12 +139,39 @@
       <div class="container split">
         <div class="prose">
           <h2 class="h2" id="lib-title" data-i18n="guide.libTitle">In the library</h2>
-          <p data-i18n-html="guide.lib">Tap a book to open it, a folder to enter it. <span class="cyd-btn" translate="no" lang="pt-BR">Subir</span> goes up a level; <span class="cyd-btn" translate="no" lang="pt-BR">&lt;</span> and <span class="cyd-btn" translate="no" lang="pt-BR">&gt;</span> change the page of the list; <span class="cyd-btn" translate="no" lang="pt-BR">Menu</span> has Ordem, Configurações, Diagnóstico, Dormir and Desligar. EPUBs you have opened show title, author and cover.</p>
+          <p data-i18n-html="guide.lib">Tap a book to open it, a folder to enter it. <span class="cyd-btn" translate="no" lang="pt-BR">Subir</span> goes up a level; <span class="cyd-btn" translate="no" lang="pt-BR">&lt;</span> and <span class="cyd-btn" translate="no" lang="pt-BR">&gt;</span> change the page of the list; <span class="cyd-btn" translate="no" lang="pt-BR">Menu</span> has Ordem, Catálogos, Receber livros por Wi-Fi, Configurações, Dormir, Desligar, Diagnóstico and Fechar. EPUBs you have opened show title, author and cover.</p>
           <p data-i18n-html="guide.libSort"><span class="cyd-btn" translate="no" lang="pt-BR">Continuar lendo</span>, at the top of the library, opens the last book you read on the page where you stopped. <span class="cyd-btn" translate="no" lang="pt-BR">Menu</span> › <span class="cyd-btn" translate="no" lang="pt-BR">Ordem</span> sorts the books by title (<span class="cyd-btn" translate="no" lang="pt-BR">Título</span>), by the most recently read (<span class="cyd-btn" translate="no" lang="pt-BR">Recentes</span>) or by author (<span class="cyd-btn" translate="no" lang="pt-BR">Autor</span>); collections stay first.</p>
         </div>
         <div class="rail">
           <figure class="shot">
             <img src="img/device/library-continue.png" width="240" height="320" loading="lazy" decoding="async" alt="The library root: Continuar lendo at the top, with the last book read, above the collections; Subir, previous, next and Menu at the bottom" data-i18n-attr="alt=guide.libAlt">
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="net-title">
+      <div class="container split">
+        <div class="prose">
+          <h2 class="h2" id="net-title" data-i18n="guide.netTitle">Wi-Fi and catalogs</h2>
+          <p data-i18n-html="guide.net"><span class="cyd-btn" translate="no" lang="pt-BR">Catálogos</span> and <span class="cyd-btn" translate="no" lang="pt-BR">Receber livros por Wi-Fi</span>, in the library <span class="cyd-btn" translate="no" lang="pt-BR">Menu</span>, restart the board into the Network app (“Rede”), a second firmware installed with the reader. <span class="cyd-btn" translate="no" lang="pt-BR">Sair</span>, <span class="cyd-btn" translate="no" lang="pt-BR">Concluir</span> or <span class="cyd-btn" translate="no" lang="pt-BR">Ler agora</span> restart back into the reader, in the same collection or on the same page. Any reset, power cut or sleep also goes back to the reader.</p>
+          <dl class="deflist">
+            <div><dt data-i18n="guide.netConnT">Connecting</dt><dd data-i18n-html="guide.netConn">If a saved network is in range, the device joins it by itself, best signal first. Otherwise tap a network in the list and type the password; <span class="cyd-btn" translate="no" lang="pt-BR">Mostrar</span> shows what you typed. Up to three networks are saved, and <span class="cyd-btn" translate="no" lang="pt-BR">Salvas</span> › <span class="cyd-btn" translate="no" lang="pt-BR">Esquecer</span> removes one. Only 2.4 GHz networks appear.</dd></div>
+            <div><dt data-i18n="guide.netCatT">Catalogs</dt><dd data-i18n-html="guide.netCat">Tap a catalog, turn its pages with <span class="cyd-btn" translate="no" lang="pt-BR">&lt;</span> and <span class="cyd-btn" translate="no" lang="pt-BR">&gt;</span> and tap a book to see author, format, size and summary; <span class="cyd-btn" translate="no" lang="pt-BR">Buscar</span> opens the keyboard. <span class="cyd-btn" translate="no" lang="pt-BR">Baixar</span> saves the book to <code>/books/Downloads</code>, then <span class="cyd-btn" translate="no" lang="pt-BR">Ler agora</span> opens it and <span class="cyd-btn" translate="no" lang="pt-BR">Continuar</span> goes back to the catalog. Your own catalogs (calibre, for example) go in <code>/.cyd/catalogs.txt</code>: see <a href="https://github.com/rodovalhofs/cyd-ereader/blob/main/docs/opds.md">docs/opds.md</a>.</dd></div>
+            <div><dt data-i18n="guide.netRecvT">Receiving books</dt><dd data-i18n-html="guide.netRecv">The screen shows an address and a QR code. Open it on a phone or computer on the same network, drag <code>.txt</code> or <code>.epub</code> files onto the page and pick or create a collection. <span class="cyd-btn" translate="no" lang="pt-BR">Concluir</span> turns Wi-Fi off and goes back to the reader.</dd></div>
+            <div><dt data-i18n="home.wPrivT">Privacy</dt><dd data-i18n-html="home.wPriv">The Wi-Fi password stays in the board's internal memory, never on the card. Catalogs use verified HTTPS. The upload page only works on the local network and only writes to <code>/books</code>.</dd></div>
+          </dl>
+        </div>
+        <div class="rail">
+          <figure class="shot">
+            <div class="cyd-screen cyd-netlist" role="img" aria-label="The Redes Wi-Fi screen: four networks with signal bars, three with a padlock, one marked salva, and the buttons Sair, Salvas, next page and Buscar" data-i18n-attr="aria-label=home.netAlt">
+              <div aria-hidden="true" translate="no" lang="pt-BR">
+                <div class="cyd-netlist__head"><span>Redes Wi-Fi</span><span>1/1</span></div>
+                <ul class="cyd-netlist__rows"><li><i class="cyd-lock"></i><span>Casa</span><small>salva</small><b class="cyd-bars"><i class=on></i><i class=on></i><i class=on></i><i class=on></i></b></li><li><i class="cyd-lock"></i><span>Escritório</span><b class="cyd-bars"><i class=on></i><i class=on></i><i class=on></i><i></i></b></li><li><i class="cyd-lock"></i><span>Biblioteca</span><b class="cyd-bars"><i class=on></i><i class=on></i><i></i><i></i></b></li><li><i></i><span>Café da praça</span><b class="cyd-bars"><i class=on></i><i></i><i></i><i></i></b></li></ul>
+                <div class="cyd-netlist__foot"><span>Sair</span><span>Salvas</span><span class="off">&gt;</span><span>Buscar</span></div>
+              </div>
+            </div>
+            <figcaption data-i18n="home.netCap">Redrawn from the Network app of firmware 0.7.0. The network names are made up.</figcaption>
           </figure>
         </div>
       </div>
