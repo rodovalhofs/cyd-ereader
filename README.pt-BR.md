@@ -55,6 +55,10 @@ Os estilos são inspirados nesses sistemas; nenhum logotipo ou recurso oficial �
 
 ## Instalação
 
+Instale pelo navegador: https://rodovalhofs.github.io/cyd-ereader
+
+Ou instale à mão:
+
 1. Baixe o `cyd-ereader-<versão>.bin` da [última versão](https://github.com/rodovalhofs/cyd-ereader/releases).
 2. Grave no endereço `0x0`:
 
@@ -76,8 +80,8 @@ Os estilos são inspirados nesses sistemas; nenhum logotipo ou recurso oficial �
 
 4. Coloque o cartão e ligue a placa. No primeiro boot, o aparelho pede a calibração do toque.
 
-> Estão planejados um instalador pelo navegador (um clique, sem instalar nada) e uma página para enviar
-> livros pela USB: veja o [roteiro](#roteiro).
+> Você também pode enviar livros para o aparelho pela USB, pelo navegador:
+> https://rodovalhofs.github.io/cyd-ereader/send.html (firmware 0.3.0 ou mais novo, Chrome ou Edge).
 
 ## Roteiro
 

@@ -55,6 +55,10 @@ The styles are inspired by those systems; no official logos or assets are used.
 
 ## Install
 
+Install from your browser: https://rodovalhofs.github.io/cyd-ereader
+
+Or install by hand:
+
 1. Download `cyd-ereader-<version>.bin` from the [latest release](https://github.com/rodovalhofs/cyd-ereader/releases).
 2. Flash it at offset `0x0`:
 
@@ -76,8 +80,8 @@ The styles are inspired by those systems; no official logos or assets are used.
 
 4. Insert the card and power the board on. On first boot, the device asks you to calibrate the touch.
 
-> A browser-based installer (one click, no tools to install) and a page to send books over USB are
-> planned: see the [roadmap](#roadmap).
+> You can also send books to the device over USB from your browser:
+> https://rodovalhofs.github.io/cyd-ereader/send.html (firmware 0.3.0 or newer, Chrome or Edge).
 
 ## Roadmap
 
