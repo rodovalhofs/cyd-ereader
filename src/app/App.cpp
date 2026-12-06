@@ -104,6 +104,10 @@ void App::setup() {
   heap_.mark("H1");
 
   ui::loadUiFont();
+  // Estruturas permanentes do EPUB (Workspace ~12 KB, pilha da tarefa de preparação) agora, com o heap ainda
+  // inteiro e fora do maior bloco: abrir livros depois não fatia o bloco que o TLS da fase 3 precisa (40-50 KB).
+  ui::EpubBook::reserveEarly();
+  heap_.mark("H1e");
   const bool calibrated = touch_.begin(nvs_);
   ui::drawSplash(ctx_);
   display_.setBacklight(settings_.brightness);  // backlight só depois do primeiro quadro (§9)

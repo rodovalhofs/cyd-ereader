@@ -54,6 +54,7 @@ class ChapterWorker {
  public:
   static constexpr uint32_t kStack = 8192;  // FatFs + VFS + conversão (o laço do Arduino também usa 8 KB)
 
+  bool started() const { return task_ != nullptr; }
   bool ensureStarted() {
     if (task_) return true;
     return xTaskCreatePinnedToCore(&ChapterWorker::main, "capitulo", kStack, this, 1, &task_, 0) == pdPASS;
@@ -193,6 +194,56 @@ const char* indexError(const epub::IndexResult& r) {
 }  // namespace
 
 bool EpubBook::workerBusy() const { return s_worker.busy(); }
+
+void EpubBook::reserveEarly() {
+  if (s_ws && s_worker.started()) return;
+  const size_t before = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
+  // Segura o maior bloco: o allocator põe o Workspace e a pilha da tarefa nos blocos menores, se couberem.
+  void* hold = nullptr;
+  for (size_t sz = before; !hold && sz > 32 * 1024; sz -= 1024) hold = heap_caps_malloc(sz, MALLOC_CAP_8BIT);
+  workspace();
+  s_worker.ensureStarted();
+  free(hold);
+  // Não coube fora do maior bloco: aloca nele mesmo (ainda no boot, no começo do bloco).
+  if (!s_ws) workspace();
+  if (!s_worker.started()) s_worker.ensureStarted();
+  log_i("epub: reservado no boot ws=%u tarefa=%d maior bloco %u -> %u B", unsigned(sizeof(epub::Workspace)),
+        int(s_worker.started()), unsigned(before), unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT)));
+}
+
+bool EpubBook::chapterImageOnly() const {
+  return flow_ && (flow_->header().flags & epub::kFlagImageOnly) != 0;
+}
+
+bool EpubBook::hasCoverImage() {
+  if (!open_) return false;
+  char path[store::kBookPathMax];
+  store::bookCoverPath(id_, path);
+  return sd_.exists(path);
+}
+
+Status EpubBook::anchorOffset(uint16_t ch, uint32_t fragment, uint32_t& off) {
+  return epub::anchorOffset(sd_, id_, ch, fragment, off);
+}
+
+int32_t EpubBook::locateToc(uint16_t ch, uint32_t pos) {
+  if (!open_) return -1;
+  auto* a = static_cast<epub::Anchor*>(malloc(sizeof(epub::Anchor) * epub::kMaxAnchors));  // 2 KB, passageiro
+  if (!a) return -1;
+  uint16_t n = 0;
+  if (epub::loadAnchors(sd_, id_, ch, a, epub::kMaxAnchors, n) != Status::Ok) n = 0;
+  int32_t r = -1;
+  char path[store::kBookPathMax];
+  store::bookIndexPath(id_, path);
+  std::unique_ptr<store::File> f = sd_.open(path, store::OpenMode::Read);
+  if (f) {
+    epub::BookIndex bi;
+    epub::BookInfo info;
+    if (bi.open(*f, info) == Status::Ok) r = epub::locateToc(bi, ch, pos, a, n);
+  }
+  free(a);
+  return r;
+}
 
 void EpubBook::stopWorker(bool cancel) { s_worker.wait(cancel); }
 

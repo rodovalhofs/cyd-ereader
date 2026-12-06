@@ -509,6 +509,10 @@ void App::runPut(const diag::Command& c) {
     Serial.printf("PUT FAIL %s em %lu\n", fail, (unsigned long)total);
   } else {
     Serial.printf("PUT OK %lu\n", (unsigned long)total);
+    // Livro novo (ou trocado) no cartão: refaz a listagem e os cartões da página (título, autor, capa) já,
+    // em qualquer tela (a volta das Configurações só redesenha); redesenha se a biblioteca está na tela.
+    library_.reload(true);
+    if (screen_ == Screen::Library) library_.draw();
   }
   noteSerialActivity(SerialScope::Full);
 }

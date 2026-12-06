@@ -3,8 +3,8 @@
 // - Índice (book.idx) e fluxos por capítulo (flow/<kFlowVersion>/chNNNN.flw) no cache do livro, sempre via
 //   .tmp (epub::BookCache). 1ª abertura: indexa e converte o capítulo com progresso na tela.
 // - Capítulo corrente: epub::EpubFlow sobre o .flw, com janela de 8 KB no heap (alocada ao abrir o livro).
-// - Memória (medir com "heap"): Workspace (~10 KB) alocado UMA vez no heap, no 1º EPUB, e nunca liberado (evita
-//   fragmentar); janela do inflate (4 × 8 KB, blocos separados) alocada só durante uma conversão; tamanhos do
+// - Memória (medir com "heap"): Workspace (~12 KB) e a tarefa (pilha de 8 KB) alocados UMA vez, no boot
+//   (reserveEarly), FORA do maior bloco livre, e nunca liberados — o maior bloco fica inteiro para o TLS (F3); janela do inflate (4 × 8 KB, blocos separados) alocada só durante uma conversão; tamanhos do
 //   spine ((n + 1) × 4 B). A 2ª faixa de vídeo não é liberada: com ~194 KB livres e maior bloco de ~110 KB na
 //   leitura, os 4 blocos de 8 KB cabem (ADR-0006 §6 previa liberar se não coubesse).
 // - Capítulo seguinte (e o anterior) preparados ANTES da hora por uma tarefa FreeRTOS no núcleo 0 (o laço do
@@ -40,6 +40,10 @@ class EpubBook {
   explicit EpubBook(hal::SdFileSystem& sd) : sd_(sd) {}
   ~EpubBook() { close(); }
 
+  // Boot (antes de qualquer alocação passageira): aloca o Workspace e cria a tarefa de preparação segurando o
+  // maior bloco livre, para as estruturas permanentes irem para blocos menores. Idempotente.
+  static void reserveEarly();
+
   // Abre o livro: lê o índice ou indexa (com progresso) e, se acabou de indexar, gera a miniatura da capa.
   // Erro: Status + mensagem pt-BR (DRM, EPUB inválido, cartão, memória).
   Status open(const char* path, store::BookId id, ProgressFn fn, void* ctx, const char** errMsg);
@@ -58,6 +62,14 @@ class EpubBook {
   // Troca o capítulo corrente pelo i (preparado). Falha (IoError/Corrupt): nenhum capítulo fica aberto.
   Status switchTo(uint16_t i);
   bool hasChapter() const { return flow_.has_value(); }
+  // O capítulo corrente só tem imagem (ex.: a página da capa; kFlagImageOnly).
+  bool chapterImageOnly() const;
+  bool hasCoverImage();  // cover.jpg no cache (capa JPEG baseline, gerada com a miniatura)
+  store::BookId id() const { return id_; }
+  // Sumário: deslocamento da âncora (fragmento 0 = início; NotFound = âncora inexistente no capítulo) e a entrada
+  // corrente no ponto (ch, pos) — a última cuja âncora é <= o ponto (-1: antes da 1ª).
+  Status anchorOffset(uint16_t ch, uint32_t fragment, uint32_t& off);
+  int32_t locateToc(uint16_t ch, uint32_t pos);
   flow::FlowSource& flow() { return *flow_; }
   bool chapterEmpty() const { return !flow_ || flow_->empty(); }
 

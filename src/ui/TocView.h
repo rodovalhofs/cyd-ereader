@@ -1,6 +1,6 @@
 // Sumário do EPUB (RF-17, fase 2c): lista paginada das entradas do NCX/nav (ou do spine, "Capítulo N", se o
-// livro não tiver sumário utilizável). Abre na página do capítulo corrente, com ele marcado; tocar numa entrada
-// salta para o capítulo. As entradas são lidas do book.idx a cada página (sem guardar o sumário na RAM).
+// livro não tiver sumário utilizável). Abre na página da entrada corrente (a última cuja âncora #id ficou para
+// trás), com ela marcada; tocar numa entrada salta para a âncora dela (a página começa no título). As entradas são lidas do book.idx a cada página (sem guardar o sumário na RAM).
 #pragma once
 #include <stdint.h>
 
@@ -20,15 +20,19 @@ class TocView {
 
   TocView(UiContext& ctx, EpubBook& book) : ctx_(ctx), book_(book) {}
 
-  // Monta a 1ª página (a do capítulo corrente) e desenha. IoError/Corrupt: índice ilegível.
-  Status enter();
+  // Monta a 1ª página (a da entrada corrente para a posição pos do capítulo aberto) e desenha. IoError/Corrupt:
+  // índice ilegível.
+  Status enter(uint32_t pos);
   void draw();
-  // kNone, kClose ou o índice do spine escolhido.
+  // kNone, kClose ou a linha escolhida (spineOf/fragmentOf dão o destino).
   int onTap(int16_t x, int16_t y);
+  uint16_t spineOf(int row) const { return row_[row].spine; }
+  uint32_t fragmentOf(int row) const { return row_[row].fragment; }  // 0: início do item do spine
 
  private:
   struct Row {
     uint16_t spine;
+    uint32_t fragment;
     uint8_t level;
     char title[epub::kMaxTocTitle];
   };

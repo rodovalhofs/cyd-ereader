@@ -15,6 +15,7 @@
 #include "store/BookFiles.h"
 #include "store/ReadingSizes.h"
 #include "text/Encoding.h"
+#include "ui/CoverThumb.h"
 #include "ui/ReadingFont.h"
 #include "ui/ReadingFonts.h"
 #include "ui/Strings.h"
@@ -368,6 +369,7 @@ Status ReaderScreen::openEpub(const char* path, bool useOffset, reader::Position
 Status ReaderScreen::enterChapter(int ch, int dir, bool atEnd, flow::Offset off, uint32_t* convUs) {
   skipped_ = -1;
   skippedTooLarge_ = false;
+  coverPage_ = false;
   const int n = epub_.chapterCount();
   for (; ch >= 0 && ch < n; ch += dir) {
     epub::ChapterIssue issue = epub::ChapterIssue::None;
@@ -386,12 +388,22 @@ Status ReaderScreen::enterChapter(int ch, int dir, bool atEnd, flow::Offset off,
       if (st == Status::IoError) return st;
       if (st == Status::Ok) {
         empty = epub_.chapterEmpty();
+        // Item só com imagem: no começo do livro é a capa (desenhada inteira no lugar do texto); fora dele, ou
+        // sem cover.jpg, é pulado como um capítulo vazio — nunca "[imagem]" sozinho na página.
+        bool cover = false;
+        if (!empty && epub_.chapterImageOnly()) {
+          cover = ch < 2 && epub_.hasCoverImage();
+          if (!cover) empty = true;
+        }
         if (!empty) {
           src_ = &epub_.flow();
           session_.emplace(*src_, ctx_.readingFont.metrics(), params_, hyph_);
           st = atEnd ? session_->openAtEnd() : session_->openAt(off);
           if (st != Status::Ok && st != Status::IoError && !atEnd && off != 0) st = session_->openAt(0);
-          if (st == Status::Ok) return Status::Ok;
+          if (st == Status::Ok) {
+            coverPage_ = cover;
+            return Status::Ok;
+          }
           if (st == Status::IoError) return st;
           if (st == Status::Empty) empty = true;
         }
@@ -427,11 +439,20 @@ Status ReaderScreen::crossChapter(bool forward, TurnTimes& t) {
   return st;
 }
 
-Status ReaderScreen::goToChapter(uint16_t ch) {
+Status ReaderScreen::goToChapter(uint16_t ch, uint32_t fragment) {
   if (kind_ != Kind::Epub || !session_) return Status::NotFound;
   const uint16_t old = epub_.chapter();
   const flow::Offset oldStart = session_->page().start;
-  Status st = enterChapter(ch, +1, false, 0, nullptr);
+  // Entrada com #id: a página começa na âncora (o título do capítulo), não no início do item do spine.
+  flow::Offset off = 0;
+  if (fragment != 0) {
+    epub::ChapterIssue issue = epub::ChapterIssue::None;
+    uint32_t a = 0;
+    if (epub_.prepare(ch, issue, &ReaderScreen::onProgress, this, nullptr) == Status::Ok &&
+        epub_.anchorOffset(ch, fragment, a) == Status::Ok)
+      off = a;
+  }
+  Status st = enterChapter(ch, +1, false, off, nullptr);
   if (st == Status::End) {
     const int16_t skipped = skipped_;
     const bool tooLarge = skippedTooLarge_;
@@ -553,6 +574,7 @@ void ReaderScreen::close() {
   epub_.close();  // para a tarefa de preparação (nada dela sobrevive ao livro) e libera a memória
   kind_ = Kind::None;
   tocOpen_ = false;
+  coverPage_ = false;
   overlayDirty_ = false;
   noticeUntilMs_ = 0;
 #if !CYD_PERF_LEGACY
@@ -563,9 +585,24 @@ void ReaderScreen::close() {
   path_[0] = '\0';
 }
 
+void ReaderScreen::drawCoverPage(lgfx::LovyanGFX& g, uint16_t maxY) {
+  const int16_t h = int16_t(maxY < hal::CydDisplay::kH ? maxY : hal::CydDisplay::kH);
+  g.fillRect(0, 0, hal::CydDisplay::kW, h, readingColors(ctx_.settings).bg);
+  g.setClipRect(0, 0, hal::CydDisplay::kW, h);
+  if (!drawCover(g, ctx_.sd, epub_.id(), 0, 0, hal::CydDisplay::kW, hal::CydDisplay::kH))
+    log_w("capa: cover.jpg ilegivel");
+  g.clearClipRect();
+}
+
 Status ReaderScreen::renderCurrent(TurnTimes& t) {
   lastShownMs_ = millis();
   noticeUntilMs_ = 0;  // a página inteira é redesenhada: o aviso (se houver) some junto
+  if (coverPage_) {
+    const uint32_t t0 = micros();
+    drawCoverPage(ctx_.display.gfx(), 0xFFFF);
+    t.drawUs = micros() - t0;
+    return Status::Ok;
+  }
   renderer_.setColors(readingColors(ctx_.settings));
   const layout::Page& page = session_->page();
   const layout::PageText* text = nullptr;
@@ -602,6 +639,11 @@ void ReaderScreen::drawCaptureBand(uint8_t k) {
 #endif
   if (tocOpen_) {  // sumário: tela inteira desenhada por gfx() (a captura recorta a faixa)
     toc_.draw();
+    return;
+  }
+  if (coverPage_) {  // capa: idem
+    drawCoverPage(ctx_.display.gfx(), 0xFFFF);
+    if (menuOpen_) drawMenu();
     return;
   }
   renderer_.setColors(readingColors(ctx_.settings));
@@ -667,7 +709,7 @@ Nav ReaderScreen::onTap(int16_t x, int16_t y, uint32_t tapMs) {
     if (r == TocView::kNone) return Nav::None;
     tocOpen_ = false;
     if (r == TocView::kClose) return redraw() == Status::Ok ? Nav::None : Nav::CardError;
-    const Status st = goToChapter(uint16_t(r));
+    const Status st = goToChapter(toc_.spineOf(r), toc_.fragmentOf(r));
     return st == Status::Ok ? Nav::None : Nav::CardError;
   }
   if (menuOpen_) return menuTap(x, y);
@@ -715,6 +757,8 @@ Status ReaderScreen::relayout(uint16_t maxY) {
   TurnTimes t;
   if (maxY == 0xFFFF) {
     st = renderCurrent(t);
+  } else if (coverPage_) {
+    drawCoverPage(ctx_.display.gfx(), maxY);
   } else {
     // Menu aberto: só a parte de cima da página (o painel fica). Mesmo caminho do renderCurrent, sem métricas.
     renderer_.setColors(readingColors(ctx_.settings));
@@ -815,7 +859,7 @@ Nav ReaderScreen::menuTap(int16_t x, int16_t y) {
     menuOpen_ = false;
     if (ctx_.settingsDirty) ctx_.changes |= chg::kSave;
     tocOpen_ = true;
-    if (toc_.enter() != Status::Ok) {
+    if (toc_.enter(session_->page().start) != Status::Ok) {
       tocOpen_ = false;
       err_ = str::kErrReadSd;
       return Nav::CardError;
@@ -848,7 +892,8 @@ Nav ReaderScreen::menuTap(int16_t x, int16_t y) {
 #if !CYD_PERF_LEGACY
     if (s_pageText.matches(session_->page())) text = &s_pageText;
 #endif
-    renderer_.render(session_->page(), text, *src_, params_, footerPct(), kSheetY);
+    if (coverPage_) drawCoverPage(ctx_.display.gfx(), kSheetY);
+    else renderer_.render(session_->page(), text, *src_, params_, footerPct(), kSheetY);
     drawMenuSize();
     return Nav::None;
   }
@@ -899,7 +944,8 @@ void ReaderScreen::tick(uint32_t nowMs, bool idle) {
     if (s_pageText.matches(session_->page())) text = &s_pageText;
 #endif
     renderer_.setColors(readingColors(ctx_.settings));
-    renderer_.render(session_->page(), text, *src_, params_, footerPct(), 40);
+    if (coverPage_) drawCoverPage(ctx_.display.gfx(), 40);
+    else renderer_.render(session_->page(), text, *src_, params_, footerPct(), 40);
     return;
   }
   if (!idle || menuOpen_ || tocOpen_ || nowMs - lastShownMs_ < kBackPrefetchDelayMs) return;

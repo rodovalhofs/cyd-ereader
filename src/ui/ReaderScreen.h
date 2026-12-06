@@ -129,7 +129,8 @@ class ReaderScreen {
   // sessão nele: no fim (atEnd) ou em off. End: nenhum capítulo disponível nessa direção.
   Status enterChapter(int ch, int dir, bool atEnd, flow::Offset off, uint32_t* convUs);
   Status crossChapter(bool forward, TurnTimes& t);  // virada além do fim/início do capítulo
-  Status goToChapter(uint16_t ch);                  // salto pelo sumário
+  Status goToChapter(uint16_t ch, uint32_t fragment);  // salto pelo sumário (fragment: âncora #id, 0 = início)
+  void drawCoverPage(lgfx::LovyanGFX& g, uint16_t maxY);  // página da capa (fundo de leitura + cover.jpg)
   uint16_t bookPermille() const;                    // percentual do livro (0..1000)
   uint8_t footerPct() const;
   reader::Position curPos() const;
@@ -153,6 +154,7 @@ class ReaderScreen {
   flow::FlowSource* src_ = nullptr;       // fluxo da sessão: o TXT ou o capítulo corrente do EPUB
   TocView toc_;
   bool tocOpen_ = false;
+  bool coverPage_ = false;                // capítulo corrente é a capa (só imagem): desenhada no lugar do texto
   bool overlayDirty_ = false;             // a tela de progresso cobriu a página (redesenhar mesmo sem virar)
   char progLabel_[48] = {0};
   int16_t skipped_ = -1;                  // 1º capítulo pulado na última travessia (aviso)

@@ -81,7 +81,6 @@ Status makeCoverThumb(store::FileSystem& fs, store::BookId id, store::File& epub
       wrap.attach(nullptr);
     }
   }
-  fs.remove(jpg);
 
   // 3) thumb.565 via .tmp + troca.
   if (st == Status::Ok) {
@@ -100,9 +99,31 @@ Status makeCoverThumb(store::FileSystem& fs, store::BookId id, store::File& epub
     else fs.remove(tmp);
   }
   spr.deleteSprite();
+  // 4) O JPEG (já conferido: baseline, decodificável) fica como cover.jpg para a página da capa na leitura.
+  if (st == Status::Ok) {
+    char cover[store::kBookPathMax];
+    store::bookCoverPath(id, cover);
+    if (store::commitTemp(fs, jpg, cover) != Status::Ok) log_w("capa: cover.jpg nao gravado");
+  } else {
+    fs.remove(jpg);
+  }
   log_i("capa: %ux%u -> %ux%u status=%u %lu ms", unsigned(jw), unsigned(jh), unsigned(tw),
         unsigned(th), unsigned(st), (unsigned long)(millis() - t0));
   return st;
+}
+
+bool drawCover(lgfx::LovyanGFX& g, store::FileSystem& fs, store::BookId id, int16_t x, int16_t y, int16_t w,
+               int16_t h) {
+  char path[store::kBookPathMax];
+  store::bookCoverPath(id, path);
+  std::unique_ptr<store::File> f = fs.open(path, store::OpenMode::Read);
+  if (!f) return false;
+  StoreDataWrapper wrap;
+  wrap.attach(f.get());
+  // zoom 0 = caber em w x h mantendo a proporção; middle_center = centralizada nos dois eixos.
+  const bool ok = g.drawJpg(&wrap, x, y, w, h, 0, 0, 0.0f, 0.0f, lgfx::datum_t::middle_center);
+  wrap.attach(nullptr);
+  return ok;
 }
 
 bool loadCoverThumb(store::FileSystem& fs, store::BookId id, uint16_t* buf, uint16_t& w, uint16_t& h) {

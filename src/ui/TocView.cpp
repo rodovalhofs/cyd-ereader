@@ -15,19 +15,6 @@ namespace {
 
 enum FooterBtn : uint8_t { kBtnPrev, kBtnBack, kBtnNext, kBtnCount };
 
-// Passagem pelo sumário: acha a entrada do capítulo corrente (a última com spineIndex <= capítulo).
-struct FindCtx {
-  uint16_t chapter;
-  int32_t idx = 0;
-  int32_t found = -1;
-};
-bool findVisit(const epub::TocEntry& e, void* p) {
-  auto* c = static_cast<FindCtx*>(p);
-  if (e.spineIndex <= c->chapter) c->found = c->idx;
-  ++c->idx;
-  return true;
-}
-
 }  // namespace
 
 Status TocView::loadPage() {
@@ -37,6 +24,7 @@ Status TocView::loadPage() {
     for (uint8_t r = 0; r < kRows && first + r < count_; ++r) {
       Row& row = row_[r];
       row.spine = uint16_t(first + r);
+      row.fragment = 0;
       row.level = 0;
       snprintf(row.title, sizeof row.title, str::kChapterFmt, unsigned(first + r + 1));
       ++rows_;
@@ -55,6 +43,7 @@ Status TocView::loadPage() {
         if (c->idx++ < c->first) return true;
         TocView::Row& r = c->rows[*c->n];
         r.spine = e.spineIndex;
+        r.fragment = e.fragment;
         r.level = e.level;
         strlcpy(r.title, e.title[0] ? e.title : str::kUntitled, sizeof r.title);
         return ++*c->n < TocView::kRows;
@@ -63,19 +52,13 @@ Status TocView::loadPage() {
   return st;
 }
 
-Status TocView::enter() {
+Status TocView::enter(uint32_t pos) {
   const epub::BookInfo& info = book_.info();
   spineMode_ = info.tocCount == 0;
   count_ = spineMode_ ? info.spineCount : info.tocCount;
-  current_ = -1;
-  if (spineMode_) {
-    current_ = book_.chapter();
-  } else {
-    FindCtx f{book_.chapter()};
-    const Status st = book_.forEachToc(&findVisit, &f);
-    if (st != Status::Ok) return st;
-    current_ = f.found;
-  }
+  // Entrada corrente: a última cuja âncora já ficou para trás (capítulo anterior, ou este com a âncora <= início
+  // da página). -1 (antes da 1ª entrada): página 1, sem destaque.
+  current_ = spineMode_ ? int32_t(book_.chapter()) : book_.locateToc(book_.chapter(), pos);
   page_ = current_ > 0 ? uint16_t(current_ / kRows) : 0;
   const Status st = loadPage();
   if (st != Status::Ok) return st;
@@ -133,7 +116,7 @@ int TocView::onTap(int16_t x, int16_t y) {
   if (y < kHeaderH || y >= kScreenH - kFooterH) return kNone;
   const uint8_t r = uint8_t((y - kHeaderH) / kRowH);
   if (r >= rows_) return kNone;
-  return row_[r].spine;
+  return r;
 }
 
 }  // namespace cyd::ui
