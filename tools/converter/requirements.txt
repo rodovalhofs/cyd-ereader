@@ -1,0 +1,5 @@
+# cyd-convert: só a biblioteca padrão é obrigatória (Python 3.10+).
+# Pillow é opcional: sem ela, a capa é removida em vez de reduzida (com aviso).
+pillow>=10.0
+# Só para rodar os testes:
+pytest>=7.0
