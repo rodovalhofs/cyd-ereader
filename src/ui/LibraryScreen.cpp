@@ -54,6 +54,7 @@ int32_t s_cardsKey = -1;  // página carregada (-1: nenhuma); reload() invalida
 // Memória da listagem alocada uma vez (estática): arena de nomes + vetor de entradas.
 char s_arena[LibraryScreen::kArenaBytes];
 library::Entry s_entries[LibraryScreen::kMaxEntries];
+static_assert(sizeof(library::Entry) <= 12, "Entry cresceu: 256 entradas estaticas (a marca de lido fica no preenchimento)");
 
 enum FooterBtn : uint8_t { kBtnUp, kBtnPrev, kBtnNext, kBtnMenu, kBtnCount };
 
@@ -185,6 +186,32 @@ void LibraryScreen::drawContinueRow(int16_t y, bool alt) {
   useUiFont(g);
 }
 
+bool LibraryScreen::locateBook(const char* bookPath) {
+  const char* slash = bookPath ? strrchr(bookPath, '/') : nullptr;
+  if (!slash) return false;
+  const size_t dirLen = size_t(slash - bookPath), rootLen = strlen(kRoot);
+  if (dirLen >= kPathMax || dirLen < rootLen || strncmp(bookPath, kRoot, rootLen) != 0 ||
+      (dirLen > rootLen && bookPath[rootLen] != '/'))
+    return false;
+  uint8_t d = 0;
+  for (size_t i = rootLen; i < dirLen; ++i)
+    if (bookPath[i] == '/') ++d;
+  if (d > kMaxDepth) return false;
+  memcpy(folder_, bookPath, dirLen);
+  folder_[dirLen] = '\0';
+  page_ = 0;
+  const uint32_t t0 = millis();
+  if (reload(false) == Status::IoError) return false;
+  if (strncmp(folder_, bookPath, dirLen) != 0 || folder_[dirLen] != '\0') return false;  // a pasta sumiu
+  const int self = library::indexOfBook(listing_, slash + 1);
+  if (self >= 0) page_ = uint16_t((size_t(self) + (hasContinue_ ? 1 : 0)) / rowsPerPage());
+  const int next = library::nextBookIndex(listing_, slash + 1);
+  log_i("biblioteca: fim do livro, pasta %s proximo=%d em %lu ms", folder_, next, (unsigned long)(millis() - t0));
+  if (next < 0) return false;
+  const library::Entry& e = listing_.at(size_t(next));
+  return snprintf(selected_, sizeof selected_, "%s/%s", folder_, e.name) < int(sizeof selected_);
+}
+
 bool LibraryScreen::goUp() {
   if (strcmp(folder_, kRoot) == 0) return false;
   char* slash = strrchr(folder_, '/');
@@ -233,20 +260,34 @@ void LibraryScreen::draw() {
     if (coll) drawFolderIcon(g, 10, y + 8, fill);
     else if (!card || !card->thumb || !drawThumb(card->id, y)) drawBookIcon(g, 10, y + 8, fill);
     useUiFont(g, coll ? p.collection : p.fg, fill);
+    // Título (fonte normal) e, se couber, uma 2ª linha (fonte pequena): "Lido" (issue #25) e o autor.
+    const int16_t lh = int16_t(uiLineHeight());
+    const char* author = card ? card->author : "";
+    const bool read = !coll && e.read;
+    const bool two = (author[0] || read) && lh + 15 <= kRowH - 4;
     if (card && card->title[0]) {
-      // Título (fonte normal) e, se couber, o autor embaixo (fonte pequena, cor secundária).
-      const int16_t lh = int16_t(uiLineHeight());
-      const bool two = card->author[0] && lh + 15 <= kRowH - 4;
       drawClipped(g, card->title, 40, two ? y + 2 : y + 2 + ty, 190);
-      if (two) {
-        g.setFont(uiFontSmall());
-        g.setTextColor(p.muted, fill);
-        drawClipped(g, card->author, 40, y + 2 + lh - 3, 190);
-      }
     } else {
       char name[136];
       displayName(e, name, sizeof name);
-      drawClipped(g, name, 40, y + 2 + ty, 190);  // corta com "..." o que não couber
+      drawClipped(g, name, 40, two ? y + 2 : y + 2 + ty, 190);  // corta com "..." o que não couber
+    }
+    if (two) {
+      int16_t x2 = 40;
+      const int16_t y2 = int16_t(y + 2 + lh - 3);
+      g.setFont(uiFontSmall());
+      if (read) {
+        g.setTextColor(p.accent, fill);
+        g.drawString(str::kReadMark, x2, y2);
+        x2 = int16_t(x2 + g.textWidth(str::kReadMark));
+        if (author[0]) {
+          g.setTextColor(p.muted, fill);
+          g.drawString(str::kMenuHeadSep, x2, y2);
+          x2 = int16_t(x2 + g.textWidth(str::kMenuHeadSep));
+        }
+      }
+      g.setTextColor(p.muted, fill);
+      if (author[0]) drawClipped(g, author, x2, y2, int16_t(230 - x2));
     }
   }
   if (lastStatus_ == Status::Truncated) {

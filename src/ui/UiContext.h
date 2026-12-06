@@ -73,6 +73,8 @@ enum class Nav : uint8_t {
   Settings,       // configurações (fase 2b)
   PowerOff,       // "Desligar": sono profundo que só acorda pelo BOOT/RST
   SettingsDone,   // saiu das configurações: volta à leitura (livro aberto) ou à biblioteca
+  BookEnd,        // avançar na última página: tela "Fim do livro" (issue #25)
+  Restart,        // "Recomeçar" na tela de fim do livro: 1ª página do livro aberto
 };
 
 }  // namespace cyd::ui

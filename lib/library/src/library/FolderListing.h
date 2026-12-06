@@ -10,9 +10,10 @@ enum class BookFormat : uint8_t { Txt, Epub, Unsupported };
 struct Entry {
   EntryKind kind;
   BookFormat format;
+  bool read;         // lido até o fim (catálogo, issue #25): só vale depois de library::sortListing. Fica no
+                     // preenchimento depois de format: a struct não cresce (256 entradas estáticas).
   const char* name;  // aponta para a arena
   uint32_t size;
-  bool read;  // lido até o fim (catálogo, issue #25): só vale depois de library::sortListing
 };
 BookFormat formatFromName(const char* name);  // sem diferenciar caixa
 

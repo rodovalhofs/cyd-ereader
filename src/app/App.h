@@ -16,6 +16,7 @@
 #include "reader/TapGate.h"
 #include "store/BookId.h"
 #include "store/Settings.h"
+#include "ui/BookEndScreen.h"
 #include "ui/DiagnosticScreen.h"
 #include "ui/LibraryScreen.h"
 #include "ui/ReaderScreen.h"
@@ -33,7 +34,7 @@ class App {
   void tick();
 
  private:
-  enum class Screen : uint8_t { None, NoCard, Library, Reader, Diagnostic, Message, AutoTurn, Settings };
+  enum class Screen : uint8_t { None, NoCard, Library, Reader, Diagnostic, Message, AutoTurn, Settings, BookEnd };
   // O que a serial atende: Full (OTA + console inteiro), NoReader (OTA + help/heap/irq: espera da
   // calibração) e OtaOnly (display falhou: PING/OTA/REBOOT).
   enum class SerialScope : uint8_t { Full, NoReader, OtaOnly };
@@ -83,6 +84,7 @@ class App {
   void runPut(const diag::Command& c);
   void runBookmark(const diag::Command& c);  // bm add|list|go N|del N (fase 5)
   void runLibrary(const diag::Command& c);   // lib sort ...|lib list (fase 5)
+  void runBookEnd();                         // fim: última página do livro aberto (issue #25)
   void printLdr();
   void setFontMemory(bool ram);
   const char* screenName() const;
@@ -111,6 +113,7 @@ class App {
   ui::MessageScreen message_;
   ui::LibraryScreen library_;
   ui::ReaderScreen reader_;
+  ui::BookEndScreen bookEnd_;  // "Fim do livro" (issue #25)
   ui::DiagnosticScreen diag_;
   ui::SettingsScreen settingsScreen_;
   power::AutoBrightness autoBright_;

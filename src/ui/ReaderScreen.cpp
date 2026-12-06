@@ -486,6 +486,10 @@ Status ReaderScreen::goToPosition(uint16_t ch, uint32_t off) {
     st = session_->openAt(off < src_->size() ? off : 0);
     if (st != Status::Ok && st != Status::IoError) st = session_->openAt(0);
   }
+  return showJump(st);
+}
+
+Status ReaderScreen::showJump(Status st) {
   if (st != Status::Ok) {
     err_ = str::kErrReadSd;
     return st;
@@ -779,8 +783,11 @@ Nav ReaderScreen::onTap(int16_t x, int16_t y, uint32_t tapMs) {
   }
   // Repique que passou pela confirmação da soltura vira um 2º tap logo depois: descartado (issue #3).
   if (!turnGate_.admit(tapMs)) return Nav::None;
-  const Status st = turn(zone == reader::TapZone::Next, tapMs);
+  const bool forward = zone == reader::TapZone::Next;
+  const Status st = turn(forward, tapMs);
   if (st == Status::Ok) anchor_.onPageTurned();
+  // Última página: a tela "Fim do livro" (issue #25). Só aqui, depois do End: a virada normal não muda.
+  if (st == Status::End && forward && !bench_) return Nav::BookEnd;
   if (st == Status::Ok || st == Status::End) return Nav::None;
   err_ = str::kErrReadSd;
   return Nav::CardError;
@@ -1120,6 +1127,58 @@ void ReaderScreen::touchCatalogNow() {
   if (st != Status::Ok) log_w("catalogo: falha ao gravar (status=%u)", unsigned(st));
   else log_i("catalogo: carimbo %lu em %lu ms", (unsigned long)stamp, (unsigned long)(millis() - t0));
 }
+
+// ---- Fim do livro (issue #25) -------------------------------------------------------------------------------
+Status ReaderScreen::goToEnd() {
+  if (!session_) return Status::NotFound;
+  closeOverlays();
+  Status st = Status::Ok;
+  if (kind_ == Kind::Epub) {
+    const uint16_t old = epub_.chapter();
+    const flow::Offset oldStart = session_->page().start;
+    st = enterChapter(int(epub_.chapterCount()) - 1, -1, true, 0, nullptr);  // pula os vazios do fim
+    if (st == Status::End) st = enterChapter(old, +1, false, oldStart, nullptr);
+  } else {
+    st = session_->openAtEnd();
+  }
+  return showJump(st);
+}
+
+Status ReaderScreen::restart() {
+  if (!session_) return Status::NotFound;
+  closeOverlays();
+  const Status st = goToPosition(0, 0);
+  if (st == Status::Ok) flushProgress();  // "Recomeçar" grava já: desligar logo depois abre na 1ª página
+  return st;
+}
+
+void ReaderScreen::markFinished() {
+  if (bench_ || !path_[0] || !session_) return;
+  flushProgress();
+  catalogPending_ = false;  // a marca também conta como leitura recente (Recentes)
+  const bool epub = kind_ == Kind::Epub && epub_.isOpen();
+  const uint32_t t0 = millis();
+  const Status st = library::markCatalogRead(ctx_.sd, path_, epub ? epub_.info().title : "",
+                                             epub ? epub_.info().author : "");
+  if (st != Status::Ok) log_w("catalogo: lido nao gravado (status=%u)", unsigned(st));
+  else log_i("catalogo: lido em %lu ms", (unsigned long)(millis() - t0));
+}
+
+void ReaderScreen::bookTitle(char* out, size_t cap) const {
+  if (cap == 0) return;
+  if (kind_ == Kind::Epub && epub_.isOpen() && epub_.info().title[0]) {
+    strlcpy(out, epub_.info().title, cap);
+    return;
+  }
+  const char* slash = strrchr(path_, '/');
+  library::stripBookExtension(slash ? slash + 1 : path_, out, cap);
+}
+
+const char* ReaderScreen::bookAuthor() const {
+  return kind_ == Kind::Epub && epub_.isOpen() ? epub_.info().author : "";
+}
+
+bool ReaderScreen::hasCover() { return kind_ == Kind::Epub && epub_.isOpen() && epub_.hasCoverImage(); }
 
 // ---- Marcadores (fase 5) ----------------------------------------------------------------------------------
 uint32_t ReaderScreen::flowVersionNow() const { return kind_ == Kind::Epub ? epub::kFlowVersion : 0; }

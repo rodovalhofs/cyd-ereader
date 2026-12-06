@@ -65,6 +65,7 @@ App::App()
       message_(ctx_),
       library_(ctx_),
       reader_(ctx_),
+      bookEnd_(ctx_, reader_),
       diag_(ctx_),
       settingsScreen_(ctx_),
       autoBright_(power::AutoBrightnessConfig{100, 2500, 10, 80}) {}
@@ -459,6 +460,22 @@ void App::navigate(ui::Nav nav, uint32_t tapMs) {
       screen_ = Screen::AutoTurn;
       lastAutoMs_ = millis();
       return;
+    case ui::Nav::BookEnd: {
+      // Fim do livro (issue #25): marca como lido, lista a pasta do livro (o próximo e a página dele na
+      // biblioteca) e mostra a tela. Só aqui: a virada normal não passa por nada disto.
+      reader_.markFinished();
+      const bool hasNext = library_.locateBook(reader_.path());
+      bookEnd_.show(hasNext);
+      screen_ = Screen::BookEnd;
+      return;
+    }
+    case ui::Nav::Restart:
+      if (reader_.restart() != Status::Ok) {
+        navigate(ui::Nav::CardError, tapMs);
+        return;
+      }
+      screen_ = Screen::Reader;
+      return;
     case ui::Nav::CardError: {
       const char* msg = reader_.lastError() ? reader_.lastError() : ui::str::kErrReadSd;
       reader_.close();
@@ -478,6 +495,7 @@ void App::handleTap(int16_t x, int16_t y, uint32_t tapMs) {
     case Screen::Diagnostic: nav = diag_.onTap(x, y); break;
     case Screen::Message: nav = message_.onTap(x, y); break;
     case Screen::Settings: nav = settingsScreen_.onTap(x, y); break;
+    case Screen::BookEnd: nav = bookEnd_.onTap(x, y); break;
     case Screen::AutoTurn: stopAutoTurn(false); return;
     case Screen::None: return;
   }
