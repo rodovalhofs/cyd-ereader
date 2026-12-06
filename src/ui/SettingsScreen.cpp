@@ -60,7 +60,8 @@ Rect themeRect(uint8_t i) { return Rect{int16_t(i % 2 ? 124 : 8), int16_t(kHeade
 constexpr Rect kPreview{8, kHeaderH + 168, 224, 68};
 
 // Energia.
-constexpr int16_t kDimY = kTop, kOffY = kTop + 68, kSleepY = kTop + 136;
+constexpr int16_t kDimY = kTop, kOffY = kTop + 62, kSleepY = kTop + 124;
+constexpr int16_t kPowerHelpY = kSleepY + 63;  // 3 linhas em fonte pequena até o rodapé
 constexpr uint32_t kDimSteps[] = {0, 15, 30, 60, 120, 300};
 constexpr uint32_t kOffSteps[] = {0, 60, 120, 300, 600, 1800};
 constexpr uint32_t kSleepSteps[] = {0, 300, 600, 900, 1800, 3600};
@@ -438,6 +439,9 @@ void SettingsScreen::drawPower() {
   wideStepper(g, str::kLblOffAfter, buf, kOffY, s.offAfterS > 0, s.offAfterS < kOffSteps[5]);
   formatDuration(s.sleepAfterS, buf, sizeof buf);
   wideStepper(g, str::kLblSleepAfter, buf, kSleepY, s.sleepAfterS > 0, s.sleepAfterS < kSleepSteps[5]);
+  g.setFont(uiFontSmall());
+  g.setTextColor(pal().muted, pal().bg);
+  drawLines(g, str::kPowerHelp, 12, kPowerHelpY, 216, 3, int16_t(g.fontHeight()));
   static const char* const kFoot[1] = {str::kBack};
   Rect b[1];
   footerFor(g, 1, kFoot, b);

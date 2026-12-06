@@ -123,6 +123,9 @@ constexpr const char* kBtnApply = "Aplicar";
 constexpr const char* kLblDimAfter = "Escurecer após";
 constexpr const char* kLblOffAfter = "Apagar após";
 constexpr const char* kLblSleepAfter = "Dormir após";
+// Explicação embaixo dos três tempos (o que cada um faz e como voltar).
+constexpr const char* kPowerHelp =
+    "Sem uso, a tela escurece e depois apaga; um toque acende. Do sono, acorda com toque ou BOOT.";
 constexpr const char* kNever = "nunca";
 constexpr const char* kSecondsFmt = "%u s";
 constexpr const char* kMinutesFmt = "%u min";

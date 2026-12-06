@@ -60,6 +60,9 @@ void drawFolderIcon(lgfx::LovyanGFX& g, int16_t x, int16_t y, uint16_t under);
 
 // Texto quebrado por palavras dentro de [x, x+w); devolve o y após a última linha.
 int16_t drawWrapped(lgfx::LovyanGFX& g, const char* utf8, int16_t x, int16_t y, int16_t w, uint8_t datum = 0);
+// Com a fonte atual, altura de linha lh e até maxLines linhas (a última corta com "..."); devolve o y depois.
+int16_t drawLines(lgfx::LovyanGFX& g, const char* utf8, int16_t x, int16_t y, int16_t w, uint8_t maxLines,
+                  int16_t lh);
 void drawCentered(lgfx::LovyanGFX& g, const char* utf8, int16_t y);
 // Texto cortado com "..." para caber em maxW.
 void drawClipped(lgfx::LovyanGFX& g, const char* utf8, int16_t x, int16_t y, int16_t maxW);
