@@ -10,7 +10,7 @@
 **English** | [Português](README.pt-BR.md)
 
 > [!WARNING]
-> **Work in progress (pre-1.0).** TXT reading is usable today. EPUB and Wi-Fi catalogs are on the way:
+> **Work in progress (pre-1.0).** TXT and EPUB reading is usable today. Wi-Fi catalogs are on the way:
 > see the [roadmap](#roadmap).
 
 cyd-ereader turns a cheap ESP32 board with a 2.8" touchscreen into a dedicated reading device. Your
@@ -25,7 +25,12 @@ every book.
   in about 45 ms, measured on the board.
 - **Your library on the microSD.** Subfolders become collections, and the device resumes every book
   where you left off.
+- **EPUB 2 and 3** (without DRM): headings, quotes, lists, bold and italic, a table of contents to jump
+  between chapters, and progress for the whole book. The first time you open a book it is prepared once
+  (a few seconds, with a progress bar); after that it opens instantly. The library shows the title, author
+  and cover of EPUBs you have opened.
 - **TXT in UTF-8 and Windows-1252**, detected automatically.
+- **Portuguese hyphenation** (Liang patterns from hyph-pt) for EPUBs in Portuguese and for TXT files.
 - **Comfortable typography.** Literata for reading in five sizes (13 to 22 px) and Noto Sans for menus,
   both built into the firmware with full Portuguese accents. Margins, line spacing and justification are
   adjustable, and changing the size keeps your page.
@@ -60,7 +65,7 @@ The styles are inspired by those systems; no official logos or assets are used.
 
    ```sh
    pip install esptool
-   esptool --chip esp32 --port COM5 write-flash 0x0 cyd-ereader-0.3.0.bin
+   esptool --chip esp32 --port COM5 write-flash 0x0 cyd-ereader-0.4.0.bin
    ```
 
    On Linux and macOS the port looks like `/dev/ttyUSB0`. If the tool cannot connect, hold **BOOT**, tap
@@ -85,7 +90,7 @@ The styles are inspired by those systems; no official logos or assets are used.
 - [x] **0.2.0**: performance (page turn from ~1.9 s to ~25 ms), USB updates
 - [x] **0.3.0**: settings, 5 font sizes, brightness (manual and automatic), 7 themes, light/sepia/dark
   reading colors, sleep and power-off
-- [ ] **0.4.0**: EPUB 2 and 3 (no DRM), table of contents, Portuguese hyphenation
+- [x] **0.4.0**: EPUB 2 and 3 (no DRM), table of contents, Portuguese hyphenation, covers in the library
 - [ ] **0.5.0**: Wi-Fi, OPDS catalogs (Project Gutenberg and others), send books from your phone over
   Wi-Fi
 - [ ] **0.6.0**: PC converter
@@ -121,5 +126,9 @@ cyd-ereader is free software under the [GNU GPL v3.0](LICENSE).
   [Noto Sans](https://github.com/notofonts/latin-greek-cyrillic), SIL Open Font License 1.1 (see
   [`data/fonts/OFL.txt`](data/fonts/OFL.txt)).
 - Graphics: [LovyanGFX](https://github.com/lovyan03/LovyanGFX), FreeBSD license.
+- Hyphenation: Portuguese patterns from [hyph-pt](https://github.com/hyphenation/tex-hyphen) (hyph-utf8),
+  BSD 3-Clause license.
+
+The full third-party license notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 This project is not affiliated with Amazon, Kindle or the board manufacturers.

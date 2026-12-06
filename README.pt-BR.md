@@ -10,8 +10,8 @@
 [English](README.md) | **Português**
 
 > [!WARNING]
-> **Em desenvolvimento (antes da 1.0).** A leitura de TXT já funciona. EPUB e catálogos pelo Wi-Fi estão
-> a caminho: veja o [roteiro](#roteiro).
+> **Em desenvolvimento (antes da 1.0).** A leitura de TXT e de EPUB já funciona. Catálogos pelo Wi-Fi
+> estão a caminho: veja o [roteiro](#roteiro).
 
 O cyd-ereader transforma uma placa ESP32 barata com tela sensível ao toque de 2,8" num aparelho só para
 leitura. A biblioteca fica no microSD, as páginas viram na hora e o aparelho lembra onde você parou em
@@ -24,7 +24,12 @@ cada livro.
 - **Leitura rápida.** A página vira em cerca de 20 ms (95% das viradas abaixo de 45 ms, para frente ou para
   trás) e o livro abre em cerca de 45 ms, medidos na placa.
 - **Biblioteca no microSD.** Subpastas viram coleções, e o aparelho retoma cada livro de onde você parou.
+- **EPUB 2 e 3** (sem DRM): títulos, citações, listas, negrito e itálico, sumário para saltar entre
+  capítulos e progresso do livro inteiro. Na primeira abertura o livro é preparado uma vez (alguns
+  segundos, com barra de progresso); depois abre na hora. A biblioteca mostra o título, o autor e a capa
+  dos EPUBs já abertos.
 - **TXT em UTF-8 e Windows-1252**, com detecção automática.
+- **Hifenização em português** (padrões de Liang do hyph-pt) nos EPUBs em português e nos TXT.
 - **Tipografia confortável.** Literata na leitura em cinco tamanhos (13 a 22 px) e Noto Sans nos menus,
   as duas embutidas no firmware e com todos os acentos. Margens, entrelinha e justificação são
   ajustáveis, e trocar o tamanho mantém a sua página.
@@ -60,7 +65,7 @@ Os estilos são inspirados nesses sistemas; nenhum logotipo ou recurso oficial �
 
    ```sh
    pip install esptool
-   esptool --chip esp32 --port COM5 write-flash 0x0 cyd-ereader-0.3.0.bin
+   esptool --chip esp32 --port COM5 write-flash 0x0 cyd-ereader-0.4.0.bin
    ```
 
    No Linux e no macOS a porta é algo como `/dev/ttyUSB0`. Se não conectar, segure **BOOT**, toque em
@@ -85,7 +90,7 @@ Os estilos são inspirados nesses sistemas; nenhum logotipo ou recurso oficial �
 - [x] **0.2.0**: desempenho (virada de página de ~1,9 s para ~25 ms), atualização pela USB
 - [x] **0.3.0**: configurações, 5 tamanhos de fonte, brilho (manual e automático), 7 temas, cores de
   leitura claro/sépia/escuro, dormir e desligar
-- [ ] **0.4.0**: EPUB 2 e 3 (sem DRM), sumário, hifenização em português
+- [x] **0.4.0**: EPUB 2 e 3 (sem DRM), sumário, hifenização em português, capas na biblioteca
 - [ ] **0.5.0**: Wi-Fi, catálogos OPDS (Project Gutenberg e outros), envio de livros pelo celular via
   Wi-Fi
 - [ ] **0.6.0**: conversor no PC
@@ -121,5 +126,9 @@ O cyd-ereader é software livre sob a [GNU GPL v3.0](LICENSE).
   [Noto Sans](https://github.com/notofonts/latin-greek-cyrillic), SIL Open Font License 1.1 (veja
   [`data/fonts/OFL.txt`](data/fonts/OFL.txt)).
 - Gráficos: [LovyanGFX](https://github.com/lovyan03/LovyanGFX), licença FreeBSD.
+- Hifenização: padrões do português do [hyph-pt](https://github.com/hyphenation/tex-hyphen) (hyph-utf8),
+  licença BSD de 3 cláusulas.
+
+Os avisos completos das licenças de terceiros estão em [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Este projeto não tem relação com a Amazon, o Kindle ou os fabricantes da placa.
