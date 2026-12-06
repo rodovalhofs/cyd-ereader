@@ -4,11 +4,15 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <new>
+
 #include "diag/ClipBox.h"
 #include "hal/CydDisplay.h"
 #include "hal/NvsStore.h"
+#include "hal/WallClock.h"
 #include "hal/SdFileSystem.h"
 #include "layout/PageText.h"
+#include "library/Catalog.h"
 #include "library/FolderListing.h"
 #include "perf_flags.h"
 #include "reader/TapZone.h"
@@ -16,6 +20,7 @@
 #include "store/BookFiles.h"
 #include "store/ReadingSizes.h"
 #include "text/Encoding.h"
+#include "text/Utf8.h"
 #include "ui/CoverThumb.h"
 #include "ui/ReadingFont.h"
 #include "ui/ReadingFonts.h"
@@ -39,7 +44,9 @@ constexpr size_t kSampleBytes = 16384;  // amostra para codificação e modo de 
 constexpr const char* kLastBookPath = "/.cyd/last.txt";
 
 // Menu de leitura (fase 2b): painel na metade de baixo (a página continua visível em cima, onde aparecem
-// as mudanças de tamanho e de cores). Toque acima do painel fecha o menu. Alvos >= 40x40 (RNF-12).
+// as mudanças de tamanho e de cores). Toque acima do painel (ou no cabeçalho dele) fecha o menu — por isso
+// a fase 5 trocou o "Continuar" por "Marcar". Alvos >= 40x40 (RNF-12). Disposição igual no TXT e no EPUB
+// (o Sumário fica desabilitado no TXT): os botões não mudam de lugar entre os formatos.
 constexpr int16_t kSheetY = 80;  // múltiplo da faixa (40): a página acima é redesenhada só até aqui
 constexpr Rect kSheet{0, kSheetY, 240, 320 - kSheetY};
 constexpr Rect kSheetTitle{0, kSheetY, 240, 24};
@@ -50,13 +57,14 @@ constexpr Rect kRowSize{0, kRow2, 240, 40};
 constexpr Rect kBtnSmaller{8, kRow2, 48, 40};
 constexpr Rect kBtnBigger{116, kRow2, 48, 40};
 constexpr Rect kBtnColors{168, kRow2, 64, 40};
-constexpr Rect kBtnContinue{8, kRow3, 224, 40};
-constexpr Rect kBtnContinueHalf{8, kRow3, 108, 40};  // EPUB: Continuar | Sumário
-constexpr Rect kBtnToc{124, kRow3, 108, 40};
-constexpr Rect kBtnLibrary{8, kRow4, 108, 40};
-constexpr Rect kBtnSettings{124, kRow4, 108, 40};
-constexpr Rect kBtnSleep{8, kRow5, 108, 40};
-constexpr Rect kBtnPowerOff{124, kRow5, 108, 40};
+constexpr Rect kBtnMark{8, kRow3, 108, 40};        // Marcar | Desmarcar (fase 5)
+constexpr Rect kBtnBookmarks{124, kRow3, 108, 40};  // Marcadores
+constexpr Rect kBtnToc{8, kRow4, 108, 40};          // Sumário (só EPUB)
+constexpr Rect kBtnLibrary{124, kRow4, 108, 40};
+constexpr Rect kBtnSettings{8, kRow5, 69, 40};      // Ajustes | Dormir | Desligar
+constexpr Rect kBtnSleep{85, kRow5, 70, 40};
+constexpr Rect kBtnPowerOff{163, kRow5, 69, 40};
+constexpr uint32_t kCatalogDelayMs = 1000;  // o livro entra no catálogo (Recentes) com a página parada por 1 s
 
 const char* colorsName(store::ReadingColors c) {
   switch (c) {
@@ -73,7 +81,7 @@ uint32_t usToMs(uint32_t us) { return (us + 500) / 1000; }
 }  // namespace
 
 ReaderScreen::ReaderScreen(UiContext& ctx)
-    : ctx_(ctx), renderer_(ctx.display, ctx.readingFont), epub_(ctx.sd), toc_(ctx, epub_) {}
+    : ctx_(ctx), renderer_(ctx.display, ctx.readingFont), epub_(ctx.sd), toc_(ctx, epub_), marks_(ctx) {}
 
 void ReaderScreen::buildParams() {
   const store::Settings& s = ctx_.settings;
@@ -100,6 +108,8 @@ Status ReaderScreen::open(const char* path, bool useOffset, reader::Position pos
   bench_ = mode == OpenMode::Bench;
   openTimes_ = OpenTimes{};
   tocOpen_ = false;
+  marksOpen_ = false;
+  marks_.leave();
   overlayDirty_ = false;
   noticeUntilMs_ = 0;
 #if !CYD_PERF_LEGACY
@@ -158,6 +168,7 @@ Status ReaderScreen::open(const char* path, bool useOffset, reader::Position pos
     if (mode == OpenMode::Restore) saver_.markSaved();  // a posição é a que acabou de ser gravada
   }
   if (!kLegacy && writeLast) saveLastBook();  // depois da 1ª página: o usuário não espera por isso
+  catalogPending_ = writeLast;  // Recentes: gravado no tick (página parada) ou ao fechar, nunca na abertura
   openTimes_.totalUs = micros() - tOpen;
   log_i("aberto '%s' cap=%u off=%lu", path_, unsigned(curPos().chapter), (unsigned long)curPos().offset);
   return Status::Ok;
@@ -441,8 +452,6 @@ Status ReaderScreen::crossChapter(bool forward, TurnTimes& t) {
 
 Status ReaderScreen::goToChapter(uint16_t ch, uint32_t fragment) {
   if (kind_ != Kind::Epub || !session_) return Status::NotFound;
-  const uint16_t old = epub_.chapter();
-  const flow::Offset oldStart = session_->page().start;
   // Entrada com #id: a página começa na âncora (o título do capítulo), não no início do item do spine.
   flow::Offset off = 0;
   if (fragment != 0) {
@@ -452,13 +461,30 @@ Status ReaderScreen::goToChapter(uint16_t ch, uint32_t fragment) {
         epub_.anchorOffset(ch, fragment, a) == Status::Ok)
       off = a;
   }
-  Status st = enterChapter(ch, +1, false, off, nullptr);
-  if (st == Status::End) {
-    const int16_t skipped = skipped_;
-    const bool tooLarge = skippedTooLarge_;
-    st = enterChapter(old, +1, false, oldStart, nullptr);
-    skipped_ = skipped;
-    skippedTooLarge_ = tooLarge;
+  return goToPosition(ch, off);
+}
+
+Status ReaderScreen::goToPosition(uint16_t ch, uint32_t off) {
+  if (!session_) return Status::NotFound;
+  Status st = Status::Ok;
+  if (kind_ == Kind::Epub) {
+    const uint16_t old = epub_.chapter();
+    const flow::Offset oldStart = session_->page().start;
+    if (ch >= epub_.chapterCount()) {
+      ch = 0;
+      off = 0;
+    }
+    st = enterChapter(ch, +1, false, off, nullptr);
+    if (st == Status::End) {
+      const int16_t skipped = skipped_;
+      const bool tooLarge = skippedTooLarge_;
+      st = enterChapter(old, +1, false, oldStart, nullptr);
+      skipped_ = skipped;
+      skippedTooLarge_ = tooLarge;
+    }
+  } else {
+    st = session_->openAt(off < src_->size() ? off : 0);
+    if (st != Status::Ok && st != Status::IoError) st = session_->openAt(0);
   }
   if (st != Status::Ok) {
     err_ = str::kErrReadSd;
@@ -566,6 +592,7 @@ void ReaderScreen::saveLastBook() {
 void ReaderScreen::close() {
   if (kind_ == Kind::None && !session_) return;
   flushProgress();  // no-op na bancada (o saver nunca fica sujo)
+  if (catalogPending_) touchCatalogNow();
   ctx_.nvs.clearBootGuard();
   session_.reset();
   src_ = nullptr;
@@ -574,6 +601,9 @@ void ReaderScreen::close() {
   epub_.close();  // para a tarefa de preparação (nada dela sobrevive ao livro) e libera a memória
   kind_ = Kind::None;
   tocOpen_ = false;
+  marksOpen_ = false;
+  marks_.leave();
+  catalogPending_ = false;
   coverPage_ = false;
   overlayDirty_ = false;
   noticeUntilMs_ = 0;
@@ -648,6 +678,10 @@ void ReaderScreen::drawCaptureBand(uint8_t k) {
     toc_.draw();
     return;
   }
+  if (marksOpen_) {  // marcadores: idem
+    marks_.draw();
+    return;
+  }
   if (coverPage_) {  // capa: idem
     drawCoverPage(ctx_.display.gfx(), 0xFFFF);
     if (menuOpen_) drawMenu();
@@ -660,10 +694,16 @@ void ReaderScreen::drawCaptureBand(uint8_t k) {
   if (menuOpen_) drawMenu();
 }
 
-Status ReaderScreen::redraw() {
-  if (!session_) return Status::NotFound;
+void ReaderScreen::closeOverlays() {
   menuOpen_ = false;
   tocOpen_ = false;
+  marksOpen_ = false;
+  marks_.leave();
+}
+
+Status ReaderScreen::redraw() {
+  if (!session_) return Status::NotFound;
+  closeOverlays();
   overlayDirty_ = false;
   TurnTimes t;
   const Status st = renderCurrent(t);
@@ -719,11 +759,21 @@ Nav ReaderScreen::onTap(int16_t x, int16_t y, uint32_t tapMs) {
     const Status st = goToChapter(toc_.spineOf(r), toc_.fragmentOf(r));
     return st == Status::Ok ? Nav::None : Nav::CardError;
   }
+  if (marksOpen_) {
+    const int r = marks_.onTap(x, y);
+    if (r == BookmarkView::kNone) return Nav::None;
+    if (r == BookmarkView::kClose) return redraw() == Status::Ok ? Nav::None : Nav::CardError;
+    const store::Bookmark b = *marks_.at(r);  // cópia: a lista é liberada abaixo
+    marksOpen_ = false;
+    marks_.leave();
+    return goToMark(b) == Status::Ok ? Nav::None : Nav::CardError;
+  }
   if (menuOpen_) return menuTap(x, y);
   const reader::TapZone zone = reader::classifyTap(x, y, hal::CydDisplay::kW, hal::CydDisplay::kH);
   if (zone == reader::TapZone::Menu) {
     menuOpen_ = true;
     buildMenuHeader();
+    menuMarked_ = pageMarked();
     drawMenu();
     return Nav::None;
   }
@@ -810,8 +860,13 @@ Status ReaderScreen::changeFontSize(int dir) {
   const Status st = relayout(kSheetY);
   if (st == Status::Ok && menuOpen_) {  // a página mudou de tamanho: o percentual do cabeçalho também
     buildMenuHeader();
-    drawTitleBar(ctx_.display.gfx(), kSheetTitle, menuHead_);
-    useUiFont(ctx_.display.gfx());
+    drawMenuTitle();
+    // A página nova pode conter (ou não) um marcador: o rótulo do botão acompanha.
+    const bool marked = pageMarked();
+    if (marked != menuMarked_) {
+      menuMarked_ = marked;
+      drawMenuMark();
+    }
   }
   return st;
 }
@@ -841,34 +896,57 @@ void ReaderScreen::drawMenuSize() {
   g.setTextDatum(lgfx::textdatum_t::top_left);
 }
 
-// Cabeçalho do menu de leitura: o percentual do livro inteiro (antes no rodapé da página) e, no EPUB, a entrada
-// do sumário em que a página está (sem sumário: "Cap. N" do spine). Montado ao abrir o menu (lê o book.idx).
-void ReaderScreen::buildMenuHeader() {
-  const int n = snprintf(menuHead_, sizeof menuHead_, str::kPercentFmt, unsigned(percentShown()));
-  if (kind_ != Kind::Epub || !session_ || n <= 0 || size_t(n) >= sizeof menuHead_) return;
-  char chap[epub::kMaxTocTitle];
-  chap[0] = 0;
+// Rótulo do capítulo (cabeçalho do menu, marcadores): a entrada do sumário em que a página está (sem sumário:
+// "Cap. N" do spine). TXT: vazio. Lê o book.idx.
+void ReaderScreen::chapterLabel(char* out, size_t cap) {
+  if (cap == 0) return;
+  out[0] = '\0';
+  if (kind_ != Kind::Epub || !session_) return;
   if (epub_.info().tocCount > 0) {
-    if (!epub_.tocTitle(epub_.locateToc(epub_.chapter(), session_->page().start), chap, sizeof chap)) chap[0] = 0;
+    if (!epub_.tocTitle(epub_.locateToc(epub_.chapter(), session_->page().start), out, cap)) out[0] = '\0';
   } else {
-    snprintf(chap, sizeof chap, str::kChapterShortFmt, unsigned(epub_.chapter() + 1));
+    snprintf(out, cap, str::kChapterShortFmt, unsigned(epub_.chapter() + 1));
   }
-  if (chap[0]) snprintf(menuHead_ + n, sizeof menuHead_ - size_t(n), "%s%s", str::kMenuHeadSep, chap);
+}
+
+// Cabeçalho do menu de leitura: o percentual do livro inteiro (antes no rodapé da página) e o capítulo (EPUB) ou
+// o nome do arquivo (TXT); à direita, o relógio HH:MM — só com hora válida (fase 5; o NTP vem na fase 3).
+// Montado ao abrir o menu. Sem barra de status na página: o texto fica com a tela inteira.
+void ReaderScreen::buildMenuHeader() {
+  hal::wallclock::hhmm(menuClock_, sizeof menuClock_);
+  const int n = snprintf(menuHead_, sizeof menuHead_, str::kPercentFmt, unsigned(percentShown()));
+  if (!session_ || n <= 0 || size_t(n) >= sizeof menuHead_) return;
+  char name[epub::kMaxTocTitle > 64 ? epub::kMaxTocTitle : 64];
+  if (kind_ == Kind::Epub) {
+    chapterLabel(name, sizeof name);
+  } else {
+    const char* slash = strrchr(path_, '/');
+    library::stripBookExtension(slash ? slash + 1 : path_, name, sizeof name);
+  }
+  if (name[0]) snprintf(menuHead_ + n, sizeof menuHead_ - size_t(n), "%s%s", str::kMenuHeadSep, name);
+}
+
+void ReaderScreen::drawMenuTitle() {
+  auto& g = ctx_.display.gfx();
+  drawTitleBar(g, kSheetTitle, menuHead_[0] ? menuHead_ : str::kMenuTitle, menuClock_[0] ? menuClock_ : nullptr);
+  useUiFont(g);
+}
+
+void ReaderScreen::drawMenuMark() {
+  drawButtonOn(ctx_.display.gfx(), kBtnMark, menuMarked_ ? str::kMenuUnmark : str::kMenuMark, pal().panel, true,
+               menuMarked_);
 }
 
 void ReaderScreen::drawMenu() {
   auto& g = ctx_.display.gfx();
   const theme::Palette& p = pal();
   g.fillRect(kSheet.x, kSheet.y, kSheet.w, kSheet.h, p.panel);
-  drawTitleBar(g, kSheetTitle, menuHead_[0] ? menuHead_ : str::kMenuTitle);
+  drawMenuTitle();
   drawMenuBright();
   drawMenuSize();
-  if (kind_ == Kind::Epub) {
-    drawButtonOn(g, kBtnContinueHalf, str::kMenuContinueShort, p.panel);
-    drawButtonOn(g, kBtnToc, str::kMenuToc, p.panel);
-  } else {
-    drawButtonOn(g, kBtnContinue, str::kMenuContinue, p.panel);
-  }
+  drawMenuMark();
+  drawButtonOn(g, kBtnBookmarks, str::kMenuBookmarks, p.panel);
+  drawButtonOn(g, kBtnToc, str::kMenuToc, p.panel, kind_ == Kind::Epub);
   drawButtonOn(g, kBtnLibrary, str::kMenuLibraryShort, p.panel);
   drawButtonOn(g, kBtnSettings, str::kMenuSettings, p.panel);
   drawButtonOn(g, kBtnSleep, str::kMenuSleep, p.panel);
@@ -895,7 +973,32 @@ Nav ReaderScreen::menuTap(int16_t x, int16_t y) {
     }
     return Nav::None;
   }
-  if (y < kSheetY || kBtnContinue.contains(x, y)) return closeMenu();
+  if (y < kRow1) return closeMenu();  // a página acima do painel ou o cabeçalho dele
+  if (kBtnMark.contains(x, y)) {
+    bool added = false;
+    const Status st = toggleMark(added);
+    if (st == Status::Ok) {
+      menuMarked_ = added;
+      drawMenuMark();
+    } else if (st == Status::NoMemory) {  // lista cheia: avisa no cabeçalho até o menu fechar
+      drawTitleBar(ctx_.display.gfx(), kSheetTitle, str::kBookmarksFull);
+      useUiFont(ctx_.display.gfx());
+    } else {
+      log_w("marcador: falha ao gravar (status=%u)", unsigned(st));
+    }
+    return Nav::None;
+  }
+  if (kBtnBookmarks.contains(x, y)) {
+    menuOpen_ = false;
+    if (ctx_.settingsDirty) ctx_.changes |= chg::kSave;
+    const Status st = marks_.enter(id_);
+    if (st != Status::Ok) {
+      log_w("marcadores: nao abriu (status=%u)", unsigned(st));
+      return redraw() == Status::Ok ? Nav::None : Nav::CardError;
+    }
+    marksOpen_ = true;
+    return Nav::None;
+  }
   if (kBrightSlider.contains(x, y)) {
     ctx_.settings.brightness = sliderValue(kBrightSlider, x) < 5 ? 5 : sliderValue(kBrightSlider, x);
     ctx_.settingsDirty = true;
@@ -966,7 +1069,7 @@ void ReaderScreen::tick(uint32_t nowMs, bool idle) {
     saveProgressNow();
     return;  // uma tarefa de cartão por laço
   }
-  if (noticeUntilMs_ && idle && int32_t(nowMs - noticeUntilMs_) >= 0 && !menuOpen_ && !tocOpen_) {
+  if (noticeUntilMs_ && idle && int32_t(nowMs - noticeUntilMs_) >= 0 && !menuOpen_ && !tocOpen_ && !marksOpen_) {
     noticeUntilMs_ = 0;  // apaga o aviso: redesenha só a faixa de cima
     const layout::PageText* text = nullptr;
 #if !CYD_PERF_LEGACY
@@ -977,7 +1080,11 @@ void ReaderScreen::tick(uint32_t nowMs, bool idle) {
     else renderer_.render(session_->page(), text, *src_, params_, 40);
     return;
   }
-  if (!idle || menuOpen_ || tocOpen_ || nowMs - lastShownMs_ < kBackPrefetchDelayMs) return;
+  if (!idle || menuOpen_ || tocOpen_ || marksOpen_ || nowMs - lastShownMs_ < kBackPrefetchDelayMs) return;
+  if (catalogPending_ && nowMs - lastShownMs_ >= kCatalogDelayMs) {
+    touchCatalogNow();
+    return;  // uma tarefa de cartão por laço
+  }
   if (session_->historySize() < kBackPrefetchPages) {
     const uint32_t t0 = micros();
     const Status st = session_->extendBack();
@@ -997,6 +1104,148 @@ void ReaderScreen::tick(uint32_t nowMs, bool idle) {
 
 void ReaderScreen::flushProgress() {
   if (session_ && !bench_ && saver_.dirty()) saveProgressNow();
+}
+
+// ---- Catálogo da biblioteca (fase 5) ------------------------------------------------------------------------
+// Uma vez por abertura (Normal): o livro passa a ser o mais recente; o EPUB leva título e autor dos metadados
+// (a biblioteca ordena sem reabrir). Falha só custa a ordem "Recentes" desta leitura.
+void ReaderScreen::touchCatalogNow() {
+  catalogPending_ = false;
+  if (bench_ || !path_[0]) return;
+  const uint32_t t0 = millis();
+  const bool epub = kind_ == Kind::Epub && epub_.isOpen();
+  uint32_t stamp = 0;
+  const Status st = library::touchCatalog(ctx_.sd, path_, epub ? epub_.info().title : "",
+                                          epub ? epub_.info().author : "", &stamp);
+  if (st != Status::Ok) log_w("catalogo: falha ao gravar (status=%u)", unsigned(st));
+  else log_i("catalogo: carimbo %lu em %lu ms", (unsigned long)stamp, (unsigned long)(millis() - t0));
+}
+
+// ---- Marcadores (fase 5) ----------------------------------------------------------------------------------
+uint32_t ReaderScreen::flowVersionNow() const { return kind_ == Kind::Epub ? epub::kFlowVersion : 0; }
+
+// Começo do texto da página, para a lista de marcadores: uma passada curta pelo fluxo a partir do início da
+// página (sem hífen suave, espaços juntados). Só ao marcar — não custa nada na virada.
+void ReaderScreen::pageSnippet(char* out, size_t cap) {
+  if (cap == 0) return;
+  out[0] = '\0';
+  if (coverPage_) {
+    strlcpy(out, str::kBookmarkCover, cap);
+    return;
+  }
+  if (!session_ || !src_) return;
+  const layout::Page& pg = session_->page();
+  if (src_->seek(pg.start) != Status::Ok) return;
+  size_t n = 0;
+  bool space = true;
+  for (uint16_t guard = 0; guard < 400 && n + 1 < cap; ++guard) {
+    const flow::Item it = src_->next();
+    if (it.kind == flow::ItemKind::End) break;
+    if (pg.end > pg.start && it.offset >= pg.end) break;
+    char32_t cp = it.kind == flow::ItemKind::BlockEnd ? U' ' : it.cp;
+    if (cp == 0x00AD) continue;  // hífen suave
+    if (cp < 0x20 || cp == 0x00A0 || cp == 0x2028 || cp == 0x2029) cp = U' ';
+    if (cp == U' ') {
+      if (!space) out[n++] = ' ';
+      space = true;
+      continue;
+    }
+    space = false;
+    char b[4];
+    const size_t k = text::encodeUtf8(cp, b);
+    if (n + k >= cap) break;
+    memcpy(out + n, b, k);
+    n += k;
+  }
+  while (n > 0 && out[n - 1] == ' ') --n;
+  out[n] = '\0';
+}
+
+bool ReaderScreen::pageMarked() {
+  if (!session_) return false;
+  std::unique_ptr<store::BookmarkList> l(new (std::nothrow) store::BookmarkList);
+  if (!l || store::loadBookmarks(ctx_.sd, id_, *l) != Status::Ok) return false;
+  const layout::Page& pg = session_->page();
+  return l->findInPage(curPos().chapter, pg.start, pg.end, flowVersionNow()) >= 0;
+}
+
+Status ReaderScreen::toggleMark(bool& added) {
+  added = false;
+  if (!session_) return Status::NotFound;
+  std::unique_ptr<store::BookmarkList> l(new (std::nothrow) store::BookmarkList);
+  if (!l) return Status::NoMemory;
+  const Status ls = store::loadBookmarks(ctx_.sd, id_, *l);
+  if (ls == Status::IoError || ls == Status::NoMemory) return ls;
+  const layout::Page& pg = session_->page();
+  const uint16_t ch = curPos().chapter;
+  const uint32_t ver = flowVersionNow();
+  if (l->removeInPage(ch, pg.start, pg.end, ver) == 0) {
+    store::Bookmark b;
+    b.chapter = ch;
+    b.offset = pg.start;
+    b.flowVersion = ver;
+    b.permille = bookPermille();
+    chapterLabel(b.label, sizeof b.label);
+    pageSnippet(b.snippet, sizeof b.snippet);
+    if (!l->add(b)) return Status::NoMemory;
+    added = true;
+  }
+  return store::saveBookmarks(ctx_.sd, id_, *l);
+}
+
+// Marcador da mesma versão do fluxo: a página que o contém; de outra versão (EPUB reconvertido): o começo do
+// capítulo, como o progress.txt.
+Status ReaderScreen::goToMark(const store::Bookmark& b) {
+  const uint32_t off = store::BookmarkList::effectiveOffset(b, flowVersionNow());
+  return goToPosition(kind_ == Kind::Epub ? b.chapter : 0, off);
+}
+
+Status ReaderScreen::addBookmark(bool& already) {
+  already = false;
+  if (!session_) return Status::NotFound;
+  if (menuOpen_ || tocOpen_ || marksOpen_) {
+    const Status st = redraw();
+    if (st != Status::Ok) return st;
+  }
+  if (pageMarked()) {
+    already = true;
+    return Status::Ok;
+  }
+  bool added = false;
+  return toggleMark(added);
+}
+
+Status ReaderScreen::loadBookmarkList(store::BookmarkList& out) {
+  if (!session_) return Status::NotFound;
+  return store::loadBookmarks(ctx_.sd, id_, out);
+}
+
+Status ReaderScreen::goToBookmark(uint8_t index) {
+  if (!session_) return Status::NotFound;
+  std::unique_ptr<store::BookmarkList> l(new (std::nothrow) store::BookmarkList);
+  if (!l) return Status::NoMemory;
+  const Status ls = store::loadBookmarks(ctx_.sd, id_, *l);
+  if (ls != Status::Ok) return ls == Status::Corrupt ? Status::NotFound : ls;
+  if (index >= l->count) return Status::NotFound;
+  const store::Bookmark b = l->items[index];
+  l.reset();
+  closeOverlays();
+  return goToMark(b);
+}
+
+Status ReaderScreen::deleteBookmark(uint8_t index) {
+  if (!session_) return Status::NotFound;
+  std::unique_ptr<store::BookmarkList> l(new (std::nothrow) store::BookmarkList);
+  if (!l) return Status::NoMemory;
+  const Status ls = store::loadBookmarks(ctx_.sd, id_, *l);
+  if (ls != Status::Ok) return ls == Status::Corrupt ? Status::NotFound : ls;
+  if (index >= l->count) return Status::NotFound;
+  l->removeAt(index);
+  const Status st = store::saveBookmarks(ctx_.sd, id_, *l);
+  if (marksOpen_) {  // a tela de marcadores aberta mostra a lista de antes: recarrega
+    marks_.enter(id_);
+  }
+  return st;
 }
 
 Status ReaderScreen::autoTurnStep() {
