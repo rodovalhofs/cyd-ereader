@@ -164,7 +164,7 @@ constexpr const char* kSecDisplay = "Tela";
 constexpr const char* kSecTouch = "Toque";
 constexpr const char* kSecSd = "Cartão SD";
 constexpr const char* kSecHeap = "Heap";
-constexpr const char* kSecTimes = "Tempos (ms)";
+constexpr const char* kSecTimes = "Tempos";
 constexpr const char* kSecEnergy = "Energia";
 constexpr const char* kSecAutoTurn = "Virada automática";
 
@@ -192,7 +192,7 @@ constexpr const char* kLblTurn = "Virada";
 constexpr const char* kLblLayout = "Layout";
 constexpr const char* kLblDraw = "Desenho";
 constexpr const char* kLblSend = "Envio";
-constexpr const char* kLblStatsHdr = "últ / p95 / máx";
+constexpr const char* kLblStatsHdr = "ms: últ / p95 / máx";
 constexpr const char* kLblBacklight = "Backlight";
 constexpr const char* kLblPowerState = "Estado";
 constexpr const char* kLblAdc = "ADC GPIO35";

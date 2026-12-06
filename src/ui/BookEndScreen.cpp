@@ -1,5 +1,6 @@
 #include "ui/BookEndScreen.h"
 
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -73,14 +74,25 @@ void BookEndScreen::draw() {
   drawBackdrop(g, Rect{0, kHeaderH, kScreenW, int16_t(kButtonsY - kHeaderH)});
   drawCard(g, kCard);
 
-  int16_t tx = int16_t(kCard.x + 8), tw = int16_t(kCard.w - 16);
+  g.fillRect(kCover.x, kCover.y, kCover.w, kCover.h, p.rowAlt);
   if (hasCover_) {
-    g.fillRect(kCover.x, kCover.y, kCover.w, kCover.h, p.rowAlt);
     drawCover(g, ctx_.sd, reader_.bookId(), kCover.x, kCover.y, kCover.w, kCover.h);
-    g.drawRect(kCover.x - 1, kCover.y - 1, kCover.w + 2, kCover.h + 2, p.panelBorder);
-    tx = int16_t(kCover.x + kCover.w + 8);
-    tw = int16_t(kCard.x + kCard.w - 8 - tx);
+  } else {
+    // Sem capa (TXT ou EPUB sem imagem): capa genérica no mesmo lugar (o ícone de livro da biblioteca e o
+    // formato), para o cartão não ficar com um vazio e o layout ser o mesmo para qualquer livro.
+    drawBookIcon(g, int16_t(kCover.x + (kCover.w - 24) / 2), int16_t(kCover.y + kCover.h / 2 - 22), p.rowAlt);
+    const char* dot = strrchr(reader_.path(), '.');
+    char ext[8] = {0};
+    for (uint8_t i = 0; dot && dot[i + 1] && i + 1 < sizeof ext; ++i) ext[i] = char(toupper(uint8_t(dot[i + 1])));
+    g.setFont(uiFontSmall());
+    g.setTextColor(p.muted, p.rowAlt);
+    g.setTextDatum(lgfx::textdatum_t::top_center);
+    g.drawString(ext, kCover.x + kCover.w / 2, kCover.y + kCover.h / 2 + 8);
+    g.setTextDatum(lgfx::textdatum_t::top_left);
   }
+  g.drawRect(kCover.x - 1, kCover.y - 1, kCover.w + 2, kCover.h + 2, p.panelBorder);
+  const int16_t tx = int16_t(kCover.x + kCover.w + 8);
+  const int16_t tw = int16_t(kCard.x + kCard.w - 8 - tx);
   const int16_t lh = int16_t(uiLineHeight() + 2);
   char title[96];
   reader_.bookTitle(title, sizeof title);
