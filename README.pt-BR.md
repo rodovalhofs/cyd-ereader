@@ -10,8 +10,8 @@
 [English](README.md) | **Português**
 
 > [!WARNING]
-> **Em desenvolvimento (antes da 1.0).** A leitura de TXT e de EPUB já funciona. Catálogos pelo Wi-Fi
-> estão a caminho: veja o [roteiro](#roteiro).
+> **Em desenvolvimento (antes da 1.0).** A leitura de TXT e de EPUB já funciona. O Wi-Fi (catálogos OPDS e
+> envio de livros pelo celular ou computador) chega na 0.6.0: veja o [roteiro](#roteiro).
 
 O cyd-ereader transforma uma placa ESP32 barata com tela sensível ao toque de 2,8" num aparelho só para
 leitura. A biblioteca fica no microSD, as páginas viram na hora e o aparelho lembra onde você parou em
@@ -41,8 +41,18 @@ cada livro.
 - **Configurações no aparelho**: leitura, aparência, brilho, tempos de energia e informações do sistema.
 - **Economia de bateria.** A tela escurece e o aparelho dorme sozinho; um toque o acorda na mesma página.
   **Desligar** o põe para dormir até você apertar BOOT ou RST.
+- **Wi-Fi configurado no aparelho** (0.6.0): escolha a rede numa lista com a força do sinal, digite a senha
+  num teclado na tela com acentos e símbolos, e até três redes ficam salvas. O rádio só fica ligado enquanto
+  você usa o Wi-Fi; ao sair, o aparelho reinicia e volta para onde você estava.
+- **Catálogos OPDS** (0.6.0): navegue pelo Project Gutenberg (em português e completo) ou pelos seus
+  catálogos (o calibre, por exemplo) listados em `/.cyd/catalogs.txt`, busque, veja o resumo e o tamanho e
+  baixe o livro direto para `/books/Downloads`, com barra de progresso. O HTTPS é sempre verificado. Veja
+  [docs/opds.md](docs/opds.md).
+- **Envio de livros pelo Wi-Fi** (0.6.0): "Receber livros por Wi-Fi" mostra um endereço (e um QR code) para
+  abrir em qualquer celular ou computador na mesma rede; arraste arquivos `.txt` e `.epub` para a página,
+  escolha a coleção e eles vão direto para o microSD. Sem aplicativo e sem internet.
 - **Atualização pela USB**, sem apertar BOOT/RST depois da primeira instalação.
-- **Conversor no PC** (chega na 0.6.0): prepara EPUB e TXT para o aparelho em lote.
+- **Conversor no PC** (chega na 0.5.0): prepara EPUB e TXT para o aparelho em lote.
 
 ## Temas
 
@@ -57,6 +67,7 @@ Os estilos são inspirados nesses sistemas; nenhum logotipo ou recurso oficial �
 | **ESP32-2432S028 "CYD2USB"** | A versão com **duas portas USB** (micro-USB e USB-C), tela de 240 × 320, toque resistivo |
 | **Cartão microSD** | FAT32, até 32 GB |
 | **Cabo USB com dados** | Cabo USB-C ↔ USB-C não funciona nesta placa; use USB-A ↔ USB-C ou micro-USB |
+| **Wi-Fi de 2,4 GHz** (opcional) | Para os catálogos e o envio pelo Wi-Fi (WPA2 ou aberta; o ESP32 não tem 5 GHz) |
 
 ## Instalação
 
@@ -69,7 +80,7 @@ Ou instale à mão:
 
    ```sh
    pip install esptool
-   esptool --chip esp32 --port COM5 write-flash 0x0 cyd-ereader-0.4.0.bin
+   esptool --chip esp32 --port COM5 write-flash 0x0 cyd-ereader-0.6.0.bin
    ```
 
    No Linux e no macOS a porta é algo como `/dev/ttyUSB0`. Se não conectar, segure **BOOT**, toque em
@@ -85,8 +96,9 @@ Ou instale à mão:
 
 4. Coloque o cartão e ligue a placa. No primeiro boot, o aparelho pede a calibração do toque.
 
-> Você também pode enviar livros para o aparelho pela USB, pelo navegador:
-> https://rodovalhofs.github.io/cyd-ereader/send.html (firmware 0.3.0 ou mais novo, Chrome ou Edge).
+> Você também pode enviar livros para o aparelho pelo navegador: pela USB em
+> https://rodovalhofs.github.io/cyd-ereader/send.html (firmware 0.3.0 ou mais novo, Chrome ou Edge), ou
+> pelo Wi-Fi com **Menu > Receber livros por Wi-Fi** (firmware 0.6.0 ou mais novo, qualquer navegador).
 
 ## Roteiro
 
@@ -95,9 +107,9 @@ Ou instale à mão:
 - [x] **0.3.0**: configurações, 5 tamanhos de fonte, brilho (manual e automático), 7 temas, cores de
   leitura claro/sépia/escuro, dormir e desligar
 - [x] **0.4.0**: EPUB 2 e 3 (sem DRM), sumário, hifenização em português, capas na biblioteca
-- [ ] **0.5.0**: Wi-Fi, catálogos OPDS (Project Gutenberg e outros), envio de livros pelo celular via
-  Wi-Fi
-- [ ] **0.6.0**: conversor no PC
+- [ ] **0.5.0**: conversor no PC
+- [x] **0.6.0**: Wi-Fi, catálogos OPDS (Project Gutenberg e outros), envio de livros pelo celular ou
+  computador via Wi-Fi
 - [ ] **0.7.0**: marcadores, barra de status com relógio e bateria, ordenação da biblioteca
 - [ ] **1.0.0**: instalador pelo navegador, guia de uso, binários prontos para gravar
 

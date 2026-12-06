@@ -26,7 +26,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,500..600;1,7..72,500&amp;family=Roboto:wght@400;500;700&amp;display=swap">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0..1,0&amp;icon_names=arrow_back,arrow_forward,auto_stories,bedtime,block,bolt,brightness_6,brightness_auto,cancel,check_circle,close,code,collections_bookmark,construction,contrast,dark_mode,description,desktop_windows,do_not_disturb_on,error,explore_off,format_size,home,info,install_desktop,library_books,license,light_mode,link_off,lock,memory,menu,menu_book,new_releases,palette,restart_alt,send,sync,terminal,touch_app,translate,upload,upload_file,usb,usb_off,warning&amp;display=block">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0..1,0&amp;icon_names=arrow_back,arrow_forward,auto_stories,bedtime,block,bolt,brightness_6,brightness_auto,cancel,check_circle,close,code,collections_bookmark,construction,contrast,dark_mode,description,desktop_windows,do_not_disturb_on,error,explore_off,format_size,home,info,install_desktop,library_books,license,light_mode,link_off,lock,memory,menu,menu_book,new_releases,palette,restart_alt,send,sync,terminal,touch_app,translate,upload,upload_file,usb,usb_off,warning,wifi&amp;display=block">
   <link rel="stylesheet" href="assets/css/tokens.css">
   <link rel="stylesheet" href="assets/css/md3.css">
   <link rel="stylesheet" href="assets/css/site.css">
@@ -85,7 +85,7 @@
           <div class="stack">
             <div class="md-card md-card--outlined stack stack--s">
               <h2 class="md-title-medium"><span class="msr" aria-hidden="true" translate="no">collections_bookmark</span> <span data-i18n="guide.libTitle">Library</span></h2>
-              <p class="md-body-medium" data-i18n-html="guide.lib">Tap a book to open it and a collection (folder) to enter it. "Subir" goes up a level and "Menu" opens Settings, Diagnostics, Sleep and Power off.</p>
+              <p class="md-body-medium" data-i18n-html="guide.lib">Tap a book to open it and a collection (folder) to enter it. "Subir" goes up a level and "Menu" opens the catalogs, receiving books over Wi-Fi, Settings, Diagnostics, Sleep and Power off.</p>
             </div>
             <div class="md-card md-card--outlined stack stack--s">
               <h2 class="md-title-medium"><span class="msr" aria-hidden="true" translate="no">palette</span> <span data-i18n="guide.lookTitle">Colors and themes</span></h2>
@@ -104,6 +104,27 @@
               <h2 class="md-title-medium"><span class="msr" aria-hidden="true" translate="no">restart_alt</span> <span data-i18n="guide.calTitle">Touch feels off?</span></h2>
               <p class="md-body-medium" data-i18n-html="guide.cal">Recalibrate in "Ajustes" › "Sistema" › "Recalibrar o toque", or keep a finger on the screen while powering on.</p>
             </div>
+          </div>
+        </div>
+
+        <h2 class="md-headline-small" id="wifi-title" data-i18n="guide.wifiH">Wi-Fi (firmware 0.6.0)</h2>
+        <p class="md-body-medium lead" data-i18n="guide.wifiLead">The radio is only on while you use these screens. Leaving them restarts the device back to the library or to the page you were reading.</p>
+        <div class="grid-2">
+          <div class="md-card md-card--outlined stack stack--s">
+            <h3 class="md-title-medium"><span class="msr" aria-hidden="true" translate="no">wifi</span> <span data-i18n="guide.netTitle">Connecting</span></h3>
+            <p class="md-body-medium" data-i18n-html="guide.net">Pick your network in the list (signal bars, a padlock on protected ones) and type the password on the on-screen keyboard ("Mostrar" shows it). Up to three networks are remembered and joined automatically; "Salvas" › "Esquecer" removes one. Only 2.4 GHz networks work.</p>
+          </div>
+          <div class="md-card md-card--outlined stack stack--s">
+            <h3 class="md-title-medium"><span class="msr" aria-hidden="true" translate="no">library_books</span> <span data-i18n="guide.catTitle">Catalogs</span></h3>
+            <p class="md-body-medium" data-i18n-html="guide.cat">"Menu" › "Catálogos" lists Project Gutenberg (Portuguese and full) and the catalogs in <code>/.cyd/catalogs.txt</code>. Browse, search, open a book for its summary and size, and tap "Baixar": it goes to <code>/books/Downloads</code>. "Ler agora" opens it right away.</p>
+          </div>
+          <div class="md-card md-card--outlined stack stack--s">
+            <h3 class="md-title-medium"><span class="msr" aria-hidden="true" translate="no">upload</span> <span data-i18n="guide.recvTitle">Receive books over Wi-Fi</span></h3>
+            <p class="md-body-medium" data-i18n-html="guide.recv">"Menu" › "Receber livros por Wi-Fi" shows an address and a QR code. Open it on a phone or computer on the same network, drop <code>.txt</code> or <code>.epub</code> files and choose a collection. Tap "Concluir" when you are done.</p>
+          </div>
+          <div class="md-card md-card--outlined stack stack--s">
+            <h3 class="md-title-medium"><span class="msr" aria-hidden="true" translate="no">lock</span> <span data-i18n="guide.privTitle">Privacy</span></h3>
+            <p class="md-body-medium" data-i18n-html="guide.priv">The Wi-Fi password stays in the board's internal memory, never on the card. Catalogs are reached directly over verified HTTPS, and the receiving page only works on your local network and only writes to <code>/books</code>.</p>
           </div>
         </div>
       </div>
