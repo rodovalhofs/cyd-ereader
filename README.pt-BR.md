@@ -86,7 +86,7 @@ Ou instale à mão:
 
    ```sh
    pip install esptool
-   esptool --chip esp32 --port COM5 write-flash 0x0 cyd-ereader-0.7.0.bin
+   esptool --chip esp32 --port COM5 write-flash 0x0 cyd-ereader-0.7.1.bin
    ```
 
    No Linux e no macOS a porta é algo como `/dev/ttyUSB0`. Se não conectar, segure **BOOT**, toque em

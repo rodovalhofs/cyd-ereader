@@ -85,6 +85,11 @@ void App::setup() {
   power_.begin();
   pinMode(board::kTouchIrq, INPUT);
   const hal::WakeCause wake = power_.wakeCause(resume_, hasResume_);
+  if (hasResume_) {
+    Serial.printf("SONO volta id=%08lx%08lx cap=%u off=%lu len=%u caminho=\"%s\"\n",
+                  (unsigned long)(resume_.bookId >> 32), (unsigned long)resume_.bookId, unsigned(resume_.chapter),
+                  (unsigned long)resume_.offset, unsigned(strlen(resume_.path)), resume_.path);
+  }
   // Volta da Rede (esp_restart no outro app): biblioteca na mesma coleção, o livro aberto ou o recém-baixado.
   hasIntent_ = hal::takeRestartIntent(intent_);
   if (hasIntent_) {
