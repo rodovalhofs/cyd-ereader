@@ -49,6 +49,8 @@ constexpr Rect kBtnSmaller{8, kRow2, 48, 40};
 constexpr Rect kBtnBigger{116, kRow2, 48, 40};
 constexpr Rect kBtnColors{168, kRow2, 64, 40};
 constexpr Rect kBtnContinue{8, kRow3, 224, 40};
+constexpr Rect kBtnContinueHalf{8, kRow3, 108, 40};  // EPUB: Continuar | Sumário
+constexpr Rect kBtnToc{124, kRow3, 108, 40};
 constexpr Rect kBtnLibrary{8, kRow4, 108, 40};
 constexpr Rect kBtnSettings{124, kRow4, 108, 40};
 constexpr Rect kBtnSleep{8, kRow5, 108, 40};
@@ -68,7 +70,8 @@ uint32_t usToMs(uint32_t us) { return (us + 500) / 1000; }
 
 }  // namespace
 
-ReaderScreen::ReaderScreen(UiContext& ctx) : ctx_(ctx), renderer_(ctx.display, ctx.readingFont) {}
+ReaderScreen::ReaderScreen(UiContext& ctx)
+    : ctx_(ctx), renderer_(ctx.display, ctx.readingFont), epub_(ctx.sd), toc_(ctx, epub_) {}
 
 void ReaderScreen::buildParams() {
   const store::Settings& s = ctx_.settings;
@@ -87,7 +90,7 @@ void ReaderScreen::buildParams() {
 
 uint32_t ReaderScreen::offset() const { return session_ ? session_->position().offset : 0; }
 
-Status ReaderScreen::open(const char* path, bool useOffset, uint32_t offset, const char** errMsg,
+Status ReaderScreen::open(const char* path, bool useOffset, reader::Position pos, const char** errMsg,
                           bool refuseProblem, OpenMode mode) {
   close();
   releaseThemeResources();  // a leitura não usa imagens do tema: a RAM dos ícones volta para o livro
@@ -95,50 +98,113 @@ Status ReaderScreen::open(const char* path, bool useOffset, uint32_t offset, con
   err_ = nullptr;
   bench_ = mode == OpenMode::Bench;
   openTimes_ = OpenTimes{};
+  tocOpen_ = false;
+  overlayDirty_ = false;
+  noticeUntilMs_ = 0;
 #if !CYD_PERF_LEGACY
   s_pageText.invalidate();  // outro livro pode ter uma página com os mesmos deslocamentos
 #endif
   const uint32_t tOpen = micros();
-  auto fail = [&](Status st, const char* msg) {
+  const char* msg = nullptr;
+  Status st = Status::Ok;
+  const library::BookFormat fmt = library::formatFromName(path);
+  if (!ctx_.readingFont.loaded()) {
+    st = Status::NotFound;
+    msg = str::kErrFontMissing;
+  } else if (strlen(path) >= sizeof path_) {
+    st = Status::Unsupported;
+    msg = str::kErrOpenFile;
+  } else if (fmt == library::BookFormat::Txt) {
+    st = openTxt(path, useOffset, pos, refuseProblem, mode, msg);
+  } else if (fmt == library::BookFormat::Epub) {
+    st = openEpub(path, useOffset, pos, refuseProblem, msg);
+  } else {
+    st = Status::Unsupported;
+    msg = str::kErrUnsupported;
+  }
+  if (st != Status::Ok) {
     err_ = msg;
     if (errMsg) *errMsg = msg;
     session_.reset();
+    src_ = nullptr;
     flow_.reset();
     file_.reset();
+    epub_.close();
+    kind_ = Kind::None;
     ctx_.nvs.clearBootGuard();
     log_w("abrir '%s' falhou: status=%u", path, unsigned(st));
     return st;
-  };
+  }
 
-  if (!ctx_.readingFont.loaded()) return fail(Status::NotFound, str::kErrFontMissing);
-  if (library::formatFromName(path) != library::BookFormat::Txt) return fail(Status::Unsupported, str::kErrUnsupported);
-  if (strlen(path) >= sizeof path_) return fail(Status::Unsupported, str::kErrOpenFile);
+  strcpy(path_, path);
+  saver_ = reader::ProgressSaver();
+  turnGate_.reset();
+  menuOpen_ = false;
+  const bool writeLast = mode == OpenMode::Normal;  // bancada e restauração não mexem no last.txt
+  if (kLegacy && writeLast) saveLastBook();  // fase 1: gravava antes da 1ª página
+  overlayDirty_ = false;
+  st = renderCurrent(openTimes_.first);
+  if (st != Status::Ok) {
+    path_[0] = '\0';
+    err_ = str::kErrReadSd;
+    if (errMsg) *errMsg = err_;
+    close();
+    return st;
+  }
+  drawNotice();
+  if (!bench_) {
+    pageShown();
+    if (mode == OpenMode::Restore) saver_.markSaved();  // a posição é a que acabou de ser gravada
+  }
+  if (!kLegacy && writeLast) saveLastBook();  // depois da 1ª página: o usuário não espera por isso
+  openTimes_.totalUs = micros() - tOpen;
+  log_i("aberto '%s' cap=%u off=%lu", path_, unsigned(curPos().chapter), (unsigned long)curPos().offset);
+  return Status::Ok;
+}
 
+// Começo do arquivo (4 KB) lido UMA vez em s_flowBuf: serve ao BookId (e, no TXT, à detecção de
+// codificação/parágrafo e à 1ª janela do TxtFlow — issue #3).
+static Status readPrefix(store::File& f, size_t& prefix) {
+  const uint32_t size = f.size();
+  const size_t want = size < sizeof s_flowBuf ? size : sizeof s_flowBuf;
+  prefix = 0;
+  if (!f.seek(0)) return Status::IoError;
+  while (prefix < want) {
+    const int32_t r = f.read(s_flowBuf + prefix, want - prefix);
+    if (r < 0) return Status::IoError;
+    if (r == 0) break;
+    prefix += size_t(r);
+  }
+  return Status::Ok;
+}
+
+Status ReaderScreen::openTxt(const char* path, bool useOffset, reader::Position pos, bool refuseProblem,
+                             OpenMode mode, const char*& msg) {
+  (void)mode;
+  kind_ = Kind::Txt;
   uint32_t t0 = micros();
   file_ = ctx_.sd.open(path, store::OpenMode::Read);
-  if (!file_) return fail(ctx_.sd.exists(path) ? Status::IoError : Status::NotFound, str::kErrOpenFile);
+  if (!file_) {
+    msg = str::kErrOpenFile;
+    return ctx_.sd.exists(path) ? Status::IoError : Status::NotFound;
+  }
   const uint32_t size = file_->size();
-  if (size == 0) return fail(Status::Empty, str::kErrEmptyFile);
-
-  // Começo do arquivo (4 KB) lido UMA vez no buffer do fluxo (ainda livre): serve ao BookId, à detecção
-  // de codificação/parágrafo e vira a 1ª janela do TxtFlow (issue #3).
+  if (size == 0) {
+    msg = str::kErrEmptyFile;
+    return Status::Empty;
+  }
   size_t prefix = 0;
   Status st = Status::Ok;
   if (kLegacy) {
     st = store::computeBookId(*file_, id_);
   } else {
-    const size_t want = size < sizeof s_flowBuf ? size : sizeof s_flowBuf;
-    bool ioErr = !file_->seek(0);
-    while (!ioErr && prefix < want) {
-      const int32_t r = file_->read(s_flowBuf + prefix, want - prefix);
-      if (r < 0) ioErr = true;
-      if (r <= 0) break;
-      prefix += size_t(r);
-    }
-    if (ioErr) st = Status::IoError;
-    else id_ = store::bookIdFromPrefix(s_flowBuf, prefix, size);
+    st = readPrefix(*file_, prefix);
+    if (st == Status::Ok) id_ = store::bookIdFromPrefix(s_flowBuf, prefix, size);
   }
-  if (st != Status::Ok) return fail(st, str::kErrReadSd);
+  if (st != Status::Ok) {
+    msg = str::kErrReadSd;
+    return st;
+  }
   openTimes_.idUs = micros() - t0;
 
   // Progresso salvo (posição e marca de livro problemático, RNF-08).
@@ -146,7 +212,10 @@ Status ReaderScreen::open(const char* path, bool useOffset, uint32_t offset, con
   store::BookProgress prog{};
   const bool haveProg = store::loadProgress(ctx_.sd, id_, prog) == Status::Ok;
   problem_ = haveProg && prog.problem;
-  if (problem_ && refuseProblem) return fail(Status::Unsupported, str::kProblemText);
+  if (problem_ && refuseProblem) {
+    msg = str::kProblemText;
+    return Status::Unsupported;
+  }
 
   store::BookMeta meta{};
   const bool haveMeta = store::loadMeta(ctx_.sd, id_, meta) == Status::Ok &&
@@ -180,7 +249,10 @@ Status ReaderScreen::open(const char* path, bool useOffset, uint32_t offset, con
       meta.paragraphMode = uint8_t(flow::detectParagraphMode(sample, n));
     }
     if (sample != s_flowBuf) free(sample);
-    if (ioErr) return fail(Status::IoError, str::kErrReadSd);
+    if (ioErr) {
+      msg = str::kErrReadSd;
+      return Status::IoError;
+    }
     if (store::saveMeta(ctx_.sd, id_, meta) != Status::Ok) log_w("meta.txt nao gravado");
     openTimes_.detectUs = micros() - t0;
   }
@@ -188,13 +260,15 @@ Status ReaderScreen::open(const char* path, bool useOffset, uint32_t offset, con
   // min(tamanho, 4 KB) = toda a capacidade do buffer ou o arquivo inteiro).
   const size_t preloaded = kLegacy ? 0 : prefix;
 
-  uint32_t startAt = useOffset ? offset : (haveProg ? prog.offset : 0);
+  uint32_t startAt = useOffset ? pos.offset : (haveProg ? prog.offset : 0);
   if (startAt >= size) startAt = 0;
 
   flow_.emplace(*file_, meta.encoding, flow::ParagraphMode(meta.paragraphMode), s_flowBuf, sizeof s_flowBuf,
                 preloaded);
+  src_ = &*flow_;
+  hyph_ = hyphen::LiangHyphenator(hyphen::patternsForLanguage("pt"));  // TXT não declara idioma: português
   buildParams();
-  session_.emplace(*flow_, ctx_.readingFont.metrics(), params_, hyph_);
+  session_.emplace(*src_, ctx_.readingFont.metrics(), params_, hyph_);
   noteLayout();
 
   t0 = micros();
@@ -205,30 +279,251 @@ Status ReaderScreen::open(const char* path, bool useOffset, uint32_t offset, con
   st = session_->openAt(startAt);
   if (st != Status::Ok && st != Status::Empty && st != Status::IoError && startAt != 0) st = session_->openAt(0);
   ft.layoutUs = micros() - t0;
-  if (st == Status::Empty) return fail(st, str::kErrEmptyFile);
-  if (st == Status::IoError) return fail(st, str::kErrReadSd);
-  if (st != Status::Ok) return fail(st, str::kErrOpenFile);
+  if (st == Status::Empty) msg = str::kErrEmptyFile;
+  else if (st == Status::IoError) msg = str::kErrReadSd;
+  else if (st != Status::Ok) msg = str::kErrOpenFile;
+  if (st == Status::Ok)
+    log_i("txt enc=%u par=%u", unsigned(meta.encoding), unsigned(meta.paragraphMode));
+  return st;
+}
 
-  strcpy(path_, path);
-  saver_ = reader::ProgressSaver();
-  turnGate_.reset();
-  menuOpen_ = false;
-  const bool writeLast = mode == OpenMode::Normal;  // bancada e restauração não mexem no last.txt
-  if (kLegacy && writeLast) saveLastBook();  // fase 1: gravava antes da 1ª página
-  st = renderCurrent(ft);
+Status ReaderScreen::openEpub(const char* path, bool useOffset, reader::Position pos, bool refuseProblem,
+                              const char*& msg) {
+  kind_ = Kind::Epub;
+  uint32_t t0 = micros();
+  {
+    std::unique_ptr<store::File> f = ctx_.sd.open(path, store::OpenMode::Read);
+    if (!f) {
+      msg = str::kErrOpenFile;
+      return ctx_.sd.exists(path) ? Status::IoError : Status::NotFound;
+    }
+    const uint32_t size = f->size();
+    if (size == 0) {
+      msg = str::kErrEmptyFile;
+      return Status::Empty;
+    }
+    size_t prefix = 0;
+    if (readPrefix(*f, prefix) != Status::Ok) {
+      msg = str::kErrReadSd;
+      return Status::IoError;
+    }
+    id_ = store::bookIdFromPrefix(s_flowBuf, prefix, size);
+  }
+  openTimes_.idUs = micros() - t0;
+
+  t0 = micros();
+  store::BookProgress prog{};
+  const bool haveProg = store::loadProgress(ctx_.sd, id_, prog) == Status::Ok;
+  problem_ = haveProg && prog.problem;
+  if (problem_ && refuseProblem) {
+    msg = str::kProblemText;
+    return Status::Unsupported;
+  }
+  openTimes_.progUs = micros() - t0;
+
+  // A guarda vem ANTES de analisar o ZIP: um EPUB malformado que derrube o firmware não é reaberto no boot.
+  t0 = micros();
+  ctx_.nvs.setBootGuard(id_);
+  openTimes_.guardUs = micros() - t0;
+
+  const char* emsg = nullptr;
+  Status st = epub_.open(path, id_, &ReaderScreen::onProgress, this, &emsg);
   if (st != Status::Ok) {
-    path_[0] = '\0';
-    return fail(st, str::kErrReadSd);
+    msg = emsg ? emsg : str::kErrEpubInvalid;
+    return st;
   }
-  if (!bench_) {
-    saver_.onPageShown(session_->position(), session_->permille(), millis());
-    if (mode == OpenMode::Restore) saver_.markSaved();  // a posição é a que acabou de ser gravada
+  openTimes_.indexUs = epub_.indexUs();
+  const epub::BookInfo& info = epub_.info();
+  hyph_ = hyphen::LiangHyphenator(hyphen::patternsForLanguage(info.language));  // sem padrões: idioma não suportado
+  buildParams();
+  noteLayout();
+
+  // Posição: a pedida (bancada/restauração/retomada) ou a salva; offset só vale na mesma versão do fluxo.
+  uint16_t ch = 0;
+  uint32_t off = 0;
+  if (useOffset) {
+    ch = pos.chapter;
+    off = pos.offset;
+  } else if (haveProg) {
+    ch = prog.chapter;
+    off = prog.flowVersion == epub::kFlowVersion ? prog.offset : 0;
   }
-  if (!kLegacy && writeLast) saveLastBook();  // depois da 1ª página: o usuário não espera por isso
-  openTimes_.totalUs = micros() - tOpen;
-  log_i("aberto '%s' enc=%u par=%u off=%lu", path_, unsigned(meta.encoding), unsigned(meta.paragraphMode),
-        (unsigned long)session_->position().offset);
+  if (ch >= epub_.chapterCount()) {
+    ch = 0;
+    off = 0;
+  }
+  t0 = micros();
+  uint32_t convUs = 0;
+  st = enterChapter(ch, +1, false, off, &convUs);
+  if (st == Status::End && ch > 0) st = enterChapter(ch - 1, -1, false, 0, &convUs);  // só há capítulos antes
+  openTimes_.first.layoutUs = micros() - t0 - convUs;
+  openTimes_.convUs = convUs;
+  if (st == Status::End) msg = str::kErrNoChapters;
+  else if (st == Status::NoMemory) msg = str::kErrNoMemory;
+  else if (st != Status::Ok) msg = str::kErrReadSd;
+  return st == Status::End ? Status::Corrupt : st;
+}
+
+// ---- EPUB: capítulos --------------------------------------------------------------------------------------
+Status ReaderScreen::enterChapter(int ch, int dir, bool atEnd, flow::Offset off, uint32_t* convUs) {
+  skipped_ = -1;
+  skippedTooLarge_ = false;
+  const int n = epub_.chapterCount();
+  for (; ch >= 0 && ch < n; ch += dir) {
+    epub::ChapterIssue issue = epub::ChapterIssue::None;
+    uint32_t cu = 0;
+    Status st = epub_.prepare(uint16_t(ch), issue, &ReaderScreen::onProgress, this, &cu);
+    if (convUs) *convUs += cu;
+    if (st == Status::IoError || st == Status::NoMemory) return st;
+    bool empty = false;
+    if (st == Status::Ok) {
+      session_.reset();  // a sessão referencia o fluxo do capítulo que vai ser fechado
+      src_ = nullptr;
+#if !CYD_PERF_LEGACY
+      s_pageText.invalidate();  // outro capítulo: os mesmos deslocamentos são outro texto
+#endif
+      st = epub_.switchTo(uint16_t(ch));
+      if (st == Status::IoError) return st;
+      if (st == Status::Ok) {
+        empty = epub_.chapterEmpty();
+        if (!empty) {
+          src_ = &epub_.flow();
+          session_.emplace(*src_, ctx_.readingFont.metrics(), params_, hyph_);
+          st = atEnd ? session_->openAtEnd() : session_->openAt(off);
+          if (st != Status::Ok && st != Status::IoError && !atEnd && off != 0) st = session_->openAt(0);
+          if (st == Status::Ok) return Status::Ok;
+          if (st == Status::IoError) return st;
+          if (st == Status::Empty) empty = true;
+        }
+      }
+    }
+    if (!empty && skipped_ < 0) {  // capítulo vazio é pulado em silêncio; indisponível gera o aviso
+      skipped_ = int16_t(ch);
+      skippedTooLarge_ = issue == epub::ChapterIssue::TooLarge;
+    }
+    off = 0;
+  }
+  return Status::End;
+}
+
+Status ReaderScreen::crossChapter(bool forward, TurnTimes& t) {
+  const uint16_t old = epub_.chapter();
+  if (forward ? old + 1 >= epub_.chapterCount() : old == 0) return Status::End;  // 1ª/última página do livro
+  const flow::Offset oldStart = session_->page().start;
+  uint32_t cu = 0;
+  Status st = enterChapter(int(old) + (forward ? 1 : -1), forward ? 1 : -1, !forward, 0, &cu);
+  t.convUs = cu;
+  if (st == Status::Ok) {
+    t.chapter = true;
+    return Status::Ok;
+  }
+  // Nenhum capítulo nessa direção (ou erro): volta à página onde estava.
+  const int16_t skipped = skipped_;
+  const bool tooLarge = skippedTooLarge_;
+  const Status rs = enterChapter(old, +1, false, oldStart, nullptr);
+  skipped_ = skipped;
+  skippedTooLarge_ = tooLarge;
+  if (rs != Status::Ok) return rs == Status::End ? Status::IoError : rs;
+  return st;
+}
+
+Status ReaderScreen::goToChapter(uint16_t ch) {
+  if (kind_ != Kind::Epub || !session_) return Status::NotFound;
+  const uint16_t old = epub_.chapter();
+  const flow::Offset oldStart = session_->page().start;
+  Status st = enterChapter(ch, +1, false, 0, nullptr);
+  if (st == Status::End) {
+    const int16_t skipped = skipped_;
+    const bool tooLarge = skippedTooLarge_;
+    st = enterChapter(old, +1, false, oldStart, nullptr);
+    skipped_ = skipped;
+    skippedTooLarge_ = tooLarge;
+  }
+  if (st != Status::Ok) {
+    err_ = str::kErrReadSd;
+    return st;
+  }
+  anchor_.onPageTurned();
+  TurnTimes t;
+  overlayDirty_ = false;
+  st = renderCurrent(t);
+  if (st != Status::Ok) {
+    err_ = str::kErrReadSd;
+    return st;
+  }
+  drawNotice();
+  if (!bench_) pageShown();
   return Status::Ok;
+}
+
+uint16_t ReaderScreen::bookPermille() const {
+  if (!session_) return 0;
+  if (kind_ == Kind::Epub) {
+    if (session_->page().atEnd && epub_.chapter() + 1 >= epub_.chapterCount()) return 1000;
+    return epub_.permille(session_->page().start);
+  }
+  return session_->permille();
+}
+
+uint8_t ReaderScreen::footerPct() const {
+  if (!session_) return 0;
+  bool atEnd = session_->page().atEnd;
+  if (kind_ == Kind::Epub) atEnd = atEnd && epub_.chapter() + 1 >= epub_.chapterCount();
+  return reader::footerPercent(bookPermille(), atEnd);
+}
+
+reader::Position ReaderScreen::curPos() const {
+  if (!session_) return reader::Position{};
+  return reader::Position{kind_ == Kind::Epub ? epub_.chapter() : uint16_t(0), session_->page().start};
+}
+
+reader::Position ReaderScreen::position() const { return curPos(); }
+
+void ReaderScreen::pageShown() { saver_.onPageShown(curPos(), bookPermille(), millis()); }
+
+void ReaderScreen::onProgress(void* self, const char* label, int pct) {
+  static_cast<ReaderScreen*>(self)->drawProgress(label, pct);
+}
+
+// Tela de progresso (1ª abertura do EPUB, capítulo ainda não convertido): janela no meio da tela.
+void ReaderScreen::drawProgress(const char* label, int pct) {
+  constexpr Rect kBox{16, 104, 208, 112};
+  auto& g = ctx_.display.gfx();
+  const theme::Palette& p = pal();
+  if (!overlayDirty_ || strcmp(progLabel_, label) != 0) {
+    strlcpy(progLabel_, label, sizeof progLabel_);
+    const Rect in = drawWindow(g, kBox, label);
+    g.setFont(uiFontSmall());
+    g.setTextColor(p.muted, p.panel);
+    drawWrapped(g, str::kPreparingHint, in.x + 8, in.y + 8, in.w - 16, 1);
+    overlayDirty_ = true;
+  }
+  const Rect bar{int16_t(kBox.x + 16), int16_t(kBox.y + kBox.h - 26), int16_t(kBox.w - 32), 12};
+  g.drawRect(bar.x, bar.y, bar.w, bar.h, p.panelBorder);
+  if (pct >= 0) {
+    const int16_t w = int16_t((bar.w - 4) * (pct > 100 ? 100 : pct) / 100);
+    g.fillRect(bar.x + 2, bar.y + 2, w, bar.h - 4, p.accent);
+    g.fillRect(bar.x + 2 + w, bar.y + 2, bar.w - 4 - w, bar.h - 4, p.panel);
+  }
+  useUiFont(g);
+}
+
+// Aviso de capítulo pulado: faixa no alto da página por ~2,5 s (tick redesenha a faixa 0 depois).
+void ReaderScreen::drawNotice() {
+  if (skipped_ < 0 || kind_ != Kind::Epub) return;
+  snprintf(notice_, sizeof notice_, skippedTooLarge_ ? str::kChapterTooLargeFmt : str::kChapterSkippedFmt,
+           unsigned(skipped_ + 1));
+  skipped_ = -1;
+  auto& g = ctx_.display.gfx();
+  const theme::Palette& p = pal();
+  g.fillRoundRect(6, 4, 228, 30, 6, p.panel);
+  g.drawRoundRect(6, 4, 228, 30, 6, p.panelBorder);
+  g.setFont(uiFontSmall());
+  g.setTextColor(p.fg, p.panel);
+  drawClipped(g, notice_, 14, 11, 212);
+  useUiFont(g);
+  noticeUntilMs_ = millis() + 2500;
+  if (noticeUntilMs_ == 0) noticeUntilMs_ = 1;
 }
 
 // last.txt (abrir o último livro no boot): só grava se mudou — reabrir o mesmo livro não escreve no cartão.
@@ -248,12 +543,18 @@ void ReaderScreen::saveLastBook() {
 }
 
 void ReaderScreen::close() {
-  if (!session_) return;
+  if (kind_ == Kind::None && !session_) return;
   flushProgress();  // no-op na bancada (o saver nunca fica sujo)
   ctx_.nvs.clearBootGuard();
   session_.reset();
+  src_ = nullptr;
   flow_.reset();
   file_.reset();
+  epub_.close();  // para a tarefa de preparação (nada dela sobrevive ao livro) e libera a memória
+  kind_ = Kind::None;
+  tocOpen_ = false;
+  overlayDirty_ = false;
+  noticeUntilMs_ = 0;
 #if !CYD_PERF_LEGACY
   s_pageText.invalidate();
 #endif
@@ -264,6 +565,7 @@ void ReaderScreen::close() {
 
 Status ReaderScreen::renderCurrent(TurnTimes& t) {
   lastShownMs_ = millis();
+  noticeUntilMs_ = 0;  // a página inteira é redesenhada: o aviso (se houver) some junto
   renderer_.setColors(readingColors(ctx_.settings));
   const layout::Page& page = session_->page();
   const layout::PageText* text = nullptr;
@@ -271,18 +573,18 @@ Status ReaderScreen::renderCurrent(TurnTimes& t) {
   // Página decodificada uma vez; as 8 faixas saem do cache (redraw reaproveita se a página é a mesma).
   if (!s_pageText.matches(page)) {
     const uint32_t t0 = micros();
-    const Status st = layout::buildPageText(*flow_, ctx_.readingFont.metrics(), params_, page, s_pageText);
+    const Status st = layout::buildPageText(*src_, ctx_.readingFont.metrics(), params_, page, s_pageText);
     t.textUs = micros() - t0;
     if (st != Status::Ok) {
       // Erro de E/S: desenha o que der direto do fluxo (a tela não fica com o quadro anterior) e reporta.
       s_pageText.invalidate();
-      renderer_.render(page, nullptr, *flow_, params_, session_->permille());
+      renderer_.render(page, nullptr, *src_, params_, footerPct());
       return st;
     }
   }
   text = &s_pageText;
 #endif
-  const RenderTimes r = renderer_.render(page, text, *flow_, params_, session_->permille());
+  const RenderTimes r = renderer_.render(page, text, *src_, params_, footerPct());
   t.drawUs = r.drawUs;
   t.sendUs = r.sendUs;
   ctx_.metrics.layoutMs.add(usToMs(t.layoutUs + t.textUs));  // t_layout inclui montar o cache da página
@@ -298,16 +600,22 @@ void ReaderScreen::drawCaptureBand(uint8_t k) {
 #if !CYD_PERF_LEGACY
   if (s_pageText.matches(page)) text = &s_pageText;
 #endif
+  if (tocOpen_) {  // sumário: tela inteira desenhada por gfx() (a captura recorta a faixa)
+    toc_.draw();
+    return;
+  }
   renderer_.setColors(readingColors(ctx_.settings));
   // A faixa da página vai para o sprite da faixa 0 (o mesmo buffer da captura); o menu, desenhado por
   // gfx() (sprite virtual da captura), cai por cima, recortado na mesma faixa.
-  renderer_.drawBand(page, text, *flow_, params_, session_->permille(), k, ctx_.display.bandSprite(0));
+  renderer_.drawBand(page, text, *src_, params_, footerPct(), k, ctx_.display.bandSprite(0));
   if (menuOpen_) drawMenu();
 }
 
 Status ReaderScreen::redraw() {
   if (!session_) return Status::NotFound;
   menuOpen_ = false;
+  tocOpen_ = false;
+  overlayDirty_ = false;
   TurnTimes t;
   const Status st = renderCurrent(t);
   if (st != Status::Ok) err_ = str::kErrReadSd;
@@ -317,10 +625,22 @@ Status ReaderScreen::redraw() {
 Status ReaderScreen::step(bool forward, TurnTimes& t) {
   t = TurnTimes{};
   const uint32_t t0 = micros();
-  const Status st = forward ? session_->next() : session_->prev();
+  Status st = forward ? session_->next() : session_->prev();
+  if (st == Status::End && kind_ == Kind::Epub) st = crossChapter(forward, t);  // capítulo seguinte/anterior
   t.layoutUs = micros() - t0;
-  if (st != Status::Ok) return st;  // End (1ª/última página: nada muda) ou erro
-  return renderCurrent(t);
+  if (st != Status::Ok) {
+    if (overlayDirty_ && session_) {  // a tela de progresso cobriu a página e nada mudou: redesenha
+      overlayDirty_ = false;
+      TurnTimes r;
+      renderCurrent(r);
+      drawNotice();
+    }
+    return st;  // End (1ª/última página: nada muda) ou erro
+  }
+  overlayDirty_ = false;
+  st = renderCurrent(t);
+  if (st == Status::Ok) drawNotice();
+  return st;
 }
 
 Status ReaderScreen::turn(bool forward, uint32_t tapMs) {
@@ -328,18 +648,28 @@ Status ReaderScreen::turn(bool forward, uint32_t tapMs) {
   const Status st = step(forward, t);
   if (st != Status::Ok) return st;
   ctx_.metrics.turn.add(millis() - tapMs);
-  if (!bench_) saver_.onPageShown(session_->position(), session_->permille(), millis());
+  if (!bench_) pageShown();
   return Status::Ok;
 }
 
 Status ReaderScreen::benchTurn(bool forward, TurnTimes& out) {
   if (!session_) return Status::NotFound;
   // A bancada tem as próprias estatísticas (não mistura com o M-02 do toque) e não grava o progresso.
-  return step(forward, out);
+  const Status st = step(forward, out);
+  if (kind_ == Kind::Epub) epub_.prefetchTick();  // como na leitura: a tarefa prepara o capítulo seguinte
+  return st;
 }
 
 Nav ReaderScreen::onTap(int16_t x, int16_t y, uint32_t tapMs) {
   if (!session_) return Nav::Library;
+  if (tocOpen_) {
+    const int r = toc_.onTap(x, y);
+    if (r == TocView::kNone) return Nav::None;
+    tocOpen_ = false;
+    if (r == TocView::kClose) return redraw() == Status::Ok ? Nav::None : Nav::CardError;
+    const Status st = goToChapter(uint16_t(r));
+    return st == Status::Ok ? Nav::None : Nav::CardError;
+  }
   if (menuOpen_) return menuTap(x, y);
   const reader::TapZone zone = reader::classifyTap(x, y, hal::CydDisplay::kW, hal::CydDisplay::kH);
   if (zone == reader::TapZone::Menu) {
@@ -374,7 +704,7 @@ Status ReaderScreen::relayout(uint16_t maxY) {
 #if !CYD_PERF_LEGACY
   s_pageText.invalidate();  // mesmos deslocamentos, outras quebras de linha
 #endif
-  session_.emplace(*flow_, ctx_.readingFont.metrics(), params_, hyph_);
+  session_.emplace(*src_, ctx_.readingFont.metrics(), params_, hyph_);
   noteLayout();
   Status st = session_->openAt(at);
   if (st != Status::Ok && st != Status::IoError) st = session_->openAt(0);
@@ -390,16 +720,16 @@ Status ReaderScreen::relayout(uint16_t maxY) {
     renderer_.setColors(readingColors(ctx_.settings));
     const layout::PageText* text = nullptr;
 #if !CYD_PERF_LEGACY
-    if (layout::buildPageText(*flow_, ctx_.readingFont.metrics(), params_, session_->page(), s_pageText) ==
+    if (layout::buildPageText(*src_, ctx_.readingFont.metrics(), params_, session_->page(), s_pageText) ==
         Status::Ok)
       text = &s_pageText;
     else
       s_pageText.invalidate();
 #endif
-    renderer_.render(session_->page(), text, *flow_, params_, session_->permille(), maxY);
+    renderer_.render(session_->page(), text, *src_, params_, footerPct(), maxY);
   }
   if (st != Status::Ok) err_ = str::kErrReadSd;
-  if (!bench_ && st == Status::Ok) saver_.onPageShown(session_->position(), session_->permille(), millis());
+  if (!bench_ && st == Status::Ok) pageShown();
   return st;
 }
 
@@ -460,7 +790,12 @@ void ReaderScreen::drawMenu() {
   drawTitleBar(g, kSheetTitle, str::kMenuTitle);
   drawMenuBright();
   drawMenuSize();
-  drawButtonOn(g, kBtnContinue, str::kMenuContinue, p.panel);
+  if (kind_ == Kind::Epub) {
+    drawButtonOn(g, kBtnContinueHalf, str::kMenuContinueShort, p.panel);
+    drawButtonOn(g, kBtnToc, str::kMenuToc, p.panel);
+  } else {
+    drawButtonOn(g, kBtnContinue, str::kMenuContinue, p.panel);
+  }
   drawButtonOn(g, kBtnLibrary, str::kMenuLibraryShort, p.panel);
   drawButtonOn(g, kBtnSettings, str::kMenuSettings, p.panel);
   drawButtonOn(g, kBtnSleep, str::kMenuSleep, p.panel);
@@ -476,6 +811,17 @@ Nav ReaderScreen::closeMenu() {
 }
 
 Nav ReaderScreen::menuTap(int16_t x, int16_t y) {
+  if (kind_ == Kind::Epub && kBtnToc.contains(x, y)) {
+    menuOpen_ = false;
+    if (ctx_.settingsDirty) ctx_.changes |= chg::kSave;
+    tocOpen_ = true;
+    if (toc_.enter() != Status::Ok) {
+      tocOpen_ = false;
+      err_ = str::kErrReadSd;
+      return Nav::CardError;
+    }
+    return Nav::None;
+  }
   if (y < kSheetY || kBtnContinue.contains(x, y)) return closeMenu();
   if (kBrightSlider.contains(x, y)) {
     ctx_.settings.brightness = sliderValue(kBrightSlider, x) < 5 ? 5 : sliderValue(kBrightSlider, x);
@@ -502,7 +848,7 @@ Nav ReaderScreen::menuTap(int16_t x, int16_t y) {
 #if !CYD_PERF_LEGACY
     if (s_pageText.matches(session_->page())) text = &s_pageText;
 #endif
-    renderer_.render(session_->page(), text, *flow_, params_, session_->permille(), kSheetY);
+    renderer_.render(session_->page(), text, *src_, params_, footerPct(), kSheetY);
     drawMenuSize();
     return Nav::None;
   }
@@ -529,7 +875,9 @@ Nav ReaderScreen::menuTap(int16_t x, int16_t y) {
 void ReaderScreen::saveProgressNow() {
   const reader::Position p = saver_.pending();
   // problem_ preservado: gravar a posição não pode apagar a marca de livro problemático (RNF-08).
-  store::BookProgress prog{p.chapter, p.offset, saver_.pendingPermille(), 0, problem_};
+  // EPUB: o offset vale no fluxo desta versão (outra versão do conversor -> início do capítulo).
+  const uint32_t flowVersion = kind_ == Kind::Epub ? epub::kFlowVersion : 0;
+  store::BookProgress prog{p.chapter, p.offset, saver_.pendingPermille(), flowVersion, problem_};
   if (store::saveProgress(ctx_.sd, id_, prog) == Status::Ok) {
     saver_.markSaved();
   } else {
@@ -544,8 +892,21 @@ void ReaderScreen::tick(uint32_t nowMs, bool idle) {
     saveProgressNow();
     return;  // uma tarefa de cartão por laço
   }
-  if (!idle || menuOpen_ || nowMs - lastShownMs_ < kBackPrefetchDelayMs) return;
-  if (session_->historySize() >= kBackPrefetchPages) return;
+  if (noticeUntilMs_ && idle && int32_t(nowMs - noticeUntilMs_) >= 0 && !menuOpen_ && !tocOpen_) {
+    noticeUntilMs_ = 0;  // apaga o aviso: redesenha só a faixa de cima
+    const layout::PageText* text = nullptr;
+#if !CYD_PERF_LEGACY
+    if (s_pageText.matches(session_->page())) text = &s_pageText;
+#endif
+    renderer_.setColors(readingColors(ctx_.settings));
+    renderer_.render(session_->page(), text, *src_, params_, footerPct(), 40);
+    return;
+  }
+  if (!idle || menuOpen_ || tocOpen_ || nowMs - lastShownMs_ < kBackPrefetchDelayMs) return;
+  if (session_->historySize() >= kBackPrefetchPages) {
+    if (kind_ == Kind::Epub) epub_.prefetchTick();  // capítulo seguinte (e o anterior) em segundo plano
+    return;
+  }
   const uint32_t t0 = micros();
   const Status st = session_->extendBack();
   if (st == Status::Ok) {
@@ -566,14 +927,14 @@ Status ReaderScreen::autoTurnStep() {
   Status st = step(true, t);
   if (st == Status::End) {  // fim do livro: volta ao início (§16.7 item 8)
     const uint32_t t0 = micros();
-    st = session_->openAt(0);
+    st = kind_ == Kind::Epub ? enterChapter(0, +1, false, 0, nullptr) : session_->openAt(0);
     t.layoutUs = micros() - t0;
     if (st == Status::Ok) st = renderCurrent(t);
   }
   if (st != Status::Ok) return st;
   ctx_.metrics.turn.add(usToMs(t.totalUs()));
   anchor_.onPageTurned();
-  if (!bench_) saver_.onPageShown(session_->position(), session_->permille(), millis());
+  if (!bench_) pageShown();
   return Status::Ok;
 }
 

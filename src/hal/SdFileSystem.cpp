@@ -100,7 +100,9 @@ bool SdFileSystem::begin() {
     g_vspi.begin(board::kSdSck, board::kSdMiso, board::kSdMosi, board::kSdCs);
     g_spiStarted = true;
   }
-  mounted_ = SD.begin(board::kSdCs, g_vspi, CYD_SD_FREQ_HZ, kMount, 4, false);
+  // 5 arquivos abertos ao mesmo tempo (fase 2c): a tarefa do EPUB (livro + .tmp do capítulo) enquanto a leitura
+  // tem o capítulo aberto e grava o progresso (troca segura), com folga para o "put" do console.
+  mounted_ = SD.begin(board::kSdCs, g_vspi, CYD_SD_FREQ_HZ, kMount, 5, false);
   if (mounted_ && SD.cardType() == CARD_NONE) {
     SD.end();
     mounted_ = false;

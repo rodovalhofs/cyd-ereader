@@ -58,4 +58,28 @@ void blitAlpha8(uint16_t* dst, int dstW, int dstH, int x, int y, const uint8_t* 
   }
 }
 
+void blitAlpha8Styled(uint16_t* dst, int dstW, int dstH, int x, int y, const uint8_t* alpha, int w, int h,
+                      const uint16_t lut[256], bool bold, bool italic, int baseRow) {
+  if (!dst || !alpha || w <= 0 || h <= 0) return;
+  const int wEff = w + (bold ? 1 : 0);
+  for (int r = 0; r < h; ++r) {
+    const int yy = y + r;
+    if (yy < 0 || yy >= dstH) continue;
+    int shift = 0;
+    if (italic) {
+      const int n = baseRow - r;
+      shift = n >= 0 ? n / 4 : -((-n + 3) / 4);  // floor(n / 4)
+    }
+    const uint8_t* src = alpha + size_t(r) * size_t(w);
+    uint16_t* row = dst + size_t(yy) * size_t(dstW);
+    for (int c = 0; c < wEff; ++c) {
+      const int xx = x + shift + c;
+      if (xx < 0 || xx >= dstW) continue;
+      uint8_t a = c < w ? src[c] : 0;
+      if (bold && c > 0 && src[c - 1] > a) a = src[c - 1];
+      if (a) row[xx] = lut[a];
+    }
+  }
+}
+
 }  // namespace cyd::font

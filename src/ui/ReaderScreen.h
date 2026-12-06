@@ -1,4 +1,6 @@
-// Leitura de TXT (RF-05..RF-10, RF-48): sessão, zonas de toque, menu e progresso com troca segura.
+// Leitura de TXT e EPUB (RF-05..RF-10, RF-14..RF-20, RF-48): sessão, zonas de toque, menu, sumário e progresso
+// com troca segura. EPUB (fase 2c): um capítulo por vez (ui::EpubBook), virada atravessando capítulos,
+// percentual do livro inteiro, hifenização pelo idioma do livro (TXT: português).
 #pragma once
 #include <stdint.h>
 
@@ -7,6 +9,7 @@
 
 #include "core/Status.h"
 #include "flow/TxtFlow.h"
+#include "hyphen/Liang.h"
 #include "layout/Hyphenator.h"
 #include "layout/Layout.h"
 #include "reader/ProgressSaver.h"
@@ -15,14 +18,20 @@
 #include "reader/TapGate.h"
 #include "store/BookId.h"
 #include "store/FileSystem.h"
+#include "ui/EpubBook.h"
 #include "ui/PageRenderer.h"
+#include "ui/TocView.h"
 #include "ui/UiContext.h"
 
 namespace cyd::ui {
 
 // Divisão de uma virada (µs): layout (ReaderSession), cache de texto da página, desenho, envio por DMA.
+// EPUB: chapter = a virada atravessou capítulos (layoutUs inclui abrir o próximo e, se não estava pronto,
+// convertê-lo: convUs).
 struct TurnTimes {
   uint32_t layoutUs = 0, textUs = 0, drawUs = 0, sendUs = 0;
+  uint32_t convUs = 0;
+  bool chapter = false;
   uint32_t totalUs() const { return layoutUs + textUs + drawUs + sendUs; }
 };
 
@@ -32,6 +41,8 @@ struct OpenTimes {
   uint32_t progUs = 0;    // progress.txt + meta.txt
   uint32_t detectUs = 0;  // amostra + codificação/parágrafo + gravar meta.txt (só na 1ª abertura)
   uint32_t guardUs = 0;   // guarda de boot na NVS
+  uint32_t indexUs = 0;   // EPUB: ler o book.idx (ou indexar o livro, na 1ª abertura, com a miniatura da capa)
+  uint32_t convUs = 0;    // EPUB: converter o capítulo de abertura (0 se já estava no cache)
   TurnTimes first;        // layout (openAt) + cache + desenho + envio da 1ª página
   uint32_t lastUs = 0;    // last.txt (depois da 1ª página; só grava se mudou)
   uint32_t totalUs = 0;
@@ -49,15 +60,17 @@ class ReaderScreen {
 
   explicit ReaderScreen(UiContext& ctx);
 
-  // Abre o livro e desenha a 1ª página (na posição salva, ou em `offset` se useOffset). Em erro previsto,
+  // Abre o livro e desenha a 1ª página (na posição salva, ou em `pos` se useOffset; TXT: pos.chapter = 0). Em erro previsto,
   // devolve o Status e a mensagem PT-BR em errMsg (RF-12). Grava a guarda de boot e o último livro.
   // refuseProblem (aberturas automáticas: retomada do sono, último livro): livro com problema=1 no
   // progress.txt não abre (RNF-08) -> Unsupported. Aberto pela biblioteca, abre e mantém a marca.
   // O meta.txt (codificação/parágrafo detectados, cache derivado do arquivo) é gravado em qualquer modo.
-  Status open(const char* path, bool useOffset, uint32_t offset, const char** errMsg, bool refuseProblem = false,
-              OpenMode mode = OpenMode::Normal);
+  // EPUB: 1ª abertura indexa e converte o capítulo com progresso na tela; DRM/EPUB inválido -> mensagem.
+  Status open(const char* path, bool useOffset, reader::Position pos, const char** errMsg,
+              bool refuseProblem = false, OpenMode mode = OpenMode::Normal);
   void close();  // grava o progresso pendente (exceto na bancada), apaga a guarda de boot e fecha o arquivo
-  bool isOpen() const { return session_.has_value(); }
+  bool isOpen() const { return kind_ != Kind::None && session_.has_value(); }
+  bool isEpub() const { return kind_ == Kind::Epub; }
 
   // Redesenha a página atual (fecha o menu). IoError: o App leva à tela de erro. Voltando de outra tela,
   // use applySettings (repagina se o layout mudou nas configurações).
@@ -74,7 +87,8 @@ class ReaderScreen {
 
   // Virada automática: avança uma página (no fim, volta ao início). IoError se o cartão falhar.
   Status autoTurnStep();
-  // Bancada: uma virada sem toque, com a divisão dos tempos. End na 1ª/última página (nada muda).
+  // Bancada: uma virada sem toque, com a divisão dos tempos. End na 1ª/última página (nada muda). EPUB: atravessa
+  // capítulos e deixa a tarefa preparar o seguinte, como na leitura.
   Status benchTurn(bool forward, TurnTimes& out);
   const OpenTimes& lastOpenTimes() const { return openTimes_; }
   // Captura (comando "shot"): desenha a faixa k da página atual (e o menu, se aberto) no buffer da captura.
@@ -94,6 +108,7 @@ class ReaderScreen {
   const char* path() const { return path_; }
   store::BookId bookId() const { return id_; }
   uint32_t offset() const;
+  reader::Position position() const;  // capítulo (EPUB) + deslocamento do início da página
   const char* lastError() const { return err_; }
 
  private:
@@ -110,13 +125,40 @@ class ReaderScreen {
   void noteLayout();      // guarda a assinatura do layout usado (applySettings compara)
   void saveProgressNow();
   void buildParams();
+  // EPUB: abre o capítulo ch (ou o próximo disponível na direção dir, pulando os indisponíveis e os vazios) e a
+  // sessão nele: no fim (atEnd) ou em off. End: nenhum capítulo disponível nessa direção.
+  Status enterChapter(int ch, int dir, bool atEnd, flow::Offset off, uint32_t* convUs);
+  Status crossChapter(bool forward, TurnTimes& t);  // virada além do fim/início do capítulo
+  Status goToChapter(uint16_t ch);                  // salto pelo sumário
+  uint16_t bookPermille() const;                    // percentual do livro (0..1000)
+  uint8_t footerPct() const;
+  reader::Position curPos() const;
+  void pageShown();                                 // registra a página exibida no ProgressSaver
+  void drawProgress(const char* label, int pct);
+  static void onProgress(void* self, const char* label, int pct);
+  void drawNotice();
+  Status openTxt(const char* path, bool useOffset, reader::Position pos, bool refuseProblem, OpenMode mode,
+                 const char*& msg);
+  Status openEpub(const char* path, bool useOffset, reader::Position pos, bool refuseProblem, const char*& msg);
 
   UiContext& ctx_;
   PageRenderer renderer_;
   layout::Params params_{};
-  layout::NoHyphenation hyph_;
-  std::unique_ptr<store::File> file_;
-  std::optional<flow::TxtFlow> flow_;
+  enum class Kind : uint8_t { None, Txt, Epub };
+  Kind kind_ = Kind::None;
+  hyphen::LiangHyphenator hyph_{nullptr};  // padrões do idioma do livro (nullptr: só U+00AD e hífen explícito)
+  std::unique_ptr<store::File> file_;     // TXT
+  std::optional<flow::TxtFlow> flow_;     // TXT
+  EpubBook epub_;
+  flow::FlowSource* src_ = nullptr;       // fluxo da sessão: o TXT ou o capítulo corrente do EPUB
+  TocView toc_;
+  bool tocOpen_ = false;
+  bool overlayDirty_ = false;             // a tela de progresso cobriu a página (redesenhar mesmo sem virar)
+  char progLabel_[48] = {0};
+  int16_t skipped_ = -1;                  // 1º capítulo pulado na última travessia (aviso)
+  bool skippedTooLarge_ = false;
+  char notice_[64] = {0};
+  uint32_t noticeUntilMs_ = 0;
   std::optional<reader::ReaderSession> session_;
   reader::ProgressSaver saver_;
   store::BookId id_ = 0;

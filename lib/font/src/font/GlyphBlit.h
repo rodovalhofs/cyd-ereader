@@ -29,4 +29,11 @@ void buildBlendLut565(uint16_t fg565, uint16_t bg565, uint16_t lut[256], bool sw
 void blitAlpha8(uint16_t* dst, int dstW, int dstH, int x, int y, const uint8_t* alpha, int w, int h,
                 const uint16_t lut[256]);
 
+// Fase 2c (EPUB): negrito e itálico SINTÉTICOS (não há fontes bold/italic na flash — orçamento da 1.0).
+// bold: cada pixel recebe max(alfa[c], alfa[c-1]) — o glifo engorda 1 px à direita (o layout já conta o 1 px a
+// mais no avanço). italic: a linha r do bitmap anda floor((baseRow - r) / 4) px para a direita (inclinação de
+// ~14°; baseRow = linha da base no bitmap, = dY do VLW): o que fica acima da base inclina para a direita.
+void blitAlpha8Styled(uint16_t* dst, int dstW, int dstH, int x, int y, const uint8_t* alpha, int w, int h,
+                      const uint16_t lut[256], bool bold, bool italic, int baseRow);
+
 }  // namespace cyd::font

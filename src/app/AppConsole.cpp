@@ -19,6 +19,7 @@
 #include "app/App.h"
 #include "diag/LatencyHistogram.h"
 #include "diag/ShotCodec.h"
+#include "library/FolderListing.h"
 #include "perf_flags.h"
 #include "ui/ReadingFonts.h"
 #include "ui/ThemeRuntime.h"
@@ -231,7 +232,7 @@ void App::runBench(const diag::Command& c) {
   // (é o que aconteceria ao sair do livro); a sessão da bancada não grava nada.
   const Screen prevScreen = screen_;
   const bool prevOpen = reader_.isOpen();
-  const uint32_t prevOffset = reader_.offset();
+  const reader::Position prevPos = reader_.position();
   if (prevOpen) {
     strncpy(s_prevPath, reader_.path(), sizeof s_prevPath - 1);
     s_prevPath[sizeof s_prevPath - 1] = '\0';
@@ -242,29 +243,33 @@ void App::runBench(const diag::Command& c) {
   Serial.printf("BENCH inicio caminho=\"%s\" n=%lu deslocamento=%lu\n", c.path, (unsigned long)c.pages,
                 (unsigned long)c.offset);
   const uint32_t t0 = micros();
-  const Status ost = openBook(c.path, true, c.offset, millis(), false, ui::ReaderScreen::OpenMode::Bench);
+  // EPUB: o "deslocamento" da bancada é o capítulo (início dele); TXT: byte no arquivo.
+  const bool epubBench = library::formatFromName(c.path) == library::BookFormat::Epub;
+  const reader::Position benchPos = epubBench ? reader::Position{uint16_t(c.offset), 0} : reader::Position{0, c.offset};
+  const Status ost = openBook(c.path, true, benchPos, millis(), false, ui::ReaderScreen::OpenMode::Bench);
   const uint32_t wallUs = micros() - t0;
   if (ost != Status::Ok || !reader_.isOpen()) {
     Serial.printf("BENCH erro=abrir status=%u motivo=\"%s\"\n", unsigned(ost),
                   reader_.lastError() ? reader_.lastError() : "?");
-    restoreAfterBench(prevScreen, restorePath, prevOffset);
+    restoreAfterBench(prevScreen, restorePath, prevPos);
     return;
   }
   const ui::OpenTimes& o = reader_.lastOpenTimes();
-  char a[12], b[12], d[12], e[12], f[12], g[12], h[12], i[12], j[12], k[12], l[12];
+  char a[12], b[12], d[12], e[12], f[12], g[12], h[12], i[12], j[12], k[12], l[12], m[12], q[12];
   Serial.printf(
       "BENCHOPEN wall_ms=%s total_ms=%s id_ms=%s prog_ms=%s detect_ms=%s guard_ms=%s layout_ms=%s text_ms=%s "
-      "draw_ms=%s send_ms=%s last_ms=%s\n",
+      "draw_ms=%s send_ms=%s last_ms=%s index_ms=%s conv_ms=%s\n",
       ms(wallUs, a, sizeof a), ms(o.totalUs, b, sizeof b), ms(o.idUs, d, sizeof d), ms(o.progUs, e, sizeof e),
       ms(o.detectUs, f, sizeof f), ms(o.guardUs, g, sizeof g), ms(o.first.layoutUs, h, sizeof h),
       ms(o.first.textUs, i, sizeof i), ms(o.first.drawUs, j, sizeof j), ms(o.first.sendUs, k, sizeof k),
-      ms(o.lastUs, l, sizeof l));
+      ms(o.lastUs, l, sizeof l), ms(o.indexUs, m, sizeof m), ms(o.convUs, q, sizeof q));
 
   const bool back = c.kind == diag::CmdKind::BenchBack;
   for (int pass = 0; pass < (back ? 2 : 1); ++pass) {
     const bool forward = pass == 0;
     s_hist.reset();
     uint32_t done = 0;
+    uint32_t capN = 0, capMaxUs = 0, convN = 0;  // EPUB: viradas que atravessaram capítulos
     for (uint32_t n = 0; n < c.pages; ++n) {
       ui::TurnTimes t;
       const Status st = reader_.benchTurn(forward, t);
@@ -279,19 +284,30 @@ void App::runBench(const diag::Command& c) {
       }
       s_hist.add(t);
       ++done;
+      if (t.chapter) {
+        ++capN;
+        if (t.totalUs() > capMaxUs) capMaxUs = t.totalUs();
+        if (t.convUs) ++convN;
+      }
       delay(1);  // fora da medição: cede a CPU e deixa a serial escoar
     }
     printSummary(forward ? "BENCH" : "BENCHB", s_hist, o.totalUs, done, readingFont_, reader_.fastGlyphs());
+    if (reader_.isEpub()) {
+      char cm[12];
+      Serial.printf("%s cap_n=%lu cap_max_ms=%s cap_conv=%lu capitulo=%u\n", forward ? "BENCHCAP" : "BENCHBCAP",
+                    (unsigned long)capN, ms(capMaxUs, cm, sizeof cm), (unsigned long)convN,
+                    unsigned(reader_.position().chapter));
+    }
   }
   reader_.close();  // sessão da bancada: nada a gravar
-  restoreAfterBench(prevScreen, restorePath, prevOffset);
+  restoreAfterBench(prevScreen, restorePath, prevPos);
 }
 
 // Volta à tela (e ao livro, na mesma posição) de antes da bancada, sem gravar progresso nem last.txt.
-void App::restoreAfterBench(Screen prevScreen, const char* prevPath, uint32_t prevOffset) {
+void App::restoreAfterBench(Screen prevScreen, const char* prevPath, reader::Position prevPos) {
   bool reopened = false;
   if (prevPath) {
-    reopened = openBook(prevPath, true, prevOffset, millis(), false, ui::ReaderScreen::OpenMode::Restore) == Status::Ok;
+    reopened = openBook(prevPath, true, prevPos, millis(), false, ui::ReaderScreen::OpenMode::Restore) == Status::Ok;
     if (!reopened) Serial.printf("BENCH aviso=nao_reabriu caminho=\"%s\"\n", prevPath);
   }
   switch (prevScreen) {

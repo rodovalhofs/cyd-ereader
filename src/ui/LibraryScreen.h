@@ -4,6 +4,7 @@
 
 #include "core/Status.h"
 #include "library/FolderListing.h"
+#include "store/BookId.h"
 #include "ui/UiContext.h"
 
 namespace cyd::ui {
@@ -33,6 +34,8 @@ class LibraryScreen {
   bool goUp();
   void drawMenu();
   Nav menuTap(int16_t x, int16_t y);
+  void loadCards();                         // título/autor dos EPUBs da página (book.idx), uma vez por página
+  bool drawThumb(store::BookId id, int16_t y);  // miniatura da capa (thumb.565) no lugar do ícone
 
   UiContext& ctx_;
   library::FolderListing listing_;
