@@ -8,6 +8,9 @@
 //   ldr                                  leitura do sensor de luz e brilho automático
 //   fonte <flash|ram>                    memória da fonte de leitura (A/B da bancada)
 //   wifi scan|status|join|forget, net get <url>, opds <url> [n], recv on|off   modo rede (fase 3)
+//   bm add | bm list | bm go <n> | bm del <n>   marcadores do livro aberto (fase 5)
+//   lib sort <recent|title|author> | lib list    ordem da biblioteca / itens da pasta atual (fase 5)
+//   hora [<epoch>]                       mostra / acerta o relógio (testar o HH:MM do menu antes do NTP)
 // Saída em linhas "CHAVE k=v ..." fáceis de copiar (docs/teste-hardware.md). A bancada roda no laço, bloqueando
 // até terminar (toques nesse intervalo são ignorados), não grava nada do estado de leitura (progresso,
 // last.txt) e, no fim, volta à tela e ao livro que estavam antes.
@@ -16,13 +19,19 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/time.h>
+
+#include <memory>
+#include <new>
 
 #include "app/App.h"
 #include "hal/WifiHal.h"
 #include "diag/LatencyHistogram.h"
 #include "diag/ShotCodec.h"
+#include "hal/WallClock.h"
 #include "library/FolderListing.h"
 #include "perf_flags.h"
+#include "store/Bookmarks.h"
 #include "ui/ReadingFonts.h"
 #include "ui/ThemeRuntime.h"
 
@@ -134,7 +143,8 @@ void App::serialTick(SerialScope scope) {
     const bool limited = c.kind == diag::CmdKind::Bench || c.kind == diag::CmdKind::BenchBack ||
                          c.kind == diag::CmdKind::Sleep || c.kind == diag::CmdKind::Tap ||
                          c.kind == diag::CmdKind::Put || c.kind == diag::CmdKind::Font ||
-                         c.kind == diag::CmdKind::Glyphs;
+                         c.kind == diag::CmdKind::Glyphs || c.kind == diag::CmdKind::Bookmark ||
+                         c.kind == diag::CmdKind::Library;
     const bool network = c.kind == diag::CmdKind::Wifi || c.kind == diag::CmdKind::NetGet ||
                          c.kind == diag::CmdKind::Opds || c.kind == diag::CmdKind::Recv;
     if (scope == SerialScope::NoReader && (limited || network)) {
@@ -145,7 +155,8 @@ void App::serialTick(SerialScope scope) {
     // Modo rede: a leitura está desmontada (sem fonte, SD com 3 arquivos) até o reinício da saída.
     const bool readerOnly = c.kind == diag::CmdKind::Bench || c.kind == diag::CmdKind::BenchBack ||
                             c.kind == diag::CmdKind::Font || c.kind == diag::CmdKind::Glyphs ||
-                            c.kind == diag::CmdKind::Put;
+                            c.kind == diag::CmdKind::Put || c.kind == diag::CmdKind::Bookmark ||
+                            c.kind == diag::CmdKind::Library;
     if (screen_ == Screen::Net && readerOnly) {
       Serial.println("ERRO ocupado (modo rede): saia pela tela ou com recv off");
       continue;
@@ -168,6 +179,7 @@ void App::runCommand(const diag::Command& c) {
       Serial.println(
           "comandos: bench <caminho> <n> [deslocamento] | benchb <caminho> <n> [deslocamento] | heap | irq | sleep "
           "| tap <x> <y> | shot | put <caminho> <bytes> <md5> | ldr | fonte <flash|ram> | glifos <rapido|lgfx> "
+          "| bm add|list|go <n>|del <n> | lib sort <recent|title|author> | lib list | hora [<epoch>] "
           "| wifi scan|status|join|forget | net get <url> | opds <url> [n] | recv on|off | help");
       Serial.println("  bench: abre o livro (deslocamento 0 = inicio) e vira n paginas (n <= 65535); benchb volta n");
       Serial.println("  a bancada nao grava progresso nem last.txt e volta a tela anterior no fim");
@@ -184,6 +196,9 @@ void App::runCommand(const diag::Command& c) {
       Serial.println("  net get <url>: baixa sem gravar; status, bytes, tempo e heap minimo durante o TLS");
       Serial.println("  opds <url> [n]: le o feed e lista as n primeiras entradas (padrao 10, ate 32)");
       Serial.println("  recv on: servidor de envio pelo Wi-Fi (http://<ip>/); recv off: sai do modo rede (reinicia)");
+      Serial.println("  bm: marcadores do livro aberto (tela de leitura); n = numero na lista de bm list (1..)");
+      Serial.println("  lib sort: ordem da biblioteca (gravada em biblioteca.ordem); lib list: itens da pasta atual");
+      Serial.println("  hora [<epoch>]: mostra/acerta o relogio (epoch UTC, exibido em horario de Brasilia); o menu de leitura so mostra HH:MM com hora valida");
       Serial.println("  OTA: PING | OTA <bytes> <md5> | REBOOT (tools/ota/serial_ota.py)");
       return;
     case diag::CmdKind::Tap:
@@ -208,6 +223,26 @@ void App::runCommand(const diag::Command& c) {
       }
       Serial.printf("GLIFOS ok modo=%s\n", c.fastGlyphs ? "rapido" : "lgfx");
       return;
+    case diag::CmdKind::Bookmark:
+      runBookmark(c);
+      return;
+    case diag::CmdKind::Library:
+      runLibrary(c);
+      return;
+    case diag::CmdKind::Clock: {
+      // Teste do relógio do menu antes do NTP (fase 3): acerta a hora do sistema (epoch UTC; mostrada em
+      // horário de Brasília); some no boot.
+      if (c.setClock) {
+        struct timeval tv{};
+        tv.tv_sec = time_t(c.epoch);
+        settimeofday(&tv, nullptr);
+      }
+      char hhmm[6];
+      const bool valid = hal::wallclock::hhmm(hhmm, sizeof hhmm);
+      Serial.printf("HORA ok valida=%d agora=%s epoch=%lu\n", int(valid), valid ? hhmm : "-",
+                    (unsigned long)time(nullptr));
+      return;
+    }
     case diag::CmdKind::Heap:
       printHeap();
       return;
@@ -630,6 +665,103 @@ void App::runPut(const diag::Command& c) {
     if (screen_ == Screen::Library) library_.draw();
   }
   noteSerialActivity(SerialScope::Full);
+}
+
+// ---- bm: marcadores pelo console (fase 5) ----------------------------------------------------------------------
+// Mesmo caminho do menu de leitura (ReaderScreen); só com um livro na tela de leitura. Saída:
+//   BM ok acao=add|ja_marcado n=<total> | BM <i> cap=<c> off=<o> pct=<p> rotulo="..." trecho="..." | BM fim n=<total>
+//   BM erro=<motivo>
+void App::runBookmark(const diag::Command& c) {
+  if (screen_ != Screen::Reader || !reader_.isOpen()) {
+    Serial.printf("BM erro=sem_livro tela=%s\n", screenName());
+    return;
+  }
+  std::unique_ptr<store::BookmarkList> l(new (std::nothrow) store::BookmarkList);
+  if (!l) {
+    Serial.println("BM erro=sem_memoria");
+    return;
+  }
+  Status st = Status::Ok;
+  switch (c.bmOp) {
+    case diag::BmOp::Add: {
+      bool already = false;
+      st = reader_.addBookmark(already);
+      if (st == Status::Ok) {
+        reader_.loadBookmarkList(*l);
+        Serial.printf("BM ok acao=%s n=%u\n", already ? "ja_marcado" : "add", unsigned(l->count));
+        return;
+      }
+      break;
+    }
+    case diag::BmOp::List: {
+      st = reader_.loadBookmarkList(*l);
+      if (st != Status::Ok && st != Status::NotFound && st != Status::Corrupt) break;
+      for (uint8_t i = 0; i < l->count; ++i) {
+        const store::Bookmark& b = l->items[i];
+        Serial.printf("BM %u cap=%u off=%lu versao=%lu pct=%u rotulo=\"%s\" trecho=\"%s\"\n", unsigned(i + 1),
+                      unsigned(b.chapter), (unsigned long)b.offset, (unsigned long)b.flowVersion,
+                      unsigned(b.permille / 10), b.label, b.snippet);
+      }
+      Serial.printf("BM fim n=%u\n", unsigned(l->count));
+      return;
+    }
+    case diag::BmOp::Go:
+      st = reader_.goToBookmark(uint8_t(c.index - 1));
+      if (st == Status::Ok) {
+        const reader::Position p = reader_.position();
+        Serial.printf("BM ok acao=go n=%lu cap=%u off=%lu\n", (unsigned long)c.index, unsigned(p.chapter),
+                      (unsigned long)p.offset);
+        return;
+      }
+      break;
+    case diag::BmOp::Del:
+      st = reader_.deleteBookmark(uint8_t(c.index - 1));
+      if (st == Status::Ok) {
+        reader_.loadBookmarkList(*l);
+        Serial.printf("BM ok acao=del n=%u\n", unsigned(l->count));
+        return;
+      }
+      break;
+  }
+  const char* why = st == Status::NotFound ? "nao_existe" : st == Status::NoMemory ? "cheio_ou_sem_memoria" : "cartao";
+  Serial.printf("BM erro=%s status=%u\n", why, unsigned(st));
+  if (st == Status::IoError && c.bmOp == diag::BmOp::Go) navigate(ui::Nav::CardError, millis());
+}
+
+// ---- lib: ordem da biblioteca pelo console (fase 5) -------------------------------------------------------------
+//   LIB ok ordem=<titulo|recentes|autor> itens=<n> | LIB <i> <colecao|livro> "<nome>" | LIB fim pasta="..." n=<n>
+void App::runLibrary(const diag::Command& c) {
+  if (!sd_.mounted()) {
+    Serial.println("LIB erro=sem_cartao");
+    return;
+  }
+  if (c.libOp == diag::LibOp::Sort) {
+    store::LibrarySort order = store::LibrarySort::Title;
+    if (c.libSort == diag::LibSortKey::Recent) order = store::LibrarySort::Recent;
+    else if (c.libSort == diag::LibSortKey::Author) order = store::LibrarySort::Author;
+    if (settings_.librarySort != order) {
+      settings_.librarySort = order;
+      ctx_.settingsDirty = true;
+      saveSettingsNow();
+    }
+    if (library_.reload(false) == Status::IoError) {
+      Serial.println("LIB erro=cartao");
+      return;
+    }
+    if (screen_ == Screen::Library) {
+      library_.closeMenu();
+      library_.draw();
+    }
+    Serial.printf("LIB ok ordem=%s itens=%u\n", store::librarySortName(order), unsigned(library_.count()));
+    return;
+  }
+  for (size_t i = 0; i < library_.count(); ++i) {
+    const library::Entry& e = library_.at(i);
+    Serial.printf("LIB %u %s \"%s\"\n", unsigned(i + 1),
+                  e.kind == library::EntryKind::Collection ? "colecao" : "livro", e.name);
+  }
+  Serial.printf("LIB fim pasta=\"%s\" ordem=%s n=%u\n", library_.folder(),
+                store::librarySortName(settings_.librarySort), unsigned(library_.count()));
 }
 
 void App::printLdr() {

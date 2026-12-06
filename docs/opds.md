@@ -1,7 +1,7 @@
 # Catálogos OPDS no cyd-ereader
 
 Como o aparelho navega em catálogos OPDS, baixa livros e recebe livros pelo Wi-Fi no **modo rede**
-(Fase 3, firmware 0.6.0). O desenho está no ADR-0009; este documento é o guia de uso e de limites.
+(Fase 3, firmware 0.7.0). O desenho está no ADR-0009; este documento é o guia de uso e de limites.
 Situação dos catálogos verificada em **05/12/2026**.
 
 ## 0. Usar no aparelho
@@ -20,8 +20,11 @@ Situação dos catálogos verificada em **05/12/2026**.
 5. **Sair** (ou **Concluir**, no envio) desliga o Wi-Fi e reinicia o aparelho de volta à biblioteca, na
    mesma coleção, ou ao livro que estava aberto, na mesma página. Fora do modo rede o rádio fica desligado.
 
-A hora vem do NTP ao conectar (`rede.ntp`, padrão `pool.ntp.org`, e `rede.fuso`, padrão `<-03>3`, fuso
-POSIX de Brasília, no `/.cyd/settings.txt`) e aparece no cabeçalho do modo rede.
+A hora vem do NTP ao conectar (servidor em `rede.ntp` no `/.cyd/settings.txt`, padrão `pool.ntp.org`),
+sempre no horário de Brasília (`core::kTimezone`, UTC−3 fixo, o mesmo do relógio do menu de leitura). Aparece
+no cabeçalho do modo rede e no do menu de leitura. O ESP-IDF guarda a hora no temporizador RTC, que
+continua contando no reinício por software da saída; um corte de energia a apaga (a placa não tem RTC com
+bateria). **Não verificado na placa.**
 
 ## 1. Catálogos suportados
 

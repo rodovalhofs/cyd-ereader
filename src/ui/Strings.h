@@ -29,10 +29,16 @@ constexpr const char* kNoBooksDir = "Crie a pasta /books no cartão e copie seus
 constexpr const char* kListTruncated = "Pasta grande: nem todos os itens couberam.";
 constexpr const char* kCollectionMark = "[+] ";
 constexpr const char* kPageFmt = "%u/%u";
+// Fase 5 (issue #21): "Continuar lendo" e ordem da biblioteca
+constexpr const char* kContinueReading = "Continuar lendo";
+constexpr const char* kSortFmt = "Ordem: %s";
+constexpr const char* kSortTitle = "Ordenar por";
+constexpr const char* kSortByTitle = "Título";
+constexpr const char* kSortByRecent = "Recentes";
+constexpr const char* kSortByAuthor = "Autor";
 
 // Leitura (RF-07..RF-10, RF-48)
 constexpr const char* kMenuTitle = "Menu";
-constexpr const char* kMenuContinue = "Continuar lendo";
 constexpr const char* kMenuLibrary = "Voltar à biblioteca";
 constexpr const char* kMenuDiag = "Diagnóstico";
 constexpr const char* kMenuSleep = "Dormir";
@@ -51,7 +57,6 @@ constexpr const char* kOpening = "Abrindo...";
 
 // EPUB (fase 2c, issue #12): sumário, preparação do cache e capítulos indisponíveis (RF-17, RF-20)
 constexpr const char* kMenuToc = "Sumário";
-constexpr const char* kMenuContinueShort = "Continuar";
 constexpr const char* kTocTitle = "Sumário";
 constexpr const char* kTocEmpty = "Este livro não tem capítulos.";
 constexpr const char* kChapterFmt = "Capítulo %u";
@@ -63,6 +68,19 @@ constexpr const char* kPreparingHint = "Só na primeira vez: depois abre na hora
 constexpr const char* kChapterSkippedFmt = "Capítulo %u indisponível: pulado";
 constexpr const char* kChapterTooLargeFmt = "Capítulo %u grande demais: pulado";
 constexpr const char* kUntitled = "(sem título)";
+
+// Marcadores (fase 5, issue #21)
+constexpr const char* kMenuMark = "Marcar";
+constexpr const char* kMenuUnmark = "Desmarcar";
+constexpr const char* kMenuBookmarks = "Marcadores";
+constexpr const char* kBookmarksTitle = "Marcadores";
+constexpr const char* kBookmarksDeleteTitle = "Toque para apagar";
+constexpr const char* kBookmarksEmpty = "Nenhum marcador. No menu de leitura, toque em Marcar para guardar a página.";
+constexpr const char* kBookmarksDelete = "Apagar";
+constexpr const char* kBookmarksDone = "Pronto";
+constexpr const char* kBookmarksFull = "Limite de marcadores atingido";
+constexpr const char* kBookmarkCover = "Capa";
+constexpr const char* kBookmarkNoText = "(página sem texto)";
 
 // Configurações (fase 2b)
 constexpr const char* kSettingsTitle = "Configurações";
@@ -85,6 +103,8 @@ constexpr const char* kLblColors = "Cores";
 constexpr const char* kLblMargins = "Margens";
 constexpr const char* kLblSpacing = "Entrelinha";
 constexpr const char* kLblJustify = "Justificar";
+constexpr const char* kMarginNames[3] = {"Estreita", "Média", "Larga"};  // store::kMarginLevels
+constexpr const char* kSpacingNames[3] = {"Menor", "Normal", "Maior"};   // store::kSpacingLevels
 constexpr const char* kColorTheme = "Tema";
 constexpr const char* kColorLight = "Claro";
 constexpr const char* kColorSepia = "Sépia";

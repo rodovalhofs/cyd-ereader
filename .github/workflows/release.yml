@@ -59,7 +59,10 @@ jobs:
             --flash-mode keep --flash-freq keep --flash-size 4MB \
             0x1000 "$b/bootloader.bin" 0x8000 "$b/partitions.bin" 0xe000 "$boot_app0" 0x10000 "$b/firmware.bin"
           cp "$b/firmware.bin" "dist/cyd-ereader-${VERSION}-app.bin"
-          (cd dist && sha256sum *.bin > SHA256SUMS.txt)
+          if [ -d tools/converter ]; then
+            (cd tools && zip -qr "../dist/cyd-convert-${VERSION}.zip" converter -x '*/tests/*' '*__pycache__*' 'converter/pytest.ini')
+          fi
+          (cd dist && sha256sum *.bin $(ls *.zip 2>/dev/null) > SHA256SUMS.txt && cat SHA256SUMS.txt)
           ls -l dist
       - name: Notas a partir do CHANGELOG
         run: |
@@ -84,6 +87,11 @@ jobs:
               f"**Install:** flash `cyd-ereader-{v}.bin` at offset `0x0` (see the README).\n"
               f"**Update over USB:** `python tools/ota/serial_ota.py --port <PORT> flash cyd-ereader-{v}-app.bin`.\n"
           )
+          if os.path.isfile(f"dist/cyd-convert-{v}.zip"):
+              body += (
+                  f"**PC converter:** unzip `cyd-convert-{v}.zip` and run "
+                  "`python converter/cyd_convert.py <books folder> --out <card>` (see docs/converter.md).\n"
+              )
           open("notes.md", "w", encoding="utf-8").write(body)
           PY
           head -5 notes.md

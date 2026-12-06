@@ -11,6 +11,7 @@
 #include "hal/CydTouch.h"
 #include "hal/HeapProbe.h"
 #include "hal/SdFileSystem.h"
+#include "hal/WallClock.h"
 #include "net/Download.h"
 #include "net/Url.h"
 #include "opds/OpenSearch.h"
@@ -380,7 +381,7 @@ void NetMode::pollLink() {
 
 void NetMode::onOnline() {
   wifi_.ipString(ip_, sizeof ip_);
-  wifi_.startClock(ctx_.settings.timeZone, ctx_.settings.ntpServer);
+  wifi_.startClock(ctx_.settings.ntpServer);
   ctx_.heap.mark("H7c");  // conectado (antes de qualquer TLS)
   switch (session_.target()) {
     case netmode::Target::Receive: enterReceive(); return;
@@ -452,7 +453,7 @@ void NetMode::tick(uint32_t nowMs) {
     lastClockMs_ = nowMs;
     static char s_last[8] = "";
     char now[8] = "";
-    hal::WifiHal::formatClock(now, sizeof now);
+    hal::wallclock::hhmm(now, sizeof now);
     if (strcmp(now, s_last) != 0) {
       strlcpy(s_last, now, sizeof s_last);
       if (view_ == View::Hub) header(str::kNetInfoTitle);
@@ -466,7 +467,7 @@ void NetMode::tick(uint32_t nowMs) {
 
 void NetMode::header(const char* title) {
   char clock[8] = "";
-  hal::WifiHal::formatClock(clock, sizeof clock);
+  hal::wallclock::hhmm(clock, sizeof clock);
   ui::drawHeader(ctx_.display.gfx(), title, clock[0] ? clock : nullptr);
 }
 
@@ -674,8 +675,8 @@ void NetMode::drawHub() {
   drawBars(g, 204, 44, netmode::signalBars(wifi_.rssi()), p.fg, p.panelBorder);
   snprintf(line, sizeof line, "http://%s/", ip_);
   g.drawString(line, 14, 64);
-  char clock[8] = "--:--";
-  hal::WifiHal::formatClock(clock, sizeof clock);
+  char clock[8];
+  if (!hal::wallclock::hhmm(clock, sizeof clock)) strlcpy(clock, "--:--", sizeof clock);
   snprintf(line, sizeof line, str::kNetClockFmt, clock);
   g.setTextColor(p.muted, p.panel);
   g.drawString(line, 14, 82);
@@ -1633,8 +1634,8 @@ void NetMode::cmdScan() {
 }
 
 void NetMode::cmdStatus() {
-  char clock[8] = "-";
-  hal::WifiHal::formatClock(clock, sizeof clock);
+  char clock[8];
+  if (!hal::wallclock::hhmm(clock, sizeof clock)) strlcpy(clock, "-", sizeof clock);
   Serial.printf("WIFI estado=%s ip=%s rssi=%d hora=%s salvas=%u tela=%s", phaseName(session_.phase()),
                 ip_[0] ? ip_ : "-", int(wifi_.rssi()), clock, unsigned(creds_.count()), viewName());
   printQuoted("ssid", wifi_.connected() ? wifi_.ssid() : "");

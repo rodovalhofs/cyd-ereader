@@ -7,13 +7,22 @@ namespace cyd::store {
 // layout.recuo_px, layout.justificar, brilho.nivel, energia.escurecer_s, energia.apagar_s,
 // energia.dormir_s, bateria.instalada, bateria.divisor_x1000, biblioteca.abrir_ultimo; desde a 0.3.0
 // (fase 2b, chaves novas, formato ainda versao=1): fonte.tamanho, fonte.memoria, leitura.cores, tema,
-// brilho.auto, brilho.auto_min, brilho.ldr_claro, brilho.ldr_escuro; desde a 0.6.0 (fase 3): rede.ntp, rede.fuso.
+// brilho.auto, brilho.auto_min, brilho.ldr_claro, brilho.ldr_escuro; desde a fase 5 (issue #21):
+// biblioteca.ordem; desde a 0.7.0 (fase 3): rede.ntp. O fuso não é configurável: horário de Brasília fixo
+// (core::kTimezone, src/hal/WallClock.h).
 // energia.*_s: 0..86400 (1 dia); fora da faixa a linha é ignorada (padrão).
 // fonte.leitura: OBSOLETA desde a 0.3.0 (a fonte vem da flash; o tamanho é fonte.tamanho). Continua lida e
 // gravada para o arquivo servir também a um firmware 0.2.0 (volta de versão), mas o firmware a ignora.
 
 // Cores da página de leitura: as sugeridas pelo tema ou uma escolha fixa do usuário.
 enum class ReadingColors : uint8_t { Theme = 0, Light = 1, Sepia = 2, Dark = 3 };
+
+// Ordem da biblioteca (fase 5): título (padrão, a ordem de antes), lidos por último primeiro, ou autor.
+enum class LibrarySort : uint8_t { Title = 0, Recent = 1, Author = 2 };
+constexpr uint8_t kLibrarySortCount = 3;
+// "titulo" | "recentes" | "autor" (o valor gravado em biblioteca.ordem).
+const char* librarySortName(LibrarySort s);
+bool parseLibrarySort(const char* v, LibrarySort& out);
 
 struct Settings {
   char     readingFont[48];      // fonte.leitura (obsoleta, ver acima)
@@ -36,11 +45,11 @@ struct Settings {
   uint8_t  autoMinPct;           // brilho.auto_min: brilho no escuro (0..100); o máximo é brilho.nivel
   uint16_t ldrBright;            // brilho.ldr_claro: leitura bruta do LDR com luz forte (0..4095)
   uint16_t ldrDark;              // brilho.ldr_escuro: leitura bruta do LDR no escuro (0..4095)
+  LibrarySort librarySort;       // biblioteca.ordem: titulo | recentes | autor
   char     ntpServer[64];        // rede.ntp: servidor NTP do relógio ([A-Za-z0-9.-], até 63)
-  char     timeZone[48];         // rede.fuso: fuso no formato POSIX TZ (padrão "<-03>3" = America/Sao_Paulo)
 };
 // literata-20.vlw, 10, 120, 16, false, 80, 60, 120, 0, false, 2000, false; 15, flash, tema, "classico",
-// false, 10, 100, 2500, "pool.ntp.org", "<-03>3".
+// false, 10, 100, 2500; titulo; "pool.ntp.org".
 Settings defaultSettings();
 // Ausente ou corrompido -> `out` = padrões e Status informativo (NotFound / Corrupt); Ok se lido.
 Status loadSettings(FileSystem& fs, Settings& out);

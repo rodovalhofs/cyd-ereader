@@ -26,6 +26,9 @@ class FolderListing {
   Status load(store::FileSystem& fs, const char* folderPath);
   size_t count() const { return count_; }
   const Entry& at(size_t i) const { return entries_[i]; }
+  // Reordena: a posição i passa a ter a entrada que estava em order[i] (order é uma permutação de 0..count-1,
+  // count <= 32768). Sem memória extra: order é destruído (usado para marcar os ciclos já feitos).
+  void permute(uint16_t* order);
 
  private:
   char* arena_;

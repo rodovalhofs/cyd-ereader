@@ -1,7 +1,11 @@
 #include <unity.h>
+#include <cstdio>
+#include <cstring>
 #include <string>
 #include <vector>
+#include "library/Catalog.h"
 #include "library/FolderListing.h"
+#include "store/MemFileSystem.h"
 using namespace cyd;
 using namespace cyd::library;
 void setUp() {}
@@ -88,6 +92,216 @@ static void test_empty_and_reload() {
   fl.load(fs, "/");
   TEST_ASSERT_EQUAL_UINT32(1, fl.count());
 }
+
+// ---------- Fase 5 (issue #21): catálogo e ordenação ----------
+static std::string catalogText(store::MemFileSystem& fs) {
+  std::string t;
+  fs.get(kCatalogPath, t);
+  return t;
+}
+
+static void test_permute_follows_cycles() {
+  FakeFs fs;
+  fs.items = {{"a.txt", false, 1}, {"b.txt", false, 1}, {"c.txt", false, 1}, {"d.txt", false, 1}};
+  char arena[64];
+  Entry entries[8];
+  FolderListing fl(arena, sizeof arena, entries, 8);
+  fl.load(fs, "/");
+  uint16_t order[4] = {2, 0, 3, 1};  // c a d b
+  fl.permute(order);
+  TEST_ASSERT_EQUAL_STRING("c.txt", fl.at(0).name);
+  TEST_ASSERT_EQUAL_STRING("a.txt", fl.at(1).name);
+  TEST_ASSERT_EQUAL_STRING("d.txt", fl.at(2).name);
+  TEST_ASSERT_EQUAL_STRING("b.txt", fl.at(3).name);
+}
+
+static void test_catalog_touch_stamps_and_order() {
+  store::MemFileSystem fs;
+  uint32_t st = 0;
+  TEST_ASSERT_EQUAL(Status::NotFound, forEachCatalog(fs, [](const CatalogRecord&, void*) { return true; }, nullptr));
+  TEST_ASSERT_EQUAL(Status::Ok, touchCatalog(fs, "/books/a.txt", nullptr, nullptr, &st));
+  TEST_ASSERT_EQUAL_UINT32(1, st);
+  TEST_ASSERT_EQUAL(Status::Ok, touchCatalog(fs, "/books/b.epub", "Dom Casmurro", "Machado de Assis", &st));
+  TEST_ASSERT_EQUAL_UINT32(2, st);
+  TEST_ASSERT_EQUAL(Status::Ok, touchCatalog(fs, "/books/a.txt", "", "", &st));
+  TEST_ASSERT_EQUAL_UINT32(3, st);
+  TEST_ASSERT_EQUAL_STRING("versao=1\n2\t/books/b.epub\tDom Casmurro\tMachado de Assis\n3\t/books/a.txt\t\t\n",
+                           catalogText(fs).c_str());
+  TEST_ASSERT_FALSE(fs.exists("/.cyd/library.txt.tmp"));
+  // Reabrir o mais recente com os mesmos dados não grava (nem muda o carimbo).
+  fs.failNextOp(store::MemFileSystem::Op::Open, 1);  // a 2ª abertura seria a do .tmp
+  TEST_ASSERT_EQUAL(Status::Ok, touchCatalog(fs, "/books/a.txt", nullptr, nullptr, &st));
+  TEST_ASSERT_EQUAL_UINT32(3, st);
+  fs.clearFailures();
+  // Título com TAB/LF não quebra o arquivo; caminho com TAB é recusado.
+  TEST_ASSERT_EQUAL(Status::Ok, touchCatalog(fs, "/books/c.epub", "Um\ttítulo\nlongo", "", &st));
+  TEST_ASSERT_NOT_NULL(std::strstr(catalogText(fs).c_str(), "4\t/books/c.epub\tUm título longo\t\n"));
+  TEST_ASSERT_EQUAL(Status::Unsupported, touchCatalog(fs, "/books/x\ty.txt", "", ""));
+}
+
+static void test_catalog_limit_drops_least_recent() {
+  store::MemFileSystem fs;
+  char path[32];
+  for (size_t i = 0; i < kCatalogMax + 3; ++i) {
+    std::snprintf(path, sizeof path, "/books/l%03u.txt", unsigned(i));
+    TEST_ASSERT_EQUAL(Status::Ok, touchCatalog(fs, path, "", ""));
+  }
+  struct C {
+    size_t n = 0;
+    uint32_t minStamp = 0xFFFFFFFFu, maxStamp = 0;
+    bool sawFirst = false;
+  } c;
+  TEST_ASSERT_EQUAL(Status::Ok, forEachCatalog(
+                                    fs,
+                                    [](const CatalogRecord& r, void* p) {
+                                      C& c = *static_cast<C*>(p);
+                                      ++c.n;
+                                      if (r.stamp < c.minStamp) c.minStamp = r.stamp;
+                                      if (r.stamp > c.maxStamp) c.maxStamp = r.stamp;
+                                      if (!std::strcmp(r.path, "/books/l000.txt")) c.sawFirst = true;
+                                      return true;
+                                    },
+                                    &c));
+  TEST_ASSERT_EQUAL_UINT32(kCatalogMax, c.n);
+  TEST_ASSERT_FALSE(c.sawFirst);  // o lido há mais tempo saiu
+  TEST_ASSERT_EQUAL_UINT32(4, c.minStamp);
+  TEST_ASSERT_EQUAL_UINT32(kCatalogMax + 3, c.maxStamp);
+}
+
+static void test_catalog_bad_lines_skipped_and_bad_header_restarts() {
+  store::MemFileSystem fs;
+  fs.put(kCatalogPath, "versao=1\nlixo\n7\t/books/a.txt\tA\tB\nx\t/books/b.txt\t\t\n9\tsem-barra\t\t\n");
+  size_t n = 0;
+  TEST_ASSERT_EQUAL(Status::Ok, forEachCatalog(
+                                    fs, [](const CatalogRecord&, void* p) { ++*static_cast<size_t*>(p); return true; },
+                                    &n));
+  TEST_ASSERT_EQUAL_UINT32(1, n);
+  uint32_t st = 0;
+  TEST_ASSERT_EQUAL(Status::Ok, touchCatalog(fs, "/books/z.txt", "", "", &st));
+  TEST_ASSERT_EQUAL_UINT32(8, st);
+  fs.put(kCatalogPath, "outra coisa\n5\t/books/a.txt\t\t\n");
+  TEST_ASSERT_EQUAL(Status::Corrupt, forEachCatalog(fs, [](const CatalogRecord&, void*) { return true; }, nullptr));
+  TEST_ASSERT_EQUAL(Status::Ok, touchCatalog(fs, "/books/z.txt", "", "", &st));
+  TEST_ASSERT_EQUAL_UINT32(1, st);  // recomeça do zero
+  TEST_ASSERT_EQUAL_STRING("versao=1\n1\t/books/z.txt\t\t\n", catalogText(fs).c_str());
+}
+
+// Pasta de teste: 2 coleções, 2 TXT e 3 EPUB (um nunca aberto).
+static void sortFixture(store::MemFileSystem& fs) {
+  fs.put("/books/Contos/x.txt", "x");
+  fs.put("/books/Aventura/y.txt", "y");
+  fs.put("/books/zebra.txt", "z");
+  fs.put("/books/abc.txt", "a");
+  fs.put("/books/memorias.epub", "m");
+  fs.put("/books/casmurro.epub", "c");
+  fs.put("/books/novo.epub", "n");
+  touchCatalog(fs, "/books/memorias.epub", "Memórias Póstumas", "Machado de Assis");
+  touchCatalog(fs, "/books/zebra.txt", "", "");
+  touchCatalog(fs, "/books/casmurro.epub", "Dom Casmurro", "Assis, Machado de");
+  touchCatalog(fs, "/books/Contos/x.txt", "", "");  // outra pasta: não entra nesta listagem
+}
+
+static std::string names(const FolderListing& fl) {
+  std::string s;
+  for (size_t i = 0; i < fl.count(); ++i) {
+    if (i) s += ",";
+    s += fl.at(i).name;
+  }
+  return s;
+}
+
+static void test_sort_title_recent_author() {
+  store::MemFileSystem fs;
+  sortFixture(fs);
+  char arena[256];
+  Entry entries[16];
+  FolderListing fl(arena, sizeof arena, entries, 16);
+  std::vector<uint8_t> scratch(sortScratchFull(16));
+  TEST_ASSERT_EQUAL(Status::Ok, fl.load(fs, "/books"));
+  TEST_ASSERT_EQUAL_STRING("Aventura,Contos,abc.txt,casmurro.epub,memorias.epub,novo.epub,zebra.txt",
+                           names(fl).c_str());
+  SortResult res;
+  // Título: o dos metadados (Dom Casmurro, Memórias...) ou o nome sem extensão.
+  TEST_ASSERT_EQUAL(Status::Ok,
+                    sortListing(fs, "/books", fl, store::LibrarySort::Title, scratch.data(), scratch.size(), &res));
+  TEST_ASSERT_EQUAL_STRING("Aventura,Contos,abc.txt,casmurro.epub,memorias.epub,novo.epub,zebra.txt",
+                           names(fl).c_str());
+  TEST_ASSERT_EQUAL_UINT16(3, res.matched);
+  TEST_ASSERT_FALSE(res.shortScratch);
+  // Recentes: casmurro (3), zebra (2), memorias (1); nunca abertos no fim, por título.
+  TEST_ASSERT_EQUAL(Status::Ok, sortListing(fs, "/books", fl, store::LibrarySort::Recent, scratch.data(), scratch.size()));
+  TEST_ASSERT_EQUAL_STRING("Aventura,Contos,casmurro.epub,zebra.txt,memorias.epub,abc.txt,novo.epub",
+                           names(fl).c_str());
+  // Autor: "Assis, Machado de" < "Machado de Assis"; sem autor no fim, por título.
+  TEST_ASSERT_EQUAL(Status::Ok, sortListing(fs, "/books", fl, store::LibrarySort::Author, scratch.data(), scratch.size()));
+  TEST_ASSERT_EQUAL_STRING("Aventura,Contos,casmurro.epub,memorias.epub,abc.txt,novo.epub,zebra.txt",
+                           names(fl).c_str());
+  // Reabrir um livro muda a ordem "Recentes".
+  touchCatalog(fs, "/books/abc.txt", "", "");
+  TEST_ASSERT_EQUAL(Status::Ok, sortListing(fs, "/books", fl, store::LibrarySort::Recent, scratch.data(), scratch.size()));
+  TEST_ASSERT_EQUAL_STRING("Aventura,Contos,abc.txt,casmurro.epub,zebra.txt,memorias.epub,novo.epub",
+                           names(fl).c_str());
+}
+
+static void test_sort_title_uses_metadata_title() {
+  store::MemFileSystem fs;
+  fs.put("/books/a.epub", "1");
+  fs.put("/books/b.txt", "2");
+  touchCatalog(fs, "/books/a.epub", "Zz último", "");
+  char arena[64];
+  Entry entries[4];
+  FolderListing fl(arena, sizeof arena, entries, 4);
+  fl.load(fs, "/books");
+  std::vector<uint8_t> scratch(sortScratchFull(4));
+  char last[32];
+  TEST_ASSERT_EQUAL(Status::Ok, sortListing(fs, "/books", fl, store::LibrarySort::Title, scratch.data(),
+                                            scratch.size(), nullptr, "/books/a.epub", last, sizeof last));
+  TEST_ASSERT_EQUAL_STRING("b.txt,a.epub", names(fl).c_str());
+  TEST_ASSERT_EQUAL_STRING("Zz último", last);
+}
+
+static void test_sort_scratch_limits() {
+  store::MemFileSystem fs;
+  sortFixture(fs);
+  char arena[256];
+  Entry entries[16];
+  FolderListing fl(arena, sizeof arena, entries, 16);
+  fl.load(fs, "/books");
+  const std::string before = names(fl);
+  // Sem o mínimo (chaves): nada muda.
+  std::vector<uint8_t> tiny(8);
+  TEST_ASSERT_EQUAL(Status::NoMemory, sortListing(fs, "/books", fl, store::LibrarySort::Recent, tiny.data(), tiny.size()));
+  TEST_ASSERT_EQUAL_STRING(before.c_str(), names(fl).c_str());
+  // Só o mínimo: ordena pelos carimbos; os títulos caem no nome do arquivo.
+  std::vector<uint8_t> keys(sortScratchMin(fl.count()));
+  SortResult res;
+  TEST_ASSERT_EQUAL(Status::Ok, sortListing(fs, "/books", fl, store::LibrarySort::Recent, keys.data(), keys.size(), &res));
+  TEST_ASSERT_TRUE(res.shortScratch);
+  TEST_ASSERT_EQUAL_STRING("Aventura,Contos,casmurro.epub,zebra.txt,memorias.epub,abc.txt,novo.epub",
+                           names(fl).c_str());
+  // Sem catálogo: Recentes = por título.
+  store::MemFileSystem empty;
+  empty.put("/books/b.txt", "b");
+  empty.put("/books/a.txt", "a");
+  FolderListing f2(arena, sizeof arena, entries, 16);
+  f2.load(empty, "/books");
+  std::vector<uint8_t> s2(sortScratchFull(2));
+  TEST_ASSERT_EQUAL(Status::Ok, sortListing(empty, "/books", f2, store::LibrarySort::Recent, s2.data(), s2.size()));
+  TEST_ASSERT_EQUAL_STRING("a.txt,b.txt", names(f2).c_str());
+}
+
+static void test_strip_book_extension() {
+  char out[32];
+  stripBookExtension("Livro.EPUB", out, sizeof out);
+  TEST_ASSERT_EQUAL_STRING("Livro", out);
+  stripBookExtension("a.b.txt", out, sizeof out);
+  TEST_ASSERT_EQUAL_STRING("a.b", out);
+  stripBookExtension("Coleção", out, sizeof out);
+  TEST_ASSERT_EQUAL_STRING("Coleção", out);
+  stripBookExtension(".txt", out, sizeof out);
+  TEST_ASSERT_EQUAL_STRING(".txt", out);
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_format);
@@ -95,5 +309,13 @@ int main(int, char**) {
   RUN_TEST(test_truncated_entries);
   RUN_TEST(test_truncated_arena);
   RUN_TEST(test_empty_and_reload);
+  RUN_TEST(test_permute_follows_cycles);
+  RUN_TEST(test_catalog_touch_stamps_and_order);
+  RUN_TEST(test_catalog_limit_drops_least_recent);
+  RUN_TEST(test_catalog_bad_lines_skipped_and_bad_header_restarts);
+  RUN_TEST(test_sort_title_recent_author);
+  RUN_TEST(test_sort_title_uses_metadata_title);
+  RUN_TEST(test_sort_scratch_limits);
+  RUN_TEST(test_strip_book_extension);
   return UNITY_END();
 }

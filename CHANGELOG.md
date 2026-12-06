@@ -6,7 +6,7 @@ All notable changes to the cyd-ereader firmware are documented here. The format 
 
 ## [Unreleased]
 
-## [0.6.0] — 06/12/2026
+## [0.7.0] — 06/12/2026
 
 Wi-Fi (issue #7): network set up on the device, OPDS catalogs with downloads, and sending books from a
 phone or computer over Wi-Fi. The radio is only on inside the new network mode; entering it closes the
@@ -38,8 +38,9 @@ were.
   to a `.part` file on the card in 4 KB blocks and renamed only when complete; names follow the same
   FAT32 rule as the USB sender. The screen shows `http://<ip>/`, `http://cyd-ereader.local/` (mDNS), a QR
   code of the address, the file being received and the last results.
-- **Clock** from NTP when connected (`rede.ntp`, `rede.fuso` in `settings.txt`), shown in the network
-  mode header.
+- **Clock** from NTP when connected (server in `rede.ntp` in `settings.txt`), always in Brasília time
+  (UTC−3, the fixed zone from 0.6.0). It appears in the network mode header and in the reading menu
+  header, which until now had no clock source.
 - **Serial console**: `wifi scan|status|join|forget`, `net get <url>` (status, bytes, heap during TLS),
   `opds <url> [n]`, `recv on|off`. `wifi` lines are never echoed and are wiped from memory after use.
 - Heap probes `H7` (network mode entered), `H7c` (connected), `H8` (before the first TLS) and `H9`
@@ -47,8 +48,8 @@ were.
 
 ### Changed
 
-- The library menu has six rows: Catálogos, Receber livros por Wi-Fi, Configurações, Diagnóstico,
-  Dormir | Desligar (side by side) and Fechar.
+- The library menu has eight items in six rows: Ordem, Catálogos, Receber livros por Wi-Fi,
+  Configurações, Dormir | Desligar and Diagnóstico | Fechar (side by side).
 - The firmware build follows `#include`s without evaluating conditions (`lib_ldf_mode = chain`), so the
   core Wi-Fi libraries find their dependencies.
 
@@ -58,6 +59,91 @@ were.
   256 KB reserve; the server only accepts `PUT` (a page on another site cannot send files without CORS,
   which the device never answers) and checks the `Host` header against the device address and
   `cyd-ereader.local` (DNS rebinding).
+
+## [0.6.0] — 06/12/2026
+
+Reading refinements (issue #21): bookmarks, a sortable library with "Continue reading", three levels of
+margins and line spacing, and the chapter and a clock in the reading menu header. Page turns take the same
+path as before: nothing new runs while turning a page.
+
+### Added
+
+- **Bookmarks** for TXT and EPUB. In the reading menu, "Marcar" bookmarks the current page and "Desmarcar"
+  removes it; "Marcadores" lists the bookmarks (start of the page, percentage and chapter), opens one with
+  a tap and deletes them with "Apagar". Stored next to `progress.txt` in `/.cyd/books/<id>/bookmarks.txt`
+  (written through a `.tmp` file, with a `.bak`), up to 40 per book. Positions follow the `progress.txt`
+  rule: TXT byte offset; EPUB chapter, offset and flow version, so a bookmark from another converter
+  version opens the start of its chapter. The list is only loaded while it is used (no fixed RAM).
+- **Library sort order**: "Menu" › "Ordem" chooses title ("Título", the previous order), most recently
+  read ("Recentes") or author ("Autor"), saved as `biblioteca.ordem` in `settings.txt`. Collections stay
+  first. The order comes from a small catalog, `/.cyd/library.txt`: a monotonic read counter (there is
+  no reliable clock yet) plus the title and author of EPUBs, for up to 256 books (the least recently read
+  ones drop out). It is read as a stream; the sort keys live in a temporary buffer of up to 16 KB that is
+  freed right after sorting. Folders are still listed up to 256 items. A book enters the catalog after its
+  page has been still for 1 s, or when it is closed — never during a page turn or while opening.
+- **"Continuar lendo"** at the top of the library root opens the last book read.
+- **Margins and line spacing in three levels** in "Ajustes" › "Leitura" (4/10/18 px and 105/120/140%;
+  the middle level is the old default). Values set by hand in `settings.txt` keep working.
+- **Reading menu header**: percentage plus the chapter (EPUB) or the file name (TXT), and the time on the
+  right, in Brasília time (UTC−3, no daylight saving), only when the system clock is valid (year 2025 or
+  later). There is no clock source yet, so the time stays hidden until network time arrives with the Wi-Fi
+  release (0.7.0). No status bar on the page.
+- Serial console: `bm add | list | go <n> | del <n>`, `lib sort recent|title|author`, `lib list` and
+  `hora [<epoch>]` (shows or sets the system clock, to check the header clock before network time).
+
+### Changed
+
+- **Reading menu layout**: "Continuar" became "Marcar" (tapping the page above the menu, or the menu
+  header, closes it), "Marcadores" sits next to it, "Sumário" moved to the second row (disabled for TXT)
+  next to "Biblioteca", and "Ajustes", "Dormir" and "Desligar" share the last row. TXT and EPUB use the
+  same layout.
+- The library menu gained "Ordem" as its first item.
+- The Wi-Fi features planned for this version move to 0.7.0.
+
+### Verified on the device
+
+- Page turn unchanged: TXT p50/p95 20/35 ms (open 50 ms), EPUB 20/28 ms, chapter change 69 ms; free heap
+  and largest free block unchanged (154 KB / 81,908 B while reading an EPUB). Static RAM +264 B.
+- Bookmark, list, jump and delete on a converted EPUB; sort dialog and "Recentes" order (kept after a
+  reboot); "Continuar lendo" reopens the last page; large margins + larger line spacing + 17 px keep the
+  page starting at the same text; header clock shows Brasília time when the clock is set.
+
+## [0.5.0] — 06/12/2026
+
+PC converter (issue #6): `cyd-convert` prepares a whole folder of books on your computer and writes them
+to the microSD card, ready for the device. It outputs clean EPUB and UTF-8 TXT files — no new format — so
+books can still be copied by hand. The firmware is unchanged apart from the version number. The Wi-Fi
+features planned for this version move to 0.6.0.
+
+### Added
+
+- **`tools/converter/cyd_convert.py`** (Python 3.10+, standard library only; Pillow optional for covers).
+  Guide: [docs/converter.md](docs/converter.md).
+- **EPUB → optimized EPUB**: chapters rewritten as well-formed UTF-8 XHTML with only the tags the device
+  renders; styles, scripts and embedded fonts removed; CSS italics/bold kept as `<i>`/`<b>`; covers scaled
+  to 120×160 baseline JPEG; table of contents rebuilt (or generated); chapters over 256 KB split, with
+  links fixed. Image-only pages (such as a cover page) leave the spine, so converted books open at the
+  start of the text. Output is deterministic.
+- **Repairs** for common broken EPUBs (missing or misplaced `mimetype`, broken `container.xml`, empty
+  spine, bad CRCs, malformed XHTML, wrong declared encoding, deep nesting, huge attributes), each reported
+  as a warning. Unrepairable files are reported as errors with the reason.
+- **TXT → UTF-8** with the same encoding rule as the firmware, applied to the whole file; optional
+  `--strip-gutenberg`.
+- **HTML/XHTML → EPUB 3.**
+- **Card layout**: input subfolders become collections (or `--by-author`); FAT32-safe names that fit the
+  firmware's 159-byte path limit, with accents kept (or `--ascii-names`) and collisions numbered.
+- **Verified, idempotent writes**: temporary file + SHA-256 check before replacing; state in
+  `books/.cyd-convert.json`; running again rewrites nothing; files not created by the converter are never
+  overwritten without `--force`; nothing is ever deleted. `--dry-run` shows the report without writing.
+- **Never touches DRM**: protected books are ignored with a clear message.
+- 139 `pytest` tests (corpus of 59 EPUB cases, structural validation of every generated EPUB, random
+  mutation, encodings, names, batch behavior), run in CI.
+
+### Verified on the device
+
+- A real EPUB (Project Gutenberg's *Dom Casmurro*) converted and sent to the card: library entry with
+  cover, text, hyphenation, bold and table of contents as in the original; page turn p50/p95 20/25 ms;
+  open 141 ms once cached (first open builds the index and the chapter, ~1.3 s, as for any EPUB).
 
 ## [0.4.0] — 05/12/2026
 
@@ -263,8 +349,10 @@ Foundation.
 - Native unit tests (Unity) for the pure logic, TXT and EPUB test corpus, and VLW fonts generated by
   `tools/fontgen`.
 
-[Unreleased]: https://github.com/rodovalhofs/cyd-ereader/compare/v0.6.0...HEAD
-[0.6.0]: https://github.com/rodovalhofs/cyd-ereader/compare/v0.4.0...v0.6.0
+[Unreleased]: https://github.com/rodovalhofs/cyd-ereader/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/rodovalhofs/cyd-ereader/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/rodovalhofs/cyd-ereader/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/rodovalhofs/cyd-ereader/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/rodovalhofs/cyd-ereader/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/rodovalhofs/cyd-ereader/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/rodovalhofs/cyd-ereader/compare/v0.1.0...v0.2.0

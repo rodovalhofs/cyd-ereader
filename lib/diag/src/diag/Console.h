@@ -25,10 +25,18 @@ class LineReader {
 enum class CmdKind : uint8_t {
   None, Help, Heap, Irq, Sleep, Bench, BenchBack, Tap, Shot, Put, Ldr, Font, Glyphs,
   Wifi, NetGet, Opds, Recv,  // fase 3 (modo rede)
+  Bookmark,  // bm add | list | go N | del N (fase 5)
+  Library,   // lib sort recent|title|author | lib list (fase 5)
+  Clock,     // hora [<epoch UTC>] (fase 5: testar o relógio do menu antes do NTP)
   Unknown
 };
 
-// Subcomandos de "wifi".
+// Marcadores pelo console (fase 5): add marca a página atual; go/del usam o número da lista (1..N).
+enum class BmOp : uint8_t { Add, List, Go, Del };
+// Biblioteca pelo console (fase 5): sort troca a ordem (gravada nas configurações); list lista a pasta atual.
+enum class LibOp : uint8_t { Sort, List };
+enum class LibSortKey : uint8_t { Title, Recent, Author };
+// Subcomandos de "wifi" (fase 3).
 enum class WifiOp : uint8_t { Scan, Status, Join, Forget };
 
 // Memória da fonte de leitura (comando "fonte"): flash = lida direto da flash (padrão 0.3.0); ram = cópia na RAM
@@ -58,6 +66,12 @@ struct Command {
   char url[kUrlMax] = {0};
   uint16_t count = 0;  // opds: quantas entradas listar
   bool on = false;     // recv on|off
+  BmOp bmOp = BmOp::List;            // bm
+  uint32_t index = 0;                // bm go/del: número na lista (1..)
+  LibOp libOp = LibOp::List;         // lib
+  LibSortKey libSort = LibSortKey::Title;
+  bool setClock = false;             // hora <epoch>: acerta o relógio (false: só mostra)
+  uint32_t epoch = 0;                // segundos desde 1970 (UTC)
   static constexpr uint32_t kPutMax = 16u * 1024u * 1024u;
   static constexpr uint32_t kScreenW = 240, kScreenH = 320;  // limites do tap (retrato)
 };
@@ -77,6 +91,9 @@ struct Command {
 //   net get <url>                         baixa sem gravar e mede (status, bytes, heap no TLS)
 //   opds <url> [n]                        lista as n primeiras entradas do feed (padrão 10, até 32)
 //   recv on | recv off                    servidor de envio pelo Wi-Fi (off = sai do modo rede: reinicia)
+//   bm add | bm list | bm go <n> | bm del <n>   marcadores do livro aberto (n = número da lista, 1..)
+//   lib sort <recent|title|author> | lib list    ordem da biblioteca / itens da pasta atual, na ordem
+//   hora [<epoch>]                        mostra / acerta o relógio do sistema (UTC; some no próximo boot)
 // O caminho pode ter espaços (os números são lidos do fim da linha) ou vir entre aspas.
 // false em erro de sintaxe (kind = Unknown para comando desconhecido). Linha vazia -> true, kind None.
 bool parseCommand(const char* line, Command& out);

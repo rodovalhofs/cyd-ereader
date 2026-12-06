@@ -8,6 +8,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "core/WallClock.h"
 #include "recv/Routes.h"
 
 namespace cyd::hal {
@@ -203,18 +204,10 @@ bool WifiHal::startMdns() {
   return true;
 }
 
-void WifiHal::startClock(const char* tz, const char* server) {
-  configTzTime(tz && *tz ? tz : "<-03>3", server && *server ? server : "pool.ntp.org");
-}
-
-bool WifiHal::clockValid() { return time(nullptr) > 1700000000; }
-
-bool WifiHal::formatClock(char* out, size_t cap) {
-  if (!clockValid()) return false;
-  const time_t t = time(nullptr);
-  struct tm lt;
-  localtime_r(&t, &lt);
-  return strftime(out, cap, "%H:%M", &lt) > 0;
+void WifiHal::startClock(const char* server) {
+  // O fuso é sempre o de Brasília (core::kTimezone, o mesmo do applyTimezone do boot): o NTP só acerta o
+  // relógio em UTC. configTzTime regrava o TZ com o mesmo valor; nunca fica em UTC.
+  configTzTime(core::kTimezone, server && *server ? server : "pool.ntp.org");
 }
 
 }  // namespace cyd::hal

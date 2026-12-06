@@ -37,9 +37,8 @@ class WifiHal {
   static bool storeSaved(const netmode::Credentials& in);
 
   bool startMdns();  // http://cyd-ereader.local/ (serviço _http._tcp na porta 80)
-  void startClock(const char* tz, const char* server);  // NTP (sincroniza em segundo plano)
-  static bool clockValid();
-  static bool formatClock(char* out, size_t cap);  // "14:05"; false se a hora ainda não veio
+  // NTP em segundo plano, fuso de Brasília (core::kTimezone). A hora se lê por hal::wallclock (WallClock.h).
+  void startClock(const char* server);
 
  private:
   bool on_ = false;

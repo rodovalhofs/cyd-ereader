@@ -8,6 +8,7 @@
 #include "hal/CydDisplay.h"
 #include "hal/PowerHal.h"
 #include "hal/SdFileSystem.h"
+#include "store/LayoutLevels.h"
 #include "store/ReadingSizes.h"
 #include "ui/ReadingFont.h"
 #include "ui/ReadingFonts.h"
@@ -52,8 +53,7 @@ constexpr int16_t kSpacingY = kTop + 150;
 constexpr int16_t kJustifyY = kTop + 194;
 Rect colorRect(uint8_t i) { return Rect{int16_t(8 + i * 57), kColorsY, 53, 40}; }
 constexpr Rect kJustifyToggle{176, kJustifyY + 6, 52, 28};
-constexpr uint8_t kMarginSteps[] = {4, 6, 8, 10, 12, 16, 20, 24};
-constexpr uint8_t kSpacingSteps[] = {100, 110, 120, 130, 140, 160, 180};
+// Margens e entrelinha: 3 níveis cada (fase 5, store/LayoutLevels.h); mudar repagina pela âncora ao voltar.
 
 // Aparência: 7 temas em 2 colunas, prévia embaixo.
 Rect themeRect(uint8_t i) { return Rect{int16_t(i % 2 ? 124 : 8), int16_t(kHeaderH + 4 + (i / 2) * 40), 108, 36}; }
@@ -105,9 +105,11 @@ void valueText(lgfx::LovyanGFX& g, const char* s, int16_t cx, int16_t y, int16_t
   const theme::Palette& p = pal();
   g.fillRect(cx - w / 2, y, w, 40, p.bg);
   useUiFont(g, p.fg, p.bg);
+  if (g.textWidth(s) > w - 2) g.setFont(uiFontSmall());  // "Estreita", "Normal": a menor cabe entre os botões
   g.setTextDatum(lgfx::textdatum_t::middle_center);
   g.drawString(s, cx, y + 20);
   g.setTextDatum(lgfx::textdatum_t::top_left);
+  useUiFont(g);
 }
 
 // Linha compacta: rótulo à esquerda, [-] valor [+] à direita.
@@ -306,12 +308,13 @@ void SettingsScreen::drawReading() {
   static const char* const kColors[4] = {str::kColorTheme, str::kColorLight, str::kColorSepia, str::kColorDark};
   for (uint8_t i = 0; i < 4; ++i)
     drawButton(g, colorRect(i), kColors[i], true, uint8_t(s.readingColors) == i);
-  snprintf(buf, sizeof buf, "%u px", unsigned(s.marginPx));
-  stepperRow(g, str::kLblMargins, buf, kMarginY, s.marginPx > kMarginSteps[0],
-             s.marginPx < kMarginSteps[sizeof kMarginSteps - 1]);
-  snprintf(buf, sizeof buf, str::kPctFmt, unsigned(s.lineSpacingPct));
-  stepperRow(g, str::kLblSpacing, buf, kSpacingY, s.lineSpacingPct > kSpacingSteps[0],
-             s.lineSpacingPct < kSpacingSteps[sizeof kSpacingSteps - 1]);
+  using store::kLayoutLevels;
+  using store::kMarginLevels;
+  using store::kSpacingLevels;
+  stepperRow(g, str::kLblMargins, str::kMarginNames[store::nearestLevel(kMarginLevels, s.marginPx)], kMarginY,
+             s.marginPx > kMarginLevels[0], s.marginPx < kMarginLevels[kLayoutLevels - 1]);
+  stepperRow(g, str::kLblSpacing, str::kSpacingNames[store::nearestLevel(kSpacingLevels, s.lineSpacingPct)],
+             kSpacingY, s.lineSpacingPct > kSpacingLevels[0], s.lineSpacingPct < kSpacingLevels[kLayoutLevels - 1]);
   label(g, str::kLblJustify, kJustifyY, 40, 150);
   drawToggle(g, kJustifyToggle, s.justify, pal().bg);
   static const char* const kFoot[1] = {str::kBack};
@@ -343,14 +346,11 @@ Nav SettingsScreen::tapReading(int16_t x, int16_t y) {
         hit = true;
       }
     if (!hit) return Nav::None;
-  } else if (minusRect(kMarginY).contains(x, y)) {
-    s.marginPx = stepIn(kMarginSteps, s.marginPx, -1);
-  } else if (plusRect(kMarginY).contains(x, y)) {
-    s.marginPx = stepIn(kMarginSteps, s.marginPx, +1);
-  } else if (minusRect(kSpacingY).contains(x, y)) {
-    s.lineSpacingPct = stepIn(kSpacingSteps, s.lineSpacingPct, -1);
-  } else if (plusRect(kSpacingY).contains(x, y)) {
-    s.lineSpacingPct = stepIn(kSpacingSteps, s.lineSpacingPct, +1);
+  } else if (minusRect(kMarginY).contains(x, y) || plusRect(kMarginY).contains(x, y)) {
+    s.marginPx = store::stepLevel(store::kMarginLevels, s.marginPx, plusRect(kMarginY).contains(x, y) ? +1 : -1);
+  } else if (minusRect(kSpacingY).contains(x, y) || plusRect(kSpacingY).contains(x, y)) {
+    s.lineSpacingPct =
+        store::stepLevel(store::kSpacingLevels, s.lineSpacingPct, plusRect(kSpacingY).contains(x, y) ? +1 : -1);
   } else if (y >= kJustifyY && y < kJustifyY + 40) {
     s.justify = !s.justify;
   } else {

@@ -17,7 +17,9 @@
 #include "reader/ResizeAnchor.h"
 #include "reader/TapGate.h"
 #include "store/BookId.h"
+#include "store/Bookmarks.h"
 #include "store/FileSystem.h"
+#include "ui/BookmarkView.h"
 #include "ui/EpubBook.h"
 #include "ui/PageRenderer.h"
 #include "ui/TocView.h"
@@ -105,6 +107,14 @@ class ReaderScreen {
   void setFastGlyphs(bool on) { renderer_.setFastGlyphs(on); }
   bool fastGlyphs() const { return renderer_.fastGlyphs(); }
 
+  // Marcadores (fase 5, issue #21): os mesmos caminhos do menu, para o console (bm add|list|go|del). Fecham o
+  // menu/sumário/marcadores e trabalham na página atual. index: posição na lista (0..), na ordem do livro.
+  // addBookmark: already = a página já tinha marcador (nada muda); NoMemory = lista cheia.
+  Status addBookmark(bool& already);
+  Status loadBookmarkList(store::BookmarkList& out);
+  Status goToBookmark(uint8_t index);
+  Status deleteBookmark(uint8_t index);
+
   const char* path() const { return path_; }
   store::BookId bookId() const { return id_; }
   uint32_t offset() const;
@@ -130,6 +140,20 @@ class ReaderScreen {
   Status enterChapter(int ch, int dir, bool atEnd, flow::Offset off, uint32_t* convUs);
   Status crossChapter(bool forward, TurnTimes& t);  // virada além do fim/início do capítulo
   Status goToChapter(uint16_t ch, uint32_t fragment);  // salto pelo sumário (fragment: âncora #id, 0 = início)
+  // Salto para (capítulo, deslocamento) — sumário e marcadores. TXT: ch ignorado. Desenha a página.
+  Status goToPosition(uint16_t ch, uint32_t off);
+  // Marcadores: a página atual tem marcador? / liga-desliga o marcador da página (added: true se marcou).
+  // NoMemory: lista cheia (ou sem RAM para carregá-la).
+  bool pageMarked();
+  Status toggleMark(bool& added);
+  Status goToMark(const store::Bookmark& b);
+  uint32_t flowVersionNow() const;                  // EPUB: epub::kFlowVersion; TXT: 0
+  void chapterLabel(char* out, size_t cap);         // EPUB: entrada do sumário (ou "Cap. N"); TXT: ""
+  void pageSnippet(char* out, size_t cap);          // começo do texto da página (lido do fluxo)
+  void closeOverlays();                             // fecha menu, sumário e marcadores (sem redesenhar)
+  void touchCatalogNow();                           // catálogo da biblioteca: este livro foi lido agora
+  void drawMenuTitle();
+  void drawMenuMark();
   void drawCoverPage(lgfx::LovyanGFX& g, uint16_t maxY);  // página da capa (fundo de leitura + cover.jpg)
   uint16_t bookPermille() const;                    // percentual do livro (0..1000)
   uint8_t percentShown() const;                     // percentual do livro inteiro (cabeçalho do menu)
@@ -155,6 +179,10 @@ class ReaderScreen {
   flow::FlowSource* src_ = nullptr;       // fluxo da sessão: o TXT ou o capítulo corrente do EPUB
   TocView toc_;
   bool tocOpen_ = false;
+  BookmarkView marks_;
+  bool marksOpen_ = false;
+  bool menuMarked_ = false;               // a página do menu aberto tem marcador ("Desmarcar")
+  bool catalogPending_ = false;           // abrir o livro ainda não entrou no catálogo da biblioteca (Recentes)
   bool coverPage_ = false;                // capítulo corrente é a capa (só imagem): desenhada no lugar do texto
   bool overlayDirty_ = false;             // a tela de progresso cobriu a página (redesenhar mesmo sem virar)
   char progLabel_[48] = {0};
@@ -167,7 +195,8 @@ class ReaderScreen {
   store::BookId id_ = 0;
   char path_[kPathMax] = {0};
   bool menuOpen_ = false;
-  char menuHead_[112] = {0};  // cabeçalho do menu: "14% · <entrada do sumário>"
+  char menuHead_[112] = {0};  // cabeçalho do menu: "14% · <entrada do sumário>" (TXT: "14% · <arquivo>")
+  char menuClock_[6] = {0};   // "HH:MM" à direita do cabeçalho, só com hora válida (hal::wallclock)
   uint32_t lastShownMs_ = 0;  // última página desenhada (o pré-cálculo espera a página "parar")
   bool problem_ = false;  // problema=1 no progress.txt: preservado em cada gravação (RNF-08)
   bool bench_ = false;    // sessão aberta pela bancada: nada do estado de leitura é gravado

@@ -83,6 +83,8 @@ class App {
   void runShot();
   void drawForCapture(uint8_t band);
   void runPut(const diag::Command& c);
+  void runBookmark(const diag::Command& c);  // bm add|list|go N|del N (fase 5)
+  void runLibrary(const diag::Command& c);   // lib sort ...|lib list (fase 5)
   void printLdr();
   void setFontMemory(bool ram);
   const char* screenName() const;

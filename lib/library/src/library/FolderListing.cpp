@@ -67,6 +67,25 @@ BookFormat formatFromName(const char* name) {
   return BookFormat::Unsupported;
 }
 
+void FolderListing::permute(uint16_t* order) {
+  constexpr uint16_t kDone = 0x8000;
+  for (size_t i = 0; i < count_; ++i) {
+    if (order[i] & kDone) continue;
+    const Entry first = entries_[i];
+    size_t j = i;
+    for (;;) {  // segue o ciclo i -> order[i] -> ...
+      const size_t k = order[j] & uint16_t(~kDone);
+      order[j] |= kDone;
+      if (k == i) {
+        entries_[j] = first;
+        break;
+      }
+      entries_[j] = entries_[k];
+      j = k;
+    }
+  }
+}
+
 Status FolderListing::load(store::FileSystem& fs, const char* folderPath) {
   arenaUsed_ = 0;
   count_ = 0;
