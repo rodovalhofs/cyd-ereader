@@ -244,6 +244,22 @@ static void test_net_opds_recv_commands() {
   TEST_ASSERT_FALSE(parseCommand("recv talvez", c));
 }
 
+// A linha do "wifi join" fica no buffer do LineReader até a próxima: wipe() apaga tudo (inclusive o resto de
+// uma linha mais longa anterior).
+void test_line_reader_wipe_erases_secret() {
+  LineReader r;
+  bool done = false;
+  for (const char* p = "wifi join casa segredo123\n"; *p; ++p) done = r.push(*p);
+  TEST_ASSERT_TRUE(done);
+  TEST_ASSERT_TRUE(isSecretLine(r.line()));
+  r.wipe();
+  const char* buf = r.line();
+  for (size_t i = 0; i <= LineReader::kMax; ++i) TEST_ASSERT_EQUAL_CHAR(0, buf[i]);
+  for (const char* p = "heap\n"; *p; ++p) done = r.push(*p);  // continua funcionando
+  TEST_ASSERT_TRUE(done);
+  TEST_ASSERT_EQUAL_STRING("heap", r.line());
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_line_reader_splits_on_cr_lf);
@@ -261,5 +277,6 @@ int main(int, char**) {
   RUN_TEST(test_put_errors);
   RUN_TEST(test_wifi_commands);
   RUN_TEST(test_net_opds_recv_commands);
+  RUN_TEST(test_line_reader_wipe_erases_secret);
   return UNITY_END();
 }

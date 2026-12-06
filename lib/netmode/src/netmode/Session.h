@@ -48,6 +48,8 @@ class Session {
   void rescan();          // Choosing -> Scanning
   void changeNetwork();   // Online -> Scanning (trocar de rede)
   void leave();
+  // Troca o destino depois de conectar (console "recv on" no meio da conexão). Não muda a fase.
+  void setTarget(Target t) { target_ = t; }
 
   Phase phase() const { return phase_; }
   Target target() const { return target_; }

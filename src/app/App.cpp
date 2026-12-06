@@ -1,6 +1,7 @@
 #include "app/App.h"
 
 #include <Arduino.h>
+#include <esp_system.h>
 #include <string.h>
 
 #include "fw_version.h"
@@ -8,6 +9,7 @@
 #include "store/AtomicWrite.h"
 #include "store/BookFiles.h"
 #include "ui/ReadingFonts.h"
+#include "ui/EpubBook.h"
 #include "ui/Strings.h"
 #include "ui/ThemeRuntime.h"
 #include "ui/UiFont.h"
@@ -79,6 +81,12 @@ void App::setup() {
   power_.begin();
   pinMode(board::kTouchIrq, INPUT);
   const hal::WakeCause wake = power_.wakeCause(resume_, hasResume_);
+  // Volta do modo rede (esp_restart): biblioteca na mesma coleção, o livro aberto ou o recém-baixado.
+  hasIntent_ = hal::takeRestartIntent(intent_);
+  if (hasIntent_) {
+    hasResume_ = false;
+    Serial.printf("REDE volta tipo=%u caminho=\"%s\"\n", unsigned(intent_.kind), intent_.path);
+  }
 
   // Guarda de boot (RNF-08): reinício por panic/WDT com livro aberto -> não reabre e marca o livro.
   store::BookId guard = 0;
@@ -266,6 +274,24 @@ void App::afterMount(bool allowRemount) {
 
   if (!firstMountDone_) {
     firstMountDone_ = true;
+    if (hasIntent_) {
+      hasIntent_ = false;
+      if (intent_.kind == hal::IntentKind::Book) {
+        openBook(intent_.path, intent_.useOffset, reader::Position{intent_.chapter, intent_.offset}, bootStartMs_,
+                 true);
+        if (screen_ == Screen::Reader) return;
+        // Não abriu: a biblioteca fica na pasta do livro (a mensagem de erro, se houver, volta para lá).
+        char* slash = strrchr(intent_.path, '/');
+        if (slash && slash != intent_.path) *slash = '\0';
+      }
+      library_.enterFolder(intent_.path);
+      if (screen_ == Screen::Message) {
+        bootDone();
+        return;
+      }
+      goLibrary(allowRemount);
+      return;
+    }
     // Aberturas automáticas recusam livro marcado como problemático (RNF-08).
     if (hasResume_) {
       hasResume_ = false;
@@ -457,6 +483,12 @@ void App::navigate(ui::Nav nav, uint32_t tapMs) {
       screen_ = Screen::AutoTurn;
       lastAutoMs_ = millis();
       return;
+    case ui::Nav::Catalogs:
+      enterNetMode(netmode::Target::Catalogs);
+      return;
+    case ui::Nav::Receive:
+      enterNetMode(netmode::Target::Receive);
+      return;
     case ui::Nav::CardError: {
       const char* msg = reader_.lastError() ? reader_.lastError() : ui::str::kErrReadSd;
       reader_.close();
@@ -477,6 +509,12 @@ void App::handleTap(int16_t x, int16_t y, uint32_t tapMs) {
     case Screen::Message: nav = message_.onTap(x, y); break;
     case Screen::Settings: nav = settingsScreen_.onTap(x, y); break;
     case Screen::AutoTurn: stopAutoTurn(false); return;
+    case Screen::Net:
+      if (net_) {
+        net_->onTap(x, y);
+        netTick(millis());  // saída pedida pelo toque, toque engolido depois de uma operação longa
+      }
+      return;
     case Screen::None: return;
   }
   navigate(nav, tapMs);
@@ -587,6 +625,7 @@ void App::goToSleep() {
   }
   reader_.close();  // grava o progresso e apaga a guarda de boot (ADR-0010 §11)
   saveSettingsNow();
+  if (net_) net_->shutdown();  // modo rede: servidor e rádio desligados antes de dormir
   heap_.mark("H6");
   display_.setBacklight(0);
   display_.sleep();
@@ -608,6 +647,7 @@ void App::powerOff() {
   confirmImageOnce();  // chegou ao "Desligar": a imagem funciona (rollback do OTA)
   reader_.close();     // grava o progresso e apaga a guarda de boot
   saveSettingsNow();
+  if (net_) net_->shutdown();
   auto& g = display_.gfx();
   ui::clearScreen(g);
   ui::drawHeader(g, ui::str::kPowerOffTitle);
@@ -639,6 +679,11 @@ void App::tick() {
     confirmImageOnce();
     return;
   }
+  bool netBusy = false;
+  if (screen_ == Screen::Net && net_) {
+    netTick(now);
+    netBusy = net_->busy();
+  }
   // idle: tela de leitura sem dedo na tela -> o leitor pode calcular as páginas anteriores antes da hora.
   if (reader_.isOpen()) reader_.tick(now, screen_ == Screen::Reader && !tapGate_.down() && !inj_.down);
   ldrTick(now);
@@ -648,7 +693,98 @@ void App::tick() {
     applyPower(st);
   }
   confirmImageOnce();  // 1º tick completo: a imagem OTA nova é validada (senão o bootloader volta à anterior)
-  delay(tapGate_.down() ? kPollDownMs : kPollMs);  // sem espera ativa (ADR-0010 §9); mais rápido com o dedo
+  // Sem espera ativa (ADR-0010 §9); mais rápido com o dedo e durante um envio pelo Wi-Fi (vazão do socket).
+  delay(netBusy ? 1 : (tapGate_.down() ? kPollDownMs : kPollMs));
+}
+
+// ---- modo rede (fase 3) ---------------------------------------------------------------------------
+
+void App::enterNetMode(netmode::Target t) {
+  if (net_) {
+    if (t == netmode::Target::Receive) net_->cmdReceive();
+    return;
+  }
+  // Para onde voltar na saída (o reinício esquece tudo): o livro aberto, na posição, ou a pasta da biblioteca.
+  origin_ = hal::RestartIntent{};
+  if (reader_.isOpen()) {
+    origin_.kind = hal::IntentKind::Book;
+    origin_.useOffset = true;
+    const reader::Position pos = reader_.position();
+    origin_.chapter = pos.chapter;
+    origin_.offset = pos.offset;
+    strlcpy(origin_.path, reader_.path(), sizeof origin_.path);
+  } else {
+    origin_.kind = hal::IntentKind::Library;
+    strlcpy(origin_.path, library_.folder(), sizeof origin_.path);
+  }
+  auto& g = display_.gfx();
+  ui::drawHeader(g, ui::str::kNetTitle);
+  ui::useUiFont(g);
+  g.fillRect(0, ui::kHeaderH, ui::kScreenW, ui::kScreenH - ui::kHeaderH, ui::pal().bg);
+  ui::drawCentered(g, ui::str::kNetPreparing, 140);
+  // Memória da leitura de volta ao heap (o TLS pede ~40-50 KB, com blocos de ~17 KB): livro, fonte de leitura,
+  // ícones do tema, Workspace do EPUB, 2ª faixa de vídeo (os widgets desenham direto) e o SD com 3 arquivos.
+  reader_.close();
+  library_.closeMenu();
+  saveSettingsNow();
+  ui::releaseThemeResources();
+  readingFont_.unload();
+  const size_t ws = ui::EpubBook::releaseForNetwork();
+  const bool band = display_.releaseSecondBand();
+  const bool card = sd_.begin(3);
+  heap_.mark("H7");
+  log_i("rede: memoria liberada (ws=%u faixa=%d sd=%d)", unsigned(ws), int(band), int(card));
+  screen_ = Screen::Net;
+  tapGate_.cancel();
+  net_ = new (std::nothrow) NetMode(ctx_, CYD_FW_VERSION);
+  if (!card || !net_ || !net_->begin(t)) {
+    if (!net_ || !card) {
+      ui::drawCentered(g, ui::str::kNetNoMemory, 170);
+    }
+    delay(2500);
+    leaveNetMode(false);
+  }
+}
+
+void App::leaveNetMode(bool openDownloaded) {
+  auto& g = display_.gfx();
+  ui::drawHeader(g, ui::str::kNetTitle);
+  ui::useUiFont(g);
+  g.fillRect(0, ui::kHeaderH, ui::kScreenW, ui::kScreenH - ui::kHeaderH, ui::pal().bg);
+  ui::drawCentered(g, ui::str::kNetLeaving, 140);
+  hal::RestartIntent in = origin_;
+  if (openDownloaded && net_ && net_->bookToOpen()[0]) {
+    in = hal::RestartIntent{};
+    in.kind = hal::IntentKind::Book;
+    strlcpy(in.path, net_->bookToOpen(), sizeof in.path);
+  }
+  if (net_) net_->shutdown();
+  saveSettingsNow();
+  sd_.end();
+  hal::saveRestartIntent(in);
+  Serial.printf("REDE saindo: reiniciando (volta tipo=%u)\n", unsigned(in.kind));
+  Serial.flush();
+  delay(50);
+  esp_restart();
+  for (;;) {
+  }
+}
+
+void App::netTick(uint32_t nowMs) {
+  if (!net_) return;
+  net_->tick(nowMs);
+  if (net_->takeSwallow()) tapGate_.cancel();  // o dedo do "Cancelar" não vira toque na próxima vista
+  if (net_->takeActivity()) {  // tráfego (envio, download) conta como atividade: a tela não apaga no meio
+    const power::PowerState before = powerState_;
+    powerState_ = policy_.onActivity(millis());
+    policy_.consumeWakeTouch();
+    if (before != powerState_) applyPower(powerState_);
+  }
+  switch (net_->exitRequest()) {
+    case NetMode::Exit::None: return;
+    case NetMode::Exit::Leave: leaveNetMode(false);
+    case NetMode::Exit::ReadBook: leaveNetMode(true);
+  }
 }
 
 }  // namespace cyd::app

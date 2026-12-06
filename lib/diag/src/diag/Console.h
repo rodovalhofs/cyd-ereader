@@ -13,6 +13,7 @@ class LineReader {
   bool push(char c);  // true quando uma linha terminou (disponível em line() até o próximo push)
   const char* line() const { return buf_; }
   bool endedWithCr() const { return lastCr_; }  // a última linha terminou em CR (o LF do CRLF pode vir)
+  void wipe();  // apaga a linha guardada (a do "wifi join" tem senha)
 
  private:
   char buf_[kMax + 1] = {0};

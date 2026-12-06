@@ -47,10 +47,21 @@ library::Entry s_entries[LibraryScreen::kMaxEntries];
 
 enum FooterBtn : uint8_t { kBtnUp, kBtnPrev, kBtnNext, kBtnMenu, kBtnCount };
 
-// Janela do menu da biblioteca: 5 botões de 40 px (RNF-12).
-constexpr Rect kMenuWin{16, 40, 208, 262};
-enum MenuItem : uint8_t { kMiSettings, kMiDiag, kMiSleep, kMiPowerOff, kMiClose, kMiCount };
-Rect menuButton(uint8_t i) { return Rect{int16_t(kMenuWin.x + 6), int16_t(kMenuWin.y + 34 + i * 44), int16_t(kMenuWin.w - 12), 40}; }
+// Janela do menu da biblioteca: 6 linhas de botões de 40 px (RNF-12); Dormir e Desligar dividem a 5ª linha.
+//   y:  42 Catálogos | 86 Receber livros por Wi-Fi | 130 Configurações | 174 Diagnóstico
+//       218 Dormir (x 14..117) / Desligar (x 122..225) | 262 Fechar
+constexpr Rect kMenuWin{8, 8, 224, 304};
+enum MenuItem : uint8_t { kMiCatalogs, kMiReceive, kMiSettings, kMiDiag, kMiSleep, kMiPowerOff, kMiClose, kMiCount };
+Rect menuButton(uint8_t i) {
+  const int16_t x = int16_t(kMenuWin.x + 6), w = int16_t(kMenuWin.w - 12);
+  auto row = [](uint8_t r) { return int16_t(kMenuWin.y + 34 + r * 44); };
+  switch (i) {
+    case kMiSleep: return Rect{x, row(4), int16_t(w / 2 - 2), 40};
+    case kMiPowerOff: return Rect{int16_t(x + w / 2 + 2), row(4), int16_t(w / 2 - 2), 40};
+    case kMiClose: return Rect{x, row(5), w, 40};
+    default: return Rect{x, row(i), w, 40};
+  }
+}
 }  // namespace
 
 LibraryScreen::LibraryScreen(UiContext& ctx)
@@ -77,6 +88,17 @@ uint8_t LibraryScreen::depth() const {
 Status LibraryScreen::enterRoot() {
   strcpy(folder_, kRoot);
   page_ = 0;
+  return reload(false);
+}
+
+Status LibraryScreen::enterFolder(const char* dir) {
+  const size_t rootLen = strlen(kRoot);
+  const bool inside = dir && strncmp(dir, kRoot, rootLen) == 0 && (dir[rootLen] == '\0' || dir[rootLen] == '/') &&
+                      strlen(dir) < kPathMax && !strstr(dir, "/..");
+  if (!inside) return enterRoot();
+  strcpy(folder_, dir);
+  page_ = 0;
+  if (depth() > kMaxDepth) strcpy(folder_, kRoot);
   return reload(false);
 }
 
@@ -221,8 +243,9 @@ bool LibraryScreen::drawThumb(store::BookId id, int16_t y) {
 void LibraryScreen::drawMenu() {
   auto& g = ctx_.display.gfx();
   drawWindow(g, kMenuWin, str::kMenuTitle);
-  static const char* const kLabels[kMiCount] = {str::kSettingsTitle, str::kBtnDiagnostic, str::kMenuSleep,
-                                                str::kMenuPowerOff, str::kMenuClose};
+  static const char* const kLabels[kMiCount] = {str::kMenuCatalogs, str::kMenuReceive, str::kSettingsTitle,
+                                                str::kBtnDiagnostic, str::kMenuSleep, str::kMenuPowerOff,
+                                                str::kMenuClose};
   for (uint8_t i = 0; i < kMiCount; ++i) drawButtonOn(g, menuButton(i), kLabels[i], pal().panel);
   useUiFont(g);
 }
@@ -232,6 +255,8 @@ Nav LibraryScreen::menuTap(int16_t x, int16_t y) {
     if (!menuButton(i).contains(x, y)) continue;
     menuOpen_ = false;
     switch (i) {
+      case kMiCatalogs: return Nav::Catalogs;
+      case kMiReceive: return Nav::Receive;
       case kMiSettings: return Nav::Settings;
       case kMiDiag: return Nav::Diagnostic;
       case kMiSleep: return Nav::Sleep;

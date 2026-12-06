@@ -191,6 +191,12 @@ void wipeCommand(Command& c) {
   for (size_t i = 0; i < sizeof c; ++i) p[i] = 0;
 }
 
+void LineReader::wipe() {
+  volatile char* p = buf_;
+  for (size_t i = 0; i < sizeof buf_; ++i) p[i] = 0;
+  len_ = 0;
+}
+
 bool LineReader::push(char c) {
   if (c == '\n' || c == '\r') {
     const bool crlfTail = c == '\n' && lastCr_;

@@ -7,6 +7,7 @@
 //   put <caminho> <bytes> <md5>          grava um arquivo no cartão (blocos com ACK, como o OTA)
 //   ldr                                  leitura do sensor de luz e brilho automático
 //   fonte <flash|ram>                    memória da fonte de leitura (A/B da bancada)
+//   wifi scan|status|join|forget, net get <url>, opds <url> [n], recv on|off   modo rede (fase 3)
 // Saída em linhas "CHAVE k=v ..." fáceis de copiar (docs/teste-hardware.md). A bancada roda no laço, bloqueando
 // até terminar (toques nesse intervalo são ignorados), não grava nada do estado de leitura (progresso,
 // last.txt) e, no fim, volta à tela e ao livro que estavam antes.
@@ -17,6 +18,7 @@
 #include <string.h>
 
 #include "app/App.h"
+#include "hal/WifiHal.h"
 #include "diag/LatencyHistogram.h"
 #include "diag/ShotCodec.h"
 #include "library/FolderListing.h"
@@ -119,17 +121,38 @@ void App::serialTick(SerialScope scope) {
       if (printable(line)) Serial.println("ERRO display falhou: so PING | OTA <bytes> <md5> | REBOOT");
       continue;
     }
+    // "wifi join" leva senha: a linha nunca é ecoada (nem em erro) e é apagada da memória depois de usada.
+    const bool secret = diag::isSecretLine(line);
     diag::Command c;
     if (!diag::parseCommand(line, c)) {
-      if (printable(line)) Serial.printf("ERRO comando '%s' (digite help)\n", line);
+      if (secret) Serial.println("ERRO comando wifi (digite help)");
+      else if (printable(line)) Serial.printf("ERRO comando '%s' (digite help)\n", line);
+      if (secret) serialIn_.wipe();
       continue;
     }
+    if (secret) serialIn_.wipe();
     const bool limited = c.kind == diag::CmdKind::Bench || c.kind == diag::CmdKind::BenchBack ||
                          c.kind == diag::CmdKind::Sleep || c.kind == diag::CmdKind::Tap ||
                          c.kind == diag::CmdKind::Put || c.kind == diag::CmdKind::Font ||
                          c.kind == diag::CmdKind::Glyphs;
-    if (scope == SerialScope::NoReader && limited) {
+    const bool network = c.kind == diag::CmdKind::Wifi || c.kind == diag::CmdKind::NetGet ||
+                         c.kind == diag::CmdKind::Opds || c.kind == diag::CmdKind::Recv;
+    if (scope == SerialScope::NoReader && (limited || network)) {
       Serial.println("ERRO ocupado (calibracao do toque): so PING | OTA | REBOOT | help | heap | irq | shot | ldr");
+      diag::wipeCommand(c);
+      continue;
+    }
+    // Modo rede: a leitura está desmontada (sem fonte, SD com 3 arquivos) até o reinício da saída.
+    const bool readerOnly = c.kind == diag::CmdKind::Bench || c.kind == diag::CmdKind::BenchBack ||
+                            c.kind == diag::CmdKind::Font || c.kind == diag::CmdKind::Glyphs ||
+                            c.kind == diag::CmdKind::Put;
+    if (screen_ == Screen::Net && readerOnly) {
+      Serial.println("ERRO ocupado (modo rede): saia pela tela ou com recv off");
+      continue;
+    }
+    if (network) {
+      runNetCommand(c);
+      diag::wipeCommand(c);
       continue;
     }
     runCommand(c);
@@ -145,7 +168,7 @@ void App::runCommand(const diag::Command& c) {
       Serial.println(
           "comandos: bench <caminho> <n> [deslocamento] | benchb <caminho> <n> [deslocamento] | heap | irq | sleep "
           "| tap <x> <y> | shot | put <caminho> <bytes> <md5> | ldr | fonte <flash|ram> | glifos <rapido|lgfx> "
-          "| help");
+          "| wifi scan|status|join|forget | net get <url> | opds <url> [n] | recv on|off | help");
       Serial.println("  bench: abre o livro (deslocamento 0 = inicio) e vira n paginas (n <= 65535); benchb volta n");
       Serial.println("  a bancada nao grava progresso nem last.txt e volta a tela anterior no fim");
       Serial.println("  irq: nivel do GPIO36 (PENIRQ do toque); sleep: o mesmo que \"Dormir\" no menu");
@@ -154,6 +177,13 @@ void App::runCommand(const diag::Command& c) {
       Serial.println("  put <caminho> <bytes> <md5>: grava arquivo no cartao (PUT READY/ACK/OK; serial_ota.py put)");
       Serial.println("  ldr: sensor de luz (GPIO34) e brilho automatico; fonte <flash|ram>: memoria da fonte (A/B)");
       Serial.println("  glifos <rapido|lgfx>: desenho dos glifos da pagina (A/B; volta a rapido no boot)");
+      Serial.println("  wifi scan: redes visiveis (entra no modo rede); wifi status: estado, IP, sinal, hora");
+      Serial.println("  wifi join <ssid> [senha]: so para testes; conecta e salva (SSID com espaco entre aspas;");
+      Serial.println("    a senha e o resto da linha). A linha nunca e ecoada nem registrada");
+      Serial.println("  wifi forget <ssid>: esquece a rede salva (NVS)");
+      Serial.println("  net get <url>: baixa sem gravar; status, bytes, tempo e heap minimo durante o TLS");
+      Serial.println("  opds <url> [n]: le o feed e lista as n primeiras entradas (padrao 10, ate 32)");
+      Serial.println("  recv on: servidor de envio pelo Wi-Fi (http://<ip>/); recv off: sai do modo rede (reinicia)");
       Serial.println("  OTA: PING | OTA <bytes> <md5> | REBOOT (tools/ota/serial_ota.py)");
       return;
     case diag::CmdKind::Tap:
@@ -190,6 +220,87 @@ void App::runCommand(const diag::Command& c) {
     case diag::CmdKind::Bench:
     case diag::CmdKind::BenchBack:
       runBench(c);
+      return;
+    case diag::CmdKind::Wifi:
+    case diag::CmdKind::NetGet:
+    case diag::CmdKind::Opds:
+    case diag::CmdKind::Recv:
+      return;  // serialTick -> runNetCommand (o Command precisa ser apagado depois)
+  }
+}
+
+// ---- modo rede (fase 3) ----------------------------------------------------------------------------
+// Comandos que precisam do Wi-Fi entram no modo rede (fecha o livro, libera a memória da leitura). Saída
+// sempre pela tela ou por "recv off": reinicia e volta à biblioteca/livro de antes.
+void App::runNetCommand(diag::Command& c) {
+  const bool canEnter = screen_ != Screen::None && screen_ != Screen::NoCard && screen_ != Screen::AutoTurn;
+  switch (c.kind) {
+    case diag::CmdKind::Wifi:
+      switch (c.wifiOp) {
+        case diag::WifiOp::Status:
+          if (net_) {
+            net_->cmdStatus();
+          } else {
+            netmode::Credentials saved;
+            hal::WifiHal::loadSaved(saved);
+            Serial.printf("WIFI estado=desligado salvas=%u tela=%s\n", unsigned(saved.count()), screenName());
+          }
+          return;
+        case diag::WifiOp::Forget:
+          if (net_) {
+            net_->cmdForget(c.ssid);
+          } else {
+            netmode::Credentials saved;
+            hal::WifiHal::loadSaved(saved);
+            const bool ok = saved.forget(c.ssid) && hal::WifiHal::storeSaved(saved);
+            Serial.printf("WIFI %s salvas=%u\n", ok ? "esquecida" : "erro=nao_salva", unsigned(saved.count()));
+          }
+          return;
+        case diag::WifiOp::Scan:
+        case diag::WifiOp::Join:
+          if (!net_) {
+            if (!canEnter) {
+              Serial.println("WIFI erro=sem_cartao_ou_ocupado");
+              return;
+            }
+            Serial.println("WIFI modo_rede=entrando");
+            enterNetMode(netmode::Target::Networks);
+            if (!net_) return;
+          }
+          if (c.wifiOp == diag::WifiOp::Scan) net_->cmdScan();
+          else net_->cmdJoin(c.ssid, c.secret);
+          return;
+      }
+      return;
+    case diag::CmdKind::NetGet:
+      if (net_) net_->cmdGet(c.url);
+      else Serial.println("NET erro=sem_wifi (wifi join <ssid> <senha> ou entre em Catalogos)");
+      return;
+    case diag::CmdKind::Opds:
+      if (net_) net_->cmdOpds(c.url, c.count);
+      else Serial.println("OPDS erro=sem_wifi (wifi join <ssid> <senha> ou entre em Catalogos)");
+      return;
+    case diag::CmdKind::Recv:
+      if (!c.on) {
+        if (!net_) {
+          Serial.println("RECV ok (modo rede ja desligado)");
+          return;
+        }
+        Serial.println("RECV desligando: saindo do modo rede");
+        leaveNetMode(false);
+      }
+      if (net_) {
+        net_->cmdReceive();
+        return;
+      }
+      if (!canEnter) {
+        Serial.println("RECV erro=sem_cartao_ou_ocupado");
+        return;
+      }
+      Serial.println("RECV modo_rede=entrando (o servidor sobe quando o Wi-Fi conectar)");
+      enterNetMode(netmode::Target::Receive);
+      return;
+    default:
       return;
   }
 }
@@ -348,6 +459,7 @@ const char* App::screenName() const {
     case Screen::Message: return "mensagem";
     case Screen::AutoTurn: return "virada_automatica";
     case Screen::Settings: return "configuracoes";
+    case Screen::Net: return net_ ? net_->viewName() : "rede";
   }
   return "?";
 }
@@ -388,6 +500,9 @@ void App::drawForCapture(uint8_t band) {
     case Screen::Message: message_.draw(); break;
     case Screen::NoCard: noCard_.draw(); break;
     case Screen::Settings: settingsScreen_.draw(); break;
+    case Screen::Net:
+      if (net_) net_->draw();
+      break;
     case Screen::None: g.fillScreen(TFT_BLACK); break;
   }
 }

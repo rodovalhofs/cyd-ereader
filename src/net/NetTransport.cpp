@@ -1,0 +1,128 @@
+#include "net/NetTransport.h"
+
+#include <Arduino.h>
+#include <Network.h>
+#include <NetworkClient.h>
+#include <NetworkClientSecure.h>
+#include <WiFi.h>
+#include <esp_heap_caps.h>
+
+namespace cyd::net {
+
+NetTransport::NetTransport() {}
+
+NetTransport::~NetTransport() {
+  close();
+  delete tls_;
+  delete tcp_;
+}
+
+NetworkClient* NetTransport::active() {
+  return useTls_ ? static_cast<NetworkClient*>(tls_) : tcp_;
+}
+
+TransportError NetTransport::connect(const char* host, uint16_t port, bool tls) {
+  close();
+  err_ = TransportError::None;
+  heap_ = TlsHeap{};
+  if (WiFi.status() != WL_CONNECTED) return err_ = TransportError::NoNetwork;
+  IPAddress ip;
+  if (!Network.hostByName(host, ip) || ip == IPAddress(uint32_t(0))) return err_ = TransportError::Dns;
+  useTls_ = tls;
+  heap_.freeBefore = heap_caps_get_free_size(MALLOC_CAP_8BIT);
+  heap_.bigBefore = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
+  const bool monitor = heap_caps_monitor_local_minimum_free_size_start() == ESP_OK;
+  bool ok = false;
+  if (tls) {
+    if (!tls_) tls_ = new (std::nothrow) NetworkClientSecure();
+    if (!tls_) {
+      if (monitor) heap_caps_monitor_local_minimum_free_size_stop();
+      return err_ = TransportError::Io;
+    }
+    tls_->useBuiltinCACertBundle();
+    tls_->setConnectionTimeout(kTimeoutMs);  // ms (TCP); o handshake tem o seu, em segundos
+    tls_->setHandshakeTimeout(kTimeoutMs / 1000);
+    // ip + host: o nome vai no SNI e na conferência do certificado; sem CA explícita vale o pacote embutido.
+    ok = tls_->connect(ip, port, host, nullptr, nullptr, nullptr) == 1;
+    if (!ok) {
+      char msg[96];
+      heap_.tlsError = tls_->lastError(msg, sizeof msg);
+      // -1: o socket (TCP) falhou antes do TLS; outro negativo: erro do mbedTLS no handshake/certificado.
+      err_ = heap_.tlsError == -1 || heap_.tlsError == 0 ? TransportError::Connect : TransportError::Tls;
+      log_w("tls: falhou host=%s erro=%ld (%s)", host, long(heap_.tlsError), msg);
+    }
+  } else {
+    if (!tcp_) tcp_ = new (std::nothrow) NetworkClient();
+    if (!tcp_) {
+      if (monitor) heap_caps_monitor_local_minimum_free_size_stop();
+      return err_ = TransportError::Io;
+    }
+    ok = tcp_->connect(ip, port, int32_t(kTimeoutMs)) == 1;
+    if (!ok) err_ = TransportError::Connect;
+  }
+  heap_.minDuring = heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT);
+  if (monitor) heap_caps_monitor_local_minimum_free_size_stop();
+  heap_.minGlobal = heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT);
+  if (ok) active()->setNoDelay(true);
+  return err_;
+}
+
+bool NetTransport::write(const uint8_t* data, size_t n) {
+  NetworkClient* c = active();
+  if (!c || !c->connected()) {
+    err_ = TransportError::Io;
+    return false;
+  }
+  size_t done = 0;
+  const uint32_t t0 = millis();
+  while (done < n) {
+    const size_t w = c->write(data + done, n - done);
+    if (w > 0) {
+      done += w;
+      continue;
+    }
+    if (!c->connected() || millis() - t0 > kTimeoutMs) {
+      err_ = millis() - t0 > kTimeoutMs ? TransportError::Timeout : TransportError::Io;
+      return false;
+    }
+    delay(2);
+  }
+  return true;
+}
+
+int32_t NetTransport::read(uint8_t* buf, size_t cap) {
+  NetworkClient* c = active();
+  if (!c) {
+    err_ = TransportError::Io;
+    return -1;
+  }
+  uint32_t last = millis();
+  for (;;) {
+    const int avail = c->available();
+    if (avail > 0) {
+      const int n = c->read(buf, cap < size_t(avail) ? cap : size_t(avail));
+      if (n > 0) return n;
+    }
+    if (!c->connected() && c->available() <= 0) return 0;  // o servidor fechou: fim
+    if (WiFi.status() != WL_CONNECTED) {
+      err_ = TransportError::NoNetwork;
+      return -1;
+    }
+    if (abort_ && abort_(abortCtx_)) {
+      err_ = TransportError::Io;
+      return -1;
+    }
+    if (millis() - last > kTimeoutMs) {
+      err_ = TransportError::Timeout;
+      return -1;
+    }
+    delay(2);
+  }
+}
+
+void NetTransport::close() {
+  if (tls_) tls_->stop();
+  if (tcp_) tcp_->stop();
+}
+
+}  // namespace cyd::net

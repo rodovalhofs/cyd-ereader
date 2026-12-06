@@ -95,7 +95,7 @@ class SdWriteFile : public store::File {
 
 }  // namespace
 
-bool SdFileSystem::begin() {
+bool SdFileSystem::begin(uint8_t maxFiles) {
   if (mounted_) end();
   if (!g_spiStarted) {
     g_vspi.begin(board::kSdSck, board::kSdMiso, board::kSdMosi, board::kSdCs);
@@ -115,10 +115,10 @@ bool SdFileSystem::begin() {
     hold = nullptr;
   }
   const bool held = hold != nullptr;
-  mounted_ = SD.begin(board::kSdCs, g_vspi, CYD_SD_FREQ_HZ, kMount, 5, false);
+  mounted_ = SD.begin(board::kSdCs, g_vspi, CYD_SD_FREQ_HZ, kMount, maxFiles, false);
   free(hold);
-  log_i("SD: montagem %s; maior bloco %u -> %u B", held ? "fora do maior bloco" : "sem segurar o maior bloco",
-        unsigned(before), unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT)));
+  log_i("SD: montagem (%u arquivos) %s; maior bloco %u -> %u B", unsigned(maxFiles),
+        held ? "fora do maior bloco" : "sem segurar o maior bloco", unsigned(before), unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT)));
   if (mounted_ && SD.cardType() == CARD_NONE) {
     SD.end();
     mounted_ = false;

@@ -73,6 +73,8 @@ enum class Nav : uint8_t {
   Settings,       // configurações (fase 2b)
   PowerOff,       // "Desligar": sono profundo que só acorda pelo BOOT/RST
   SettingsDone,   // saiu das configurações: volta à leitura (livro aberto) ou à biblioteca
+  Catalogs,       // modo rede: catálogos OPDS (fase 3)
+  Receive,        // modo rede: receber livros por Wi-Fi (fase 3)
 };
 
 }  // namespace cyd::ui

@@ -2,6 +2,7 @@
 #pragma once
 #include <stdint.h>
 
+#include "app/NetMode.h"
 #include "app/SerialOta.h"
 #include "diag/Console.h"
 #include "hal/CydDisplay.h"
@@ -9,6 +10,7 @@
 #include "hal/HeapProbe.h"
 #include "hal/NvsStore.h"
 #include "hal/PowerHal.h"
+#include "hal/RestartIntent.h"
 #include "hal/SdFileSystem.h"
 #include "power/AutoBrightness.h"
 #include "power/BatteryGauge.h"
@@ -33,7 +35,7 @@ class App {
   void tick();
 
  private:
-  enum class Screen : uint8_t { None, NoCard, Library, Reader, Diagnostic, Message, AutoTurn, Settings };
+  enum class Screen : uint8_t { None, NoCard, Library, Reader, Diagnostic, Message, AutoTurn, Settings, Net };
   // O que a serial atende: Full (OTA + console inteiro), NoReader (OTA + help/heap/irq: espera da
   // calibração) e OtaOnly (display falhou: PING/OTA/REBOOT).
   enum class SerialScope : uint8_t { Full, NoReader, OtaOnly };
@@ -92,6 +94,11 @@ class App {
   void markProblemBook();
   void applySettings();
   void bootDone();
+  // Modo rede (fase 3): libera a memória da leitura e entra (NetMode); a saída grava a intenção e reinicia.
+  void enterNetMode(netmode::Target t);
+  [[noreturn]] void leaveNetMode(bool openDownloaded);
+  void netTick(uint32_t nowMs);
+  void runNetCommand(diag::Command& c);
 
   hal::CydDisplay display_;
   hal::CydTouch touch_;
@@ -148,6 +155,12 @@ class App {
 
   // Virada automática (M-09).
   uint32_t lastAutoMs_ = 0;
+
+  // Modo rede (fase 3): alocado ao entrar, nunca liberado (a saída reinicia). origin_ = para onde voltar.
+  NetMode* net_ = nullptr;
+  hal::RestartIntent origin_{};
+  hal::RestartIntent intent_{};  // intenção do boot (volta do modo rede)
+  bool hasIntent_ = false;
 };
 
 }  // namespace cyd::app

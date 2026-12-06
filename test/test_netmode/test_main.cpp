@@ -524,6 +524,19 @@ void test_fetch_feed_through_feed_sink() {
 void setUp() {}
 void tearDown() {}
 
+void test_session_set_target_keeps_phase() {
+  Session s;
+  s.enter(Target::Networks);
+  s.join("casa", "segredo123");
+  TEST_ASSERT_EQUAL(int(Phase::Connecting), int(s.phase()));
+  s.setTarget(Target::Receive);  // console "recv on" no meio da conexão
+  TEST_ASSERT_EQUAL(int(Phase::Connecting), int(s.phase()));
+  TEST_ASSERT_EQUAL(int(Target::Receive), int(s.target()));
+  s.connected();
+  TEST_ASSERT_EQUAL(int(Phase::Online), int(s.phase()));
+  TEST_ASSERT_TRUE(s.shouldSave());
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_credentials_mru_and_limit);
@@ -541,5 +554,6 @@ int main(int, char**) {
   RUN_TEST(test_fetch_card_full_mid_download);
   RUN_TEST(test_fetch_transport_errors_and_redirect_limits);
   RUN_TEST(test_fetch_feed_through_feed_sink);
+  RUN_TEST(test_session_set_target_keeps_phase);
   return UNITY_END();
 }

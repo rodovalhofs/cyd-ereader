@@ -197,4 +197,85 @@ constexpr const char* kTapToContinue = "Toque para continuar";
 constexpr const char* kPrecisionHint = "Toque no centro do alvo";
 constexpr const char* kPrecisionResultFmt = "Acertos: %u/%u (meta: 19/20)";
 
+// Modo rede (fase 3, ADR-0009): Wi-Fi, catálogos OPDS e envio de livros pelo Wi-Fi (RF-22..RF-27)
+constexpr const char* kMenuCatalogs = "Catálogos";
+constexpr const char* kMenuReceive = "Receber livros por Wi-Fi";
+constexpr const char* kNetTitle = "Rede";
+constexpr const char* kNetPreparing = "Preparando a rede...";
+constexpr const char* kNetScanning = "Procurando redes Wi-Fi...";
+constexpr const char* kNetConnectingFmt = "Conectando a %s...";
+constexpr const char* kNetWifiTitle = "Redes Wi-Fi";
+constexpr const char* kNetNoNetworks = "Nenhuma rede encontrada. Toque em Buscar.";
+constexpr const char* kNetSavedMark = "salva";
+constexpr const char* kNetSavedTitle = "Redes salvas";
+constexpr const char* kNetNoSaved = "Nenhuma rede salva.";
+constexpr const char* kNetForget = "Esquecer";
+constexpr const char* kNetScan = "Buscar";
+constexpr const char* kNetSaved = "Salvas";
+constexpr const char* kNetExit = "Sair";
+constexpr const char* kNetCancel = "Cancelar";
+constexpr const char* kNetPasswordFmt = "Senha de %s";
+constexpr const char* kNetShow = "Mostrar";
+constexpr const char* kNetHide = "Ocultar";
+constexpr const char* kNetFailWrongPass = "Senha incorreta para %s.";
+constexpr const char* kNetFailNotFound = "A rede %s não foi encontrada.";
+constexpr const char* kNetFailTimeout = "A rede %s não respondeu.";
+constexpr const char* kNetFailOther = "Não foi possível conectar a %s.";
+constexpr const char* kNetLost = "A conexão Wi-Fi caiu. Reconectando...";
+constexpr const char* kNetInfoTitle = "Wi-Fi";
+constexpr const char* kNetInfoFmt = "Rede: %s\nEndereço: %s\nSinal: %d dBm";
+constexpr const char* kNetChange = "Trocar rede";
+constexpr const char* kNetClockFmt = "Hora: %s";
+constexpr const char* kNetLeaving = "Saindo do modo rede...";
+constexpr const char* kNetNoMemory = "Memória insuficiente para a rede.";
+constexpr const char* kNetWifiFail = "O Wi-Fi não iniciou.";
+
+constexpr const char* kCatTitle = "Catálogos";
+constexpr const char* kCatEmpty = "Nenhum catálogo. Edite /.cyd/catalogs.txt no cartão.";
+constexpr const char* kCatLoading = "Carregando...";
+constexpr const char* kCatEmptyFeed = "Nada nesta página do catálogo.";
+constexpr const char* kCatSearch = "Buscar";
+constexpr const char* kCatSearchFmt = "Buscar em %s";
+constexpr const char* kCatMore = "Mais";
+constexpr const char* kCatNav = "Rede";
+constexpr const char* kCatBook = "Livro";
+constexpr const char* kCatDownload = "Baixar";
+constexpr const char* kCatSizeFmt = "%s · %s";
+constexpr const char* kCatNoDownload = "Sem arquivo para baixar (só .epub ou .txt).";
+constexpr const char* kCatDownloading = "Baixando";
+constexpr const char* kCatDoneTitle = "Livro baixado";
+constexpr const char* kCatDoneFmt = "Salvo em %s";
+constexpr const char* kCatReadNow = "Ler agora";
+constexpr const char* kCatContinue = "Continuar";
+constexpr const char* kCatOfFmt = "%s de %s";
+constexpr const char* kCatErrTitle = "Não foi possível";
+constexpr const char* kCatRetry = "Tentar de novo";
+
+// Erros de rede (RF-27): netmode::ErrorKind
+constexpr const char* kErrNetNoWifi = "Sem conexão Wi-Fi.";
+constexpr const char* kErrNetDns = "Endereço não encontrado (DNS). Confira a URL do catálogo.";
+constexpr const char* kErrNetConnect = "O servidor não respondeu ou recusou a conexão.";
+constexpr const char* kErrNetTls = "A conexão segura (TLS) falhou: certificado inválido ou memória insuficiente.";
+constexpr const char* kErrNetTimeout = "O servidor demorou demais para responder.";
+constexpr const char* kErrNetNotFound = "Página não encontrada no servidor (HTTP 404).";
+constexpr const char* kErrNetDenied = "O catálogo exige login (HTTP 401/403).";
+constexpr const char* kErrNetClient = "O servidor recusou o pedido (HTTP 4xx).";
+constexpr const char* kErrNetServer = "Erro no servidor do catálogo (HTTP 5xx). Tente mais tarde.";
+constexpr const char* kErrNetBadUrl = "Endereço inválido ou não suportado.";
+constexpr const char* kErrNetRedirect = "Redirecionamento inválido ou inseguro.";
+constexpr const char* kErrNetContent = "Resposta inesperada (não é um catálogo OPDS ou um EPUB).";
+constexpr const char* kErrNetTooLarge = "Arquivo grande demais.";
+constexpr const char* kErrNetCardFull = "Cartão cheio ou falha de escrita.";
+constexpr const char* kErrNetIncomplete = "A conexão caiu no meio. Tente de novo.";
+constexpr const char* kErrNetCancelled = "Cancelado.";
+
+constexpr const char* kRecvTitle = "Receber livros";
+constexpr const char* kRecvHint = "No computador ou celular, na mesma rede, abra:";
+constexpr const char* kRecvWaiting = "Aguardando arquivos...";
+constexpr const char* kRecvReceivingFmt = "Recebendo %s";
+constexpr const char* kRecvCountFmt = "Recebidos: %u";
+constexpr const char* kRecvFailFmt = "%s: falhou (%s)";
+constexpr const char* kRecvDone = "Concluir";
+constexpr const char* kRecvServerFail = "O servidor de envio não iniciou.";
+
 }  // namespace cyd::ui::str
