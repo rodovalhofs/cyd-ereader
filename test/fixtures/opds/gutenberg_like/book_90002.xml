@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:opds="http://opds-spec.org/2010/catalog" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/" xmlns:relevance="http://a9.com/-/opensearch/extensions/relevance/1.0/">
+<id>https://www.example.org/ebooks/90002.opds</id>
+<updated>2026-12-05T12:00:00Z</updated>
+<title>Dom Casmurro by Machado de Assis</title>
+<subtitle>Catálogo sintético para testes.</subtitle>
+<author>
+<name>Catálogo de Exemplo</name>
+<uri>https://www.example.org</uri>
+</author>
+<icon>https://www.example.org/favicon.ico</icon>
+<link rel="search" type="application/opensearchdescription+xml" title="Busca" href="https://www.example.org/catalog/osd-books.xml"/>
+<link rel="self" title="Esta página" type="application/atom+xml;profile=opds-catalog" href="/ebooks/90002.opds"/>
+<link rel="alternate" type="text/html" title="Página HTML" href="/ebooks/90002"/>
+<link rel="start" title="Início" type="application/atom+xml;profile=opds-catalog" href="/ebooks.opds/"/>
+<opensearch:itemsPerPage>25</opensearch:itemsPerPage>
+<opensearch:startIndex>1</opensearch:startIndex>
+<entry>
+<updated>2026-12-05T12:00:00Z</updated>
+<title>Dom Casmurro</title>
+<content type="xhtml">
+<div xmlns="http://www.w3.org/1999/xhtml">
+<p>Esta edição não tem imagens.</p>
+<p>
+Título:
+Dom Casmurro
+</p>
+<p>
+Nota:
+Ver também: https:<a href="//example.org/dom-casmurro">//example.org/dom-casmurro</a>
+</p>
+<p>
+Créditos:
+Preparado para testes &amp; nada mais.<br />Segunda linha dos créditos.
+</p>
+<p>Resumo: texto inventado para os testes do cyd-ereader. Um narrador já maduro tenta juntar as duas pontas da vida contando a infância, o seminário e o casamento; a dúvida que move a história nunca se resolve, e cada leitor sai com a sua versão. Este parágrafo é longo de propósito, para passar do teto de resumo do aparelho e obrigar o corte com reticências em fronteira de UTF-8: ação, coração, inquietação, emoção, razão e solidão.</p>
+<p>Autor: Machado de Assis, 1839-1908</p>
+<p>Idioma: Português</p>
+</div>
+</content>
+<id>urn:exemplo:90002:2</id>
+<published>2020-01-01T00:00:00+00:00</published>
+<rights>Domínio público.</rights>
+<author>
+<name>Machado de Assis</name>
+</author>
+<category scheme="http://purl.org/dc/terms/LCSH" term="Ficção brasileira"/>
+<dcterms:language>pt</dcterms:language>
+<relevance:score>1</relevance:score>
+<link type="application/epub+zip" rel="http://opds-spec.org/acquisition" title="EPUB (leitores antigos, sem imagens)" length="230411" href="https://www.example.org/ebooks/90002.epub.noimages"/>
+<link type="application/x-mobipocket-ebook" rel="http://opds-spec.org/acquisition" title="Kindle (sem imagens)" length="351002" href="https://www.example.org/ebooks/90002.kindle.noimages"/>
+<link type="image/jpeg" rel="http://opds-spec.org/image" href="https://www.example.org/cache/90002/capa.medium.jpg"/>
+<link type="image/jpeg" rel="http://opds-spec.org/image/thumbnail" href="https://www.example.org/cache/90002/capa.small.jpg"/>
+<link type="application/atom+xml;profile=opds-catalog" rel="related" href="/ebooks/author/7001.opds" title="Do mesmo autor…"/>
+<link type="application/atom+xml;profile=opds-catalog" rel="related" href="/ebooks/subject/7002.opds" title="Do mesmo assunto…"/>
+</entry>
+<entry>
+<updated>2026-12-05T12:00:00Z</updated>
+<title>Dom Casmurro</title>
+<content type="xhtml">
+<div xmlns="http://www.w3.org/1999/xhtml">
+<p>Esta edição tem imagens.</p>
+<p>
+Título:
+Dom Casmurro
+</p>
+<p>
+Nota:
+Ver também: https:<a href="//example.org/dom-casmurro">//example.org/dom-casmurro</a>
+</p>
+<p>
+Créditos:
+Preparado para testes &amp; nada mais.<br />Segunda linha dos créditos.
+</p>
+<p>Resumo: texto inventado para os testes do cyd-ereader. Um narrador já maduro tenta juntar as duas pontas da vida contando a infância, o seminário e o casamento; a dúvida que move a história nunca se resolve, e cada leitor sai com a sua versão. Este parágrafo é longo de propósito, para passar do teto de resumo do aparelho e obrigar o corte com reticências em fronteira de UTF-8: ação, coração, inquietação, emoção, razão e solidão.</p>
+<p>Autor: Machado de Assis, 1839-1908</p>
+<p>Idioma: Português</p>
+</div>
+</content>
+<id>urn:exemplo:90002:3</id>
+<published>2020-01-01T00:00:00+00:00</published>
+<rights>Domínio público.</rights>
+<author>
+<name>Machado de Assis</name>
+</author>
+<category scheme="http://purl.org/dc/terms/LCSH" term="Ficção brasileira"/>
+<dcterms:language>pt</dcterms:language>
+<relevance:score>1</relevance:score>
+<link type="application/epub+zip" rel="http://opds-spec.org/acquisition" title="EPUB3" length="225118" href="https://www.example.org/ebooks/90002.epub3.images"/>
+<link type="text/plain; charset=utf-8" rel="http://opds-spec.org/acquisition" title="Texto puro" length="412345" href="https://www.example.org/ebooks/90002.txt.utf-8"/>
+<link type="application/epub+zip" rel="http://opds-spec.org/acquisition" title="EPUB (leitores antigos)" length="231007" href="https://www.example.org/ebooks/90002.epub.images"/>
+<link type="application/x-mobipocket-ebook" rel="http://opds-spec.org/acquisition" title="Kindle" length="360123" href="https://www.example.org/ebooks/90002.kf8.images"/>
+<link type="image/jpeg" rel="http://opds-spec.org/image" href="https://www.example.org/cache/90002/capa.medium.jpg"/>
+<link type="image/jpeg" rel="http://opds-spec.org/image/thumbnail" href="https://www.example.org/cache/90002/capa.small.jpg"/>
+<link type="application/atom+xml;profile=opds-catalog" rel="related" href="/ebooks/author/7001.opds" title="Do mesmo autor…"/>
+<link type="application/atom+xml;profile=opds-catalog" rel="related" href="/ebooks/subject/7002.opds" title="Do mesmo assunto…"/>
+</entry>
+</feed>

@@ -1,0 +1,21 @@
+<?xml version='1.0' encoding='utf-8'?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/terms/" xmlns:opds="http://opds-spec.org/2010/catalog">
+  <id>urn:calibre:main</id>
+  <title>Biblioteca do calibre</title>
+  <author><name>calibre</name><uri>https://calibre-ebook.com</uri></author>
+  <link rel="start" type="application/atom+xml;profile=opds-catalog;kind=navigation" href="/opds"/>
+  <link rel="search" type="application/atom+xml" href="/opds/search/{searchTerms}"/>
+  <link rel="search" type="application/opensearchdescription+xml" href="/opds/search"/>
+  <entry>
+    <title>Mais recentes</title>
+    <id>calibre:new</id>
+    <content type="text">Livros por data de inclusão</content>
+    <link type="application/atom+xml;profile=opds-catalog;kind=acquisition" href="/opds/navcatalog/4f6e6577?library_id=Livros"/>
+  </entry>
+  <entry>
+    <title>Por autor</title>
+    <id>calibre:authors</id>
+    <content type="text">Livros ordenados por autor</content>
+    <link rel="subsection" type="application/atom+xml;profile=opds-catalog" href="/opds/navcatalog/4f617574686f7273?library_id=Livros"/>
+  </entry>
+</feed>

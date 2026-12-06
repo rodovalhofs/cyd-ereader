@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OpenSearchDescription xmlns="http://a9.com/-/spec/opensearch/1.1/">
+  <ShortName>calibre</ShortName>
+  <Description>Busca no calibre</Description>
+  <Url type="text/html" template="http://192.168.0.10:8080/search?q={searchTerms}"/>
+  <Url type="application/atom+xml" template="/opds/search?q={searchTerms}&amp;p={startPage?}"/>
+  <Url type="application/atom+xml;profile=opds-catalog;kind=acquisition" template="/opds/search/{searchTerms}?start={startIndex}&amp;n={count}&amp;l={language}&amp;x={desconhecido}"/>
+</OpenSearchDescription>
