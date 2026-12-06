@@ -19,7 +19,8 @@ in a TXT file, and the next chapter is prepared in the background while you read
   rules, tables (one row per line), bold and italic. Images are shown as a short placeholder with their
   description. Text in ISO-8859-1/Windows-1252 is converted; invalid UTF-8 never stops the book.
 - **Book cache** in `/.cyd/books/<id>/`: `book.idx` (title, author, language, spine, table of contents,
-  cover) and one file per chapter in `flow/<version>/chNNNN.flw`. Everything is written to a `.tmp` file
+  cover), one file per chapter in `flow/<version>/chNNNN.flw` with the positions of the table-of-contents
+  anchors in `chNNNN.anc`, the cover thumbnail and the cover JPEG. Everything is written to a `.tmp` file
   and only renamed when complete, so a power cut or a removed card never leaves a broken cache file.
 - **First open** indexes the book and converts the opening chapter with a progress window ("Preparando o
   livro...", "Preparando o capítulo..."). Later opens read only the index and the chapter file.
@@ -27,8 +28,10 @@ in a TXT file, and the next chapter is prepared in the background while you read
   then the previous one), so turning into a new chapter only opens a ready file. It yields the CPU every
   ~20 ms and is cancelled before any foreground conversion and whenever the book closes.
 - **Table of contents** ("Sumário" in the reading menu): entries from the EPUB 3 nav or the EPUB 2 NCX,
-  indented by level, opening on the page of the current chapter; tap an entry to jump there. Books
-  without a usable table of contents list their chapters ("Capítulo N").
+  indented by level. Tapping an entry opens the page that starts at its `#id` anchor, with the chapter
+  heading as the first line (a short heading just before it, such as the chapter number, is kept on the
+  same page). The highlighted entry is the last one whose anchor is at or before the current page, and the
+  list opens on its page. Books without a usable table of contents list their chapters ("Capítulo N").
 - **Whole-book progress**: the footer percentage covers the whole book (weighted by chapter size), and
   `progress.txt` stores the chapter, the position inside it and the chapter file version (a position from
   another version restarts the chapter instead of landing in the wrong place).
@@ -37,7 +40,9 @@ in a TXT file, and the next chapter is prepared in the background while you read
 - **Bold and italic** drawn from the regular reading font (synthetic bold and a slant), with headings in
   bold and centered, quotes indented on both sides and no first-line indent after a line break.
 - **Library**: EPUBs already opened show their title, author and a cover thumbnail (JPEG baseline covers;
-  others keep the book icon). The cover never appears on the reading page.
+  others keep the book icon). The list refreshes by itself after a serial `put`.
+- **Cover page**: a spine item that holds only the cover image is shown as the whole cover, centered on
+  the reading background. Other image-only items are skipped; a page never shows only "[imagem]".
 - **Errors without freezing**: "Livro protegido por DRM — não suportado", an invalid-EPUB message, and a
   short notice when a chapter is missing or too large and is skipped.
 - [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) with the licenses of hyph-pt, the fonts and LovyanGFX.
@@ -52,6 +57,9 @@ in a TXT file, and the next chapter is prepared in the background while you read
 - The reading menu row "Continuar lendo" is split into "Continuar" and "Sumário" for EPUBs.
 - The "no books" message mentions `.epub` files.
 - Going to sleep stores the EPUB chapter, so waking up returns to the same page.
+- The EPUB work buffers and the background task stack are reserved at boot, before the microSD is
+  mounted, so opening books does not split the largest free heap block (reported as `H1e` by the heap
+  probe).
 
 ## [0.3.0] — 05/12/2026
 
