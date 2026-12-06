@@ -6,6 +6,17 @@ All notable changes to the cyd-ereader firmware are documented here. The format 
 
 ## [Unreleased]
 
+## [0.7.1] — 07/12/2026
+
+### Fixed
+
+- Waking from sleep with a book open (issue #30): instead of reopening the book on the same page, the
+  device showed "Formato não suportado nesta versão." and went to the library (since 0.3.0). The resume
+  record in RTC memory was a C++ object with member initializers, so its constructor ran on every boot —
+  waking from deep sleep included — and erased the book path, chapter and position, leaving only the
+  validity marker. The record is now stored as raw bytes, like the Network app's restart intent. The serial
+  log shows what was saved on `SONO` and what was read back on waking (`SONO volta`).
+
 ## [0.7.0] — 07/12/2026
 
 Wi-Fi (issue #7): network set up on the device, OPDS catalogs with downloads, and sending books from a

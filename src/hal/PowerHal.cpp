@@ -19,7 +19,20 @@ struct RtcBlock {
   uint32_t magic;
   RtcResume resume;
 };
-RTC_DATA_ATTR RtcBlock s_rtc;
+
+// Bytes crus, não um RtcBlock (issue #30): RtcResume tem inicializadores de membro, então um RtcBlock global tem
+// construtor, e o construtor roda em TODO boot — inclusive ao acordar do sono —, zerando caminho, capítulo e
+// posição e deixando só o magic (sem inicializador). O livro "retomado" virava um caminho vazio ("Formato não
+// suportado"). Zerada só no boot frio (seção .rtc.data); o sono profundo mantém os bytes.
+RTC_DATA_ATTR uint32_t s_rtcRaw[(sizeof(RtcBlock) + 3) / 4];
+
+RtcBlock loadRtc() {
+  RtcBlock b;
+  memcpy(&b, s_rtcRaw, sizeof b);
+  return b;
+}
+
+void storeRtc(const RtcBlock& b) { memcpy(s_rtcRaw, &b, sizeof b); }
 
 // Sobrevive a panic/WDT/esp_restart (não é inicializada no boot); validada pelo magic.
 RTC_NOINIT_ATTR uint32_t s_noinitMagic;
@@ -76,12 +89,14 @@ uint16_t PowerHal::readBatteryAdcMv() {
 }
 
 void PowerHal::deepSleep(const RtcResume* r, bool allowTouchWake) {
+  RtcBlock b;
+  memset(&b, 0, sizeof b);
   if (r) {
-    s_rtc.resume = *r;
-    s_rtc.magic = kRtcMagic;
-  } else {
-    s_rtc.magic = 0;
+    b.resume = *r;
+    b.resume.path[sizeof b.resume.path - 1] = '\0';
+    b.magic = kRtcMagic;
   }
+  storeRtc(b);
   // LED RGB ativo em nível baixo: prende em alto para não acender fraco (validar, ADR-0010 §11).
   for (gpio_num_t p : kLedPins) {
     digitalWrite(p, board::kLedActiveLow ? HIGH : LOW);
@@ -94,8 +109,8 @@ void PowerHal::deepSleep(const RtcResume* r, bool allowTouchWake) {
   // RTC_PERIPH ligado sozinho (o IDF faz isso; nada aqui chama esp_sleep_pd_config).
   const esp_err_t e0 = allowTouchWake ? esp_sleep_enable_ext0_wakeup(gpio_num_t(board::kTouchIrq), 0) : ESP_OK;
   const esp_err_t e1 = esp_sleep_enable_ext1_wakeup(1ULL << board::kBootButton, ESP_EXT1_WAKEUP_ALL_LOW);
-  Serial.printf("SONO irq=%d toque_desperta=%d ext0=%d ext1=%d\n", digitalRead(board::kTouchIrq),
-                int(allowTouchWake), int(e0), int(e1));
+  Serial.printf("SONO irq=%d toque_desperta=%d ext0=%d ext1=%d retomar=%d len=%u\n", digitalRead(board::kTouchIrq),
+                int(allowTouchWake), int(e0), int(e1), int(b.magic == kRtcMagic), unsigned(strlen(b.resume.path)));
   Serial.flush();
   esp_deep_sleep_start();
   for (;;) {
@@ -111,12 +126,14 @@ WakeCause PowerHal::wakeCause(RtcResume& out, bool& hasResume) {
     case ESP_SLEEP_WAKEUP_UNDEFINED: c = WakeCause::PowerOn; break;
     default: c = WakeCause::Other; break;
   }
-  if (c != WakeCause::PowerOn && s_rtc.magic == kRtcMagic) {
-    out = s_rtc.resume;
+  RtcBlock b = loadRtc();
+  if (c != WakeCause::PowerOn && b.magic == kRtcMagic) {
+    out = b.resume;
     out.path[sizeof(out.path) - 1] = '\0';
     hasResume = true;
   }
-  s_rtc.magic = 0;  // consome
+  b.magic = 0;  // consome
+  storeRtc(b);
   return c;
 }
 
