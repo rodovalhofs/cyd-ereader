@@ -6,6 +6,31 @@ All notable changes to the cyd-ereader firmware are documented here. The format 
 
 ## [Unreleased]
 
+### Added
+
+- **End of the book** (issue #25): tapping forward on the last page of a TXT or EPUB opens a "Fim do livro"
+  screen with the title, the author, the cover (EPUB) and 100%. "Recomeçar" opens the first page and saves
+  that position; "Próximo" opens the next book of the same folder in the current library order (Título,
+  Recentes or Autor; collections are skipped; disabled when it is the last book); "Biblioteca" goes to the
+  book's folder, on the page that lists it; "Voltar" stays on the last page. Going back on the first page
+  still does nothing. Normal page turns take the same path as before: the new screen only runs when the
+  last page refuses to turn. Static RAM +16 B.
+- **"Lido" in the library**: reaching the end marks the book as read in `/.cyd/library.txt`, and the library
+  shows a small "Lido" on the book's second line. The mark is an optional fifth field (`L`) on the book's
+  line; the header stays `versao=1`, so 0.6.0 catalogs are read as they are, and a 0.6.0 firmware still
+  reads the new file (it ignores the extra field, and drops it the next time it writes the catalog).
+  "Recomeçar" keeps the mark.
+- Serial console: `fim` jumps to the last page of the open book (to test the end screen with `tap`).
+
+### Fixed
+
+- Diagnostics, "Energia" page (issue #26): without an open book, the hint "Abra um livro antes" was drawn
+  without a background over the "Viradas" and "Reinícios anormais" rows. It now sits in its own card in
+  place of the disabled "Virada automática" button, and points to the current path ("Ajustes" › "Sistema" ›
+  "Diagnóstico"; the reading menu no longer has a "Diagnóstico" button). The "Heap" page also stops drawing rows under the
+  footer buttons when there are more probes than fit (the rest is summarized; `heap` on the console lists
+  them all).
+
 ## [0.6.0] — 06/12/2026
 
 Reading refinements (issue #21): bookmarks, a sortable library with "Continue reading", three levels of
