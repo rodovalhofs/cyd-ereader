@@ -4,29 +4,29 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title data-i18n="install.title">Install cyd-ereader from your browser</title>
-  <meta name="description" content="Flash the cyd-ereader firmware to an ESP32-2432S028 board from Chrome or Edge, with no tools to install." data-i18n-attr="content=install.desc">
+  <meta name="description" content="Flash the cyd-ereader firmware to an ESP32-2432S028 board from Chrome or Edge." data-i18n-attr="content=install.desc">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#fff8f5" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#19120c" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#fef8f6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#151312" media="(prefers-color-scheme: dark)">
   <link rel="canonical" href="https://rodovalhofs.github.io/cyd-ereader/install.html">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="cyd-ereader">
   <meta property="og:title" content="Install cyd-ereader from your browser">
-  <meta property="og:description" content="Flash the cyd-ereader firmware to an ESP32-2432S028 board from Chrome or Edge, with no tools to install.">
+  <meta property="og:description" content="Flash the cyd-ereader firmware to an ESP32-2432S028 board from Chrome or Edge.">
   <meta property="og:url" content="https://rodovalhofs.github.io/cyd-ereader/install.html">
   <meta property="og:image" content="https://rodovalhofs.github.io/cyd-ereader/og.png">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="640">
-  <meta property="og:image:alt" content="cyd-ereader: reading screens in light, sepia and dark colors, and the library in several themes">
+  <meta property="og:image:alt" content="cyd-ereader: a page of Dom Casmurro on the device's 240 × 320 screen">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Install cyd-ereader from your browser">
-  <meta name="twitter:description" content="Flash the cyd-ereader firmware to an ESP32-2432S028 board from Chrome or Edge, with no tools to install.">
+  <meta name="twitter:description" content="Flash the cyd-ereader firmware to an ESP32-2432S028 board from Chrome or Edge.">
   <meta name="twitter:image" content="https://rodovalhofs.github.io/cyd-ereader/og.png">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,500..600;1,7..72,500&amp;family=Roboto:wght@400;500;700&amp;display=swap">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0..1,0&amp;icon_names=arrow_back,arrow_forward,auto_stories,bedtime,block,bolt,brightness_6,brightness_auto,cancel,check_circle,close,code,collections_bookmark,construction,contrast,dark_mode,description,desktop_windows,do_not_disturb_on,error,explore_off,format_size,home,info,install_desktop,library_books,license,light_mode,link_off,lock,memory,menu,menu_book,new_releases,palette,restart_alt,send,sync,terminal,touch_app,translate,upload,upload_file,usb,usb_off,warning&amp;display=block">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700;800&amp;display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..24,400,0..1,-25..0&amp;icon_names=arrow_forward,auto_stories,block,brightness_auto,cancel,check_circle,close,dark_mode,description,do_not_disturb_on,error,home,info,install_desktop,library_books,light_mode,link_off,lock,menu_book,send,sync,translate,upload,upload_file,usb,usb_off,warning&amp;display=block">
   <link rel="stylesheet" href="assets/css/tokens.css">
   <link rel="stylesheet" href="assets/css/md3.css">
   <link rel="stylesheet" href="assets/css/site.css">
@@ -38,8 +38,7 @@
   <a class="skip-link" href="#main" data-i18n="a11y.skip">Skip to content</a>
   <header class="topbar" id="topbar">
     <a class="brand" href="index.html" aria-label="cyd-ereader, home" data-i18n-attr="aria-label=a11y.brandHome">
-      <span class="brand__logo"><span class="msr fill" aria-hidden="true" translate="no">menu_book</span></span>
-      <span translate="no">cyd-ereader</span>
+      <svg class="brand__mark" viewBox="0 0 28 28" aria-hidden="true" focusable="false"><rect x="3" y="0.5" width="22" height="27" rx="2" fill="#f0c419"/><rect x="6" y="3.5" width="16" height="21" fill="#101010"/><rect x="7" y="4.5" width="14" height="19" fill="#fff"/><path d="M9 8.5h10M9 11.5h10M9 14.5h10M9 17.5h6" stroke="#5c5c5c" stroke-width="1.2"/></svg><span translate="no">cyd-ereader</span>
     </a>
     <div class="topbar__actions">
       <button class="md-icon-btn" type="button" id="lang-toggle" aria-label="Português (Brasil)" title="Português (Brasil)" lang="pt-BR">
@@ -60,21 +59,19 @@
     </ul>
   </nav>
   <main id="main" tabindex="-1">
-    <section class="section" aria-labelledby="install-title">
-      <div class="container stack">
-        <div class="section__head">
-          <p class="section__eyebrow" data-i18n="install.eyebrow">Browser installer</p>
-          <h1 class="md-headline-large" id="install-title" data-i18n="install.h1">Install the firmware</h1>
-          <p class="lead" data-i18n="install.lead">Flash cyd-ereader to your board straight from this page. It takes about a minute and needs no tools.</p>
+    <section class="section section--tight" aria-labelledby="install-title">
+      <div class="container">
+        <div class="page-head">
+          <h1 id="install-title" data-i18n="install.h1">Install the firmware</h1>
+          <p class="lead" data-i18n="install.lead">You need Chrome or Edge on a computer and a USB cable with data lines. Some computers also need the CH340 USB-serial driver. Flashing takes about a minute.</p>
         </div>
-
-        <div class="grid-2">
-          <div class="stack">
-            <div class="md-card md-card--elevated install-panel">
-              <div class="version-line" aria-live="polite">
-                <span class="md-chip md-chip--static"><span class="msr" aria-hidden="true" translate="no">memory</span><span id="fw-version" data-i18n="install.loading">Looking for the latest release…</span></span>
-                <a id="fw-notes" class="md-label-large" href="https://github.com/rodovalhofs/cyd-ereader/releases/latest" data-i18n="install.notes">Release notes</a>
-              </div>
+        <div class="split split--wide-rail">
+          <div class="stack" style="gap: 48px">
+            <div class="md-card md-card--outlined install-panel">
+              <p class="version-line" aria-live="polite">
+                <span id="fw-version" data-i18n="install.loading">Looking for the latest release…</span>
+                <a id="fw-notes" href="https://github.com/rodovalhofs/cyd-ereader/releases/latest" data-i18n="install.notes">Release notes</a>
+              </p>
               <div id="install-ready" hidden>
                 <esp-web-install-button id="install-button" manifest="firmware/manifest.json">
                   <button slot="activate" class="md-btn md-btn--filled md-btn--large" type="button"><span class="msr" aria-hidden="true" translate="no">install_desktop</span><span data-i18n="install.button">Install cyd-ereader</span></button>
@@ -86,10 +83,7 @@
                 <span class="msr" aria-hidden="true" translate="no">warning</span>
                 <div><p data-i18n-html="install.missing">No firmware was published with this copy of the site. Download it from the <a href="https://github.com/rodovalhofs/cyd-ereader/releases/latest">latest release</a> and flash it by hand (below).</p></div>
               </div>
-              <div class="md-notice md-notice--info">
-                <span class="msr" aria-hidden="true" translate="no">desktop_windows</span>
-                <div><p data-i18n-html="install.browser"><strong>Chrome or Edge on a computer.</strong> Firefox, Safari and phones can't talk to USB devices from a web page (Web Serial).</p></div>
-              </div>
+              <p class="note" data-i18n="install.browser">Firefox, Safari and phones can't reach USB devices from a web page (Web Serial), so the button only works in Chrome or Edge on a computer.</p>
               <div class="md-notice md-notice--warn">
                 <span class="msr" aria-hidden="true" translate="no">warning</span>
                 <div>
@@ -98,36 +92,43 @@
                 </div>
               </div>
             </div>
+
+            <div class="stack">
+              <h2 class="h2" data-i18n="install.stepsTitle">Step by step</h2>
+              <ol class="steps">
+                <li><h3 data-i18n="install.s1">Plug in the board</h3>
+                  <p data-i18n="install.s1d">Use USB-A ↔ USB-C or micro-USB. A USB-C ↔ USB-C cable does not work on this board.</p></li>
+                <li><h3 data-i18n="install.s2">Click Install and pick the port</h3>
+                  <p data-i18n="install.s2d">It's usually called “USB-SERIAL CH340”, COM3 or /dev/ttyUSB0.</p></li>
+                <li><h3 data-i18n="install.s3">Prepare the microSD card</h3>
+                  <p data-i18n-html="install.s3d">FAT32, up to 32 GB, with a <code>/books/</code> folder. Subfolders become collections. Copy books there or <a href="send.html">send them over USB</a> later.</p></li>
+                <li><h3 data-i18n="install.s4">Insert the card and power on</h3>
+                  <p data-i18n="install.s4d">The first time, the device asks you to calibrate the touch: tap the center of each target.</p></li>
+              </ol>
+            </div>
           </div>
 
-          <div class="stack">
-            <h2 class="md-headline-small" data-i18n="install.stepsTitle">Step by step</h2>
-            <ol class="steps">
-              <li><div class="steps__body"><h3 data-i18n="install.s1">Connect the board</h3>
-                <p data-i18n="install.s1d">Use a USB cable with data lines: USB-A ↔ USB-C or micro-USB (USB-C ↔ USB-C does not work on this board). If the computer doesn't see it, install the USB-serial driver (usually CH340).</p></div></li>
-              <li><div class="steps__body"><h3 data-i18n="install.s2">Click Install and pick the port</h3>
-                <p data-i18n="install.s2d">Choose the serial port of the board (for example "USB-SERIAL CH340", COM3 or /dev/ttyUSB0) and confirm. Close other programs that use the port, like a serial monitor.</p></div></li>
-              <li><div class="steps__body"><h3 data-i18n="install.s3">Not connecting?</h3>
-                <p data-i18n-html="install.s3d">Hold <kbd>BOOT</kbd>, tap <kbd>RST</kbd>, release <kbd>BOOT</kbd> and click Install again.</p></div></li>
-              <li><div class="steps__body"><h3 data-i18n="install.s4">Prepare the microSD card</h3>
-                <p data-i18n-html="install.s4d">Format it as FAT32 (up to 32 GB) and create a <code>/books/</code> folder. Subfolders become collections. Copy your books there, or <a href="send.html">send them over USB</a> later.</p></div></li>
-              <li><div class="steps__body"><h3 data-i18n="install.s5">Insert the card and power on</h3>
-                <p data-i18n="install.s5d">On first boot, the device asks you to calibrate the touch: tap the center of each target.</p></div></li>
-            </ol>
-          </div>
+          <aside class="aside" aria-labelledby="trouble-title">
+            <div>
+              <h2 id="trouble-title" data-i18n="install.troubleTitle">If it doesn't connect</h2>
+            </div>
+            <dl class="deflist">
+              <div><dt data-i18n="install.tPortT">The port doesn't show up</dt><dd data-i18n="install.tPort">Try another cable (many charge-only cables have no data lines) or install the CH340 driver.</dd></div>
+              <div><dt data-i18n="install.tBusyT">The port is busy</dt><dd data-i18n="install.tBusy">Close any serial monitor, Arduino IDE or PlatformIO using it.</dd></div>
+              <div><dt data-i18n="install.tBootT">It still fails</dt><dd data-i18n-html="install.tBoot">Hold <kbd>BOOT</kbd>, tap <kbd>RST</kbd>, release <kbd>BOOT</kbd> and click Install again.</dd></div>
+            </dl>
+          </aside>
         </div>
       </div>
     </section>
 
     <section class="section" aria-labelledby="manual-title">
-      <div class="container">
-        <div class="md-card md-card--outlined stack">
-          <h2 class="md-title-large" id="manual-title"><span class="msr" aria-hidden="true" translate="no">terminal</span> <span data-i18n="install.manualTitle">Prefer the command line?</span></h2>
-          <p data-i18n-html="install.manual">Download <code>cyd-ereader-&lt;version&gt;.bin</code> from the <a href="https://github.com/rodovalhofs/cyd-ereader/releases/latest">latest release</a> and flash it at offset <code>0x0</code> with esptool:</p>
-          <pre><code id="esptool-cmd">pip install esptool
+      <div class="container prose">
+        <h2 class="h2" id="manual-title" data-i18n="install.manualTitle">Command line</h2>
+        <p data-i18n-html="install.manual">Download <code>cyd-ereader-&lt;version&gt;.bin</code> from the <a href="https://github.com/rodovalhofs/cyd-ereader/releases/latest">latest release</a> and flash it at offset <code>0x0</code> with esptool:</p>
+        <pre><code id="esptool-cmd" translate="no">pip install esptool
 esptool --chip esp32 --port COM3 write-flash 0x0 cyd-ereader-&lt;version&gt;.bin</code></pre>
-          <p class="md-body-medium lead" data-i18n="install.manualPort">On Linux and macOS the port looks like /dev/ttyUSB0.</p>
-        </div>
+        <p class="note" data-i18n="install.manualPort">On Linux and macOS the port looks like /dev/ttyUSB0.</p>
       </div>
     </section>
   </main>
