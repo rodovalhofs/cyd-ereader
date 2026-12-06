@@ -1,0 +1,9 @@
+{
+  "name": "cyd-ereader-site",
+  "private": true,
+  "description": "Site do cyd-ereader (GitHub Pages). HTML, CSS e JS puros: sem dependências nem build step.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"test/*.test.js\""
+  }
+}
