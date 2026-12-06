@@ -63,18 +63,30 @@ jobs:
           ls -l dist
       - name: Notas a partir do CHANGELOG
         run: |
-          awk -v v="${VERSION}" '
-            $0 ~ "^## \[" v "\]" { on=1; next }
-            on && /^## \[/ { exit }
-            on { print }
-          ' CHANGELOG.md > notes.md
-          [ -s notes.md ] || echo "See [CHANGELOG.md](CHANGELOG.md)." > notes.md
-          cat >> notes.md <<'NOTES'
-
-          ---
-          **Install:** flash `cyd-ereader-<version>.bin` at offset `0x0` (see the README).
-          **Update over USB:** `python tools/ota/serial_ota.py --port <PORT> flash cyd-ereader-<version>-app.bin`.
-          NOTES
+          python - <<'PY'
+          import os
+          v = os.environ["VERSION"]
+          s = open("CHANGELOG.md", encoding="utf-8").read()
+          head = "## [" + v + "]"
+          lines = s.splitlines()
+          out, on = [], False
+          for line in lines:
+              if line.startswith(head):
+                  on = True
+                  continue
+              if on and line.startswith("## ["):
+                  break
+              if on:
+                  out.append(line)
+          body = "\n".join(out).strip() or "See [CHANGELOG.md](CHANGELOG.md)."
+          body += (
+              "\n\n---\n"
+              f"**Install:** flash `cyd-ereader-{v}.bin` at offset `0x0` (see the README).\n"
+              f"**Update over USB:** `python tools/ota/serial_ota.py --port <PORT> flash cyd-ereader-{v}-app.bin`.\n"
+          )
+          open("notes.md", "w", encoding="utf-8").write(body)
+          PY
+          head -5 notes.md
       - name: Criar ou atualizar a Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
