@@ -4,29 +4,29 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title data-i18n="home.title">cyd-ereader — a Kindle-like e-book reader for the ESP32 Cheap Yellow Display</title>
-  <meta name="description" content="Open-source firmware that turns the ESP32-2432S028 “Cheap Yellow Display” into a dedicated e-book reader. Install it from your browser and send books over USB." data-i18n-attr="content=home.desc">
+  <meta name="description" content="Open-source firmware that turns the ESP32-2432S028 “Cheap Yellow Display” into a dedicated e-book reader. Reads EPUB and TXT. Install it from your browser and send books over USB." data-i18n-attr="content=home.desc">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#fff8f5" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#19120c" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#fef8f6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#151312" media="(prefers-color-scheme: dark)">
   <link rel="canonical" href="https://rodovalhofs.github.io/cyd-ereader/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="cyd-ereader">
   <meta property="og:title" content="cyd-ereader — a Kindle-like e-book reader for the ESP32 Cheap Yellow Display">
-  <meta property="og:description" content="Open-source firmware that turns the ESP32-2432S028 “Cheap Yellow Display” into a dedicated e-book reader. Install it from your browser and send books over USB.">
+  <meta property="og:description" content="Open-source firmware that turns the ESP32-2432S028 “Cheap Yellow Display” into a dedicated e-book reader. Reads EPUB and TXT. Install it from your browser and send books over USB.">
   <meta property="og:url" content="https://rodovalhofs.github.io/cyd-ereader/">
   <meta property="og:image" content="https://rodovalhofs.github.io/cyd-ereader/og.png">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="640">
-  <meta property="og:image:alt" content="cyd-ereader: reading screens in light, sepia and dark colors, and the library in several themes">
+  <meta property="og:image:alt" content="cyd-ereader: a page of Dom Casmurro on the device's 240 × 320 screen">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="cyd-ereader — a Kindle-like e-book reader for the ESP32 Cheap Yellow Display">
-  <meta name="twitter:description" content="Open-source firmware that turns the ESP32-2432S028 “Cheap Yellow Display” into a dedicated e-book reader. Install it from your browser and send books over USB.">
+  <meta name="twitter:description" content="Open-source firmware that turns the ESP32-2432S028 “Cheap Yellow Display” into a dedicated e-book reader. Reads EPUB and TXT. Install it from your browser and send books over USB.">
   <meta name="twitter:image" content="https://rodovalhofs.github.io/cyd-ereader/og.png">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,500..600;1,7..72,500&amp;family=Roboto:wght@400;500;700&amp;display=swap">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0..1,0&amp;icon_names=arrow_back,arrow_forward,auto_stories,bedtime,block,bolt,brightness_6,brightness_auto,cancel,check_circle,close,code,collections_bookmark,construction,contrast,dark_mode,description,desktop_windows,do_not_disturb_on,error,explore_off,format_size,home,info,install_desktop,library_books,license,light_mode,link_off,lock,memory,menu,menu_book,new_releases,palette,restart_alt,send,sync,terminal,touch_app,translate,upload,upload_file,usb,usb_off,warning,wifi&amp;display=block">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;1,7..72,400&amp;family=Noto+Sans:wght@400;500;600;700;800&amp;display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..24,400,0..1,-25..0&amp;icon_names=arrow_forward,auto_stories,block,brightness_auto,cancel,check_circle,close,dark_mode,description,do_not_disturb_on,error,home,info,install_desktop,library_books,light_mode,link_off,lock,menu_book,send,sync,translate,upload,upload_file,usb,usb_off,warning&amp;display=block">
   <link rel="stylesheet" href="assets/css/tokens.css">
   <link rel="stylesheet" href="assets/css/md3.css">
   <link rel="stylesheet" href="assets/css/site.css">
@@ -37,8 +37,7 @@
   <a class="skip-link" href="#main" data-i18n="a11y.skip">Skip to content</a>
   <header class="topbar" id="topbar">
     <a class="brand" href="index.html" aria-label="cyd-ereader, home" data-i18n-attr="aria-label=a11y.brandHome">
-      <span class="brand__logo"><span class="msr fill" aria-hidden="true" translate="no">menu_book</span></span>
-      <span translate="no">cyd-ereader</span>
+      <svg class="brand__mark" viewBox="0 0 28 28" aria-hidden="true" focusable="false"><rect x="3" y="0.5" width="22" height="27" rx="2" fill="#f0c419"/><rect x="6" y="3.5" width="16" height="21" fill="#101010"/><rect x="7" y="4.5" width="14" height="19" fill="#fff"/><path d="M9 8.5h10M9 11.5h10M9 14.5h10M9 17.5h6" stroke="#5c5c5c" stroke-width="1.2"/></svg><span translate="no">cyd-ereader</span>
     </a>
     <div class="topbar__actions">
       <button class="md-icon-btn" type="button" id="lang-toggle" aria-label="Português (Brasil)" title="Português (Brasil)" lang="pt-BR">
@@ -62,135 +61,203 @@
     <section class="hero" aria-labelledby="hero-title">
       <div class="container hero__grid">
         <div class="hero__text">
-          <p class="section__eyebrow" data-i18n="home.eyebrow">Open-source firmware · ESP32-2432S028</p>
-          <h1 class="hero__title" id="hero-title" data-i18n-html="home.h1">A Kindle-like e-book reader for the <em>Cheap Yellow Display</em></h1>
-          <p class="hero__lead" data-i18n="home.lead">Turn a cheap ESP32 board with a 2.8" touchscreen into a dedicated reading device. Your library lives on the microSD card, pages turn instantly, and the device remembers where you stopped in every book.</p>
-          <div class="row">
+          <h1 class="hero__title" id="hero-title" data-i18n="home.h1">Firmware that turns the Cheap Yellow Display into an e-book reader</h1>
+          <p class="hero__lead" data-i18n="home.lead">The ESP32-2432S028 board, the one with the 2.8" touchscreen, becomes a device that only reads: EPUB and TXT from the microSD card, one tap per page, and every book reopens where you stopped. It's free software and installs from this page in Chrome or Edge.</p>
+          <div class="hero__actions">
             <a class="md-btn md-btn--filled md-btn--large" href="install.html"><span class="msr" aria-hidden="true" translate="no">install_desktop</span><span data-i18n="home.ctaInstall">Install</span></a>
-            <a class="md-btn md-btn--tonal md-btn--large" href="send.html"><span class="msr" aria-hidden="true" translate="no">upload_file</span><span data-i18n="home.ctaSend">Send books</span></a>
-            <a class="md-btn md-btn--outlined md-btn--large" href="https://github.com/rodovalhofs/cyd-ereader"><span class="msr" aria-hidden="true" translate="no">code</span><span>GitHub</span></a>
+            <a class="md-btn md-btn--text md-btn--large" href="send.html"><span data-i18n="home.ctaSend">Send books</span><span class="msr" aria-hidden="true" translate="no">arrow_forward</span></a>
           </div>
-          <p class="row">
-            <span class="md-chip md-chip--static" id="fw-chip" hidden><span class="msr" aria-hidden="true" translate="no">new_releases</span><span id="fw-chip-text"></span></span>
-            <span class="md-chip md-chip--static"><span class="msr" aria-hidden="true" translate="no">license</span><span>GPL-3.0</span></span>
-          </p>
+          <div class="hero__meta">
+            <p id="fw-chip" hidden><span id="fw-chip-text"></span></p>
+            <p data-i18n-html="home.status">Pre-1.0. It reads EPUB and TXT, with bookmarks. On the way in 0.7.0: Wi-Fi, OPDS catalogs and sending books over Wi-Fi. <a href="https://github.com/rodovalhofs/cyd-ereader#roadmap">Roadmap</a></p>
+          </div>
         </div>
-        <figure class="hero__media">
-          <img src="img/screens.png" width="1080" height="408" fetchpriority="high"
-            alt="Four device screens: a page of text in light, sepia and dark colors, and the reading menu with brightness, font size and color controls"
-            data-i18n-attr="alt=home.screensAlt">
-        </figure>
-      </div>
-    </section>
-
-    <section class="section" aria-labelledby="wip-title">
-      <div class="container">
-        <div class="md-notice md-notice--warn" role="note">
-          <span class="msr" aria-hidden="true" translate="no">construction</span>
-          <div>
-            <p><strong id="wip-title" data-i18n="home.wipTitle">Work in progress (pre-1.0).</strong>
-            <span data-i18n="home.wip">TXT and EPUB reading is usable today. Wi-Fi catalogs and sending books over Wi-Fi are new in 0.7.0.</span>
-            <a href="https://github.com/rodovalhofs/cyd-ereader#roadmap" data-i18n="home.roadmap">See the roadmap</a></p>
-          </div>
+        <div class="plate">
+          <figure class="shot shot--2x turn" id="turn">
+            <div class="shot__screen">
+              <img id="turn-1" src="img/device/page-turn-1.png" width="240" height="320" fetchpriority="high" alt="Chapter VII of Dom Casmurro, “D. Gloria”, on the device, in the Literata font at 15 px" data-i18n-attr="alt=home.heroAlt">
+              <img id="turn-2" src="img/device/page-turn-2.png" width="240" height="320" decoding="async" alt="The next page of chapter VII of Dom Casmurro on the device" data-i18n-attr="alt=home.turn2Alt" hidden>
+              <button class="turn__zone turn__zone--prev" type="button" id="turn-prev" aria-label="Previous page" data-i18n-attr="aria-label=guide.zPrev" hidden></button>
+              <button class="turn__zone turn__zone--next" type="button" id="turn-next" aria-label="Next page" data-i18n-attr="aria-label=guide.zNext" hidden></button>
+            </div>
+            <figcaption data-i18n="home.turnCap">Tap the right third of the screen to turn the page, the left third to go back.</figcaption>
+          </figure>
         </div>
       </div>
     </section>
 
-    <section class="section" aria-labelledby="features-title">
-      <div class="container">
-        <div class="section__head">
-          <p class="section__eyebrow" data-i18n="home.featuresEyebrow">Features</p>
-          <h2 class="md-headline-medium" id="features-title" data-i18n="home.featuresTitle">Made for reading, on a board that costs less than a book</h2>
+    <section class="section" aria-labelledby="speed-title">
+      <div class="container prose">
+        <h2 class="h2" id="speed-title" data-i18n="home.speedTitle">A tap turns the page</h2>
+        <p data-i18n="home.speed">Tap the right third of the screen to go forward, the left third to go back, the middle for the menu. There is no animation: the next page is simply there.</p>
+        <div class="md-table-wrap">
+          <table class="md-table md-table--num">
+            <caption data-i18n="home.mCaption">Measured on the board, firmware 0.6.0. “Typical” is the median.</caption>
+            <tbody>
+              <tr><th scope="row" data-i18n="home.mTurnTxt">Turn a page, TXT</th><td data-i18n="home.mTurnTxtV">~20 ms typical, 95% under 35 ms</td></tr>
+              <tr><th scope="row" data-i18n="home.mTurnEpub">Turn a page, EPUB</th><td data-i18n="home.mTurnEpubV">~20 ms typical, 95% under 28 ms</td></tr>
+              <tr><th scope="row" data-i18n="home.mChapter">Go to the next chapter, EPUB</th><td data-i18n="home.mChapterV">69 ms at most</td></tr>
+              <tr><th scope="row" data-i18n="home.mTxt">Open a TXT book</th><td>~50 ms</td></tr>
+              <tr><th scope="row" data-i18n="home.mEpub">Open an EPUB already prepared</th><td>~100–140 ms</td></tr>
+              <tr><th scope="row" data-i18n="home.mFirst">First open of an EPUB</th><td data-i18n="home.mFirstV">~1.3 s, once: the device prepares the book on the card</td></tr>
+            </tbody>
+          </table>
         </div>
-        <div class="features">
-        <article class="md-card md-card--filled feature">
-          <span class="feature__icon"><span class="msr" aria-hidden="true" translate="no">bolt</span></span>
-          <h3 class="md-title-medium" data-i18n="f.fast">Fast reading</h3>
-          <p data-i18n="f.fast.d">A page turns in about 20 ms (95% of turns under 45 ms, forward or back) and a book opens in about 45 ms, measured on the board.</p>
-        </article>
-        <article class="md-card md-card--filled feature">
-          <span class="feature__icon"><span class="msr" aria-hidden="true" translate="no">collections_bookmark</span></span>
-          <h3 class="md-title-medium" data-i18n="f.library">Your library on the microSD</h3>
-          <p data-i18n="f.library.d">Subfolders become collections, and the device resumes every book where you left off.</p>
-        </article>
-        <article class="md-card md-card--filled feature">
-          <span class="feature__icon"><span class="msr" aria-hidden="true" translate="no">description</span></span>
-          <h3 class="md-title-medium" data-i18n="f.txt">TXT in UTF-8 and Windows-1252</h3>
-          <p data-i18n="f.txt.d">The encoding is detected automatically. EPUB 2 and 3 (without DRM) are next on the roadmap.</p>
-        </article>
-        <article class="md-card md-card--filled feature">
-          <span class="feature__icon"><span class="msr" aria-hidden="true" translate="no">format_size</span></span>
-          <h3 class="md-title-medium" data-i18n="f.type">Comfortable typography</h3>
-          <p data-i18n="f.type.d">Literata for reading in five sizes (13 to 22 px) and Noto Sans for menus. Margins, line spacing and justification are adjustable, and changing the size keeps your page.</p>
-        </article>
-        <article class="md-card md-card--filled feature">
-          <span class="feature__icon"><span class="msr" aria-hidden="true" translate="no">contrast</span></span>
-          <h3 class="md-title-medium" data-i18n="f.colors">Reading colors</h3>
-          <p data-i18n="f.colors.d">Light, sepia or dark, switchable at any time from the reading menu.</p>
-        </article>
-        <article class="md-card md-card--filled feature">
-          <span class="feature__icon"><span class="msr" aria-hidden="true" translate="no">palette</span></span>
-          <h3 class="md-title-medium" data-i18n="f.themes">Seven themes</h3>
-          <p data-i18n="f.themes.d">Classic, macOS, Windows 10, Windows 7 and Vista styles, Christmas and Night, customizable with your own colors and images.</p>
-        </article>
-        <article class="md-card md-card--filled feature">
-          <span class="feature__icon"><span class="msr" aria-hidden="true" translate="no">brightness_6</span></span>
-          <h3 class="md-title-medium" data-i18n="f.bright">Brightness</h3>
-          <p data-i18n="f.bright.d">Set by hand or automatically from the board's light sensor.</p>
-        </article>
-        <article class="md-card md-card--filled feature">
-          <span class="feature__icon"><span class="msr" aria-hidden="true" translate="no">bedtime</span></span>
-          <h3 class="md-title-medium" data-i18n="f.battery">Battery friendly</h3>
-          <p data-i18n="f.battery.d">The screen dims and the device sleeps automatically; a touch wakes it up on the same page.</p>
-        </article>
-        <article class="md-card md-card--filled feature">
-          <span class="feature__icon"><span class="msr" aria-hidden="true" translate="no">usb</span></span>
-          <h3 class="md-title-medium" data-i18n="f.usb">Updates and books over USB</h3>
-          <p data-i18n="f.usb.d">Once installed, update the firmware and send books from your computer without pressing BOOT or RST.</p>
-        </article>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="epub-title">
+      <div class="container stack">
+        <div class="prose">
+          <h2 class="h2" id="epub-title" data-i18n="home.epubTitle">EPUB 2 and 3, without DRM</h2>
+          <p data-i18n="home.epub">Headings, quotes, lists, bold and italic, a table of contents that jumps to the chapter, and progress counted over the whole book. The first time you open a book, the device prepares it on the card, which takes a little over a second; after that it opens straight away. EPUBs you have opened show their cover in the library.</p>
+          <p class="muted" data-i18n="home.epubLimits">What it doesn't do: images inside the text show as “[imagem]”, and books with DRM don't open. PDF and MOBI are not planned for 1.0.</p>
+        </div>
+        <div class="shots shots--strip" role="region" tabindex="0" aria-label="EPUB screens" data-i18n-attr="aria-label=home.epubShots">
+          <figure class="shot">
+            <img src="img/device/library-covers.png" width="240" height="320" loading="lazy" decoding="async" alt="A collection in the library with Dom Casmurro, its cover, title and author" data-i18n-attr="alt=home.altLib">
+            <figcaption data-i18n="home.capLib">Library with covers</figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="img/device/toc.png" width="240" height="320" loading="lazy" decoding="async" alt="The table of contents of Dom Casmurro, with the current chapter marked" data-i18n-attr="alt=home.altToc">
+            <figcaption data-i18n="home.capToc">Table of contents</figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="img/device/cover-page.png" width="240" height="320" loading="lazy" decoding="async" alt="The cover page of Dom Casmurro shown on the device" data-i18n-attr="alt=home.altCover">
+            <figcaption data-i18n="home.capCover">Cover page</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="page-title">
+      <div class="container stack stack--lg">
+        <div class="split split--feature">
+          <div class="prose">
+            <h2 class="h2" id="page-title" data-i18n="home.pageTitle">Literata, from 13 to 22 px</h2>
+            <blockquote class="book-quote">
+              <p lang="pt-BR">Uma noite destas, vindo da cidade para o Engenho Novo, encontrei no trem da Central um rapaz aqui do bairro, que eu conheço de vista e de chapéu.</p>
+              <footer data-i18n-html="home.quoteSrc">Machado de Assis, <cite>Dom Casmurro</cite>: the first line, in the font the device reads with.</footer>
+            </blockquote>
+            <p data-i18n="home.page">Five sizes, three levels of margins and three of line spacing, and justification on or off. Changing any of them keeps you on the same passage. Portuguese hyphenation for TXT files and for EPUBs in Portuguese.</p>
+          </div>
+          <div class="rail">
+            <figure class="shot shot--2x shot--fit">
+            <img src="img/device/page-wide.png" width="240" height="320" loading="lazy" decoding="async" alt="A passage of Dom Casmurro with wide margins, more line spacing and 17 px text" data-i18n-attr="alt=home.altWide">
+            <figcaption data-i18n="home.capWide">Wide margins, more line spacing, 17&nbsp;px</figcaption>
+          </figure>
+          </div>
+        </div>
+        <div class="stack">
+          <p class="prose" data-i18n="home.colors">Light, sepia or dark, from the reading menu. Brightness by hand or from the board's light sensor.</p>
+          <div class="shots shots--strip" role="region" tabindex="0" aria-label="Reading colors" data-i18n-attr="aria-label=home.colorsShots">
+            <figure class="shot">
+            <img src="img/device/page-d-gloria.png" width="240" height="320" loading="lazy" decoding="async" alt="A page in the light reading colors: black text on white" data-i18n-attr="alt=home.altLight">
+            <figcaption data-i18n="home.capLight">Light</figcaption>
+          </figure>
+            <figure class="shot">
+            <img src="img/device/page-sepia.png" width="240" height="320" loading="lazy" decoding="async" alt="A page in the sepia reading colors" data-i18n-attr="alt=home.altSepia">
+            <figcaption data-i18n="home.capSepia">Sepia</figcaption>
+          </figure>
+            <figure class="shot">
+            <img src="img/device/page-dark.png" width="240" height="320" loading="lazy" decoding="async" alt="A page in the dark reading colors: light text on black" data-i18n-attr="alt=home.altDark">
+            <figcaption data-i18n="home.capDark">Dark</figcaption>
+          </figure>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="bm-title">
+      <div class="container split">
+        <div class="prose">
+          <h2 class="h2" id="bm-title" data-i18n="home.bmTitle">Bookmarks, and the library in your order</h2>
+          <p data-i18n="home.bm">Bookmark a page from the reading menu, up to 40 per book, in TXT and EPUB. The list shows the start of each page, the percentage and the chapter; a tap takes you there. In the library, “Continuar lendo” at the top opens the last book you read, and the books can be sorted by title, by the ones read most recently or by author.</p>
+        </div>
+        <div class="rail">
+          <figure class="shot">
+            <img src="img/device/bookmarks.png" width="240" height="320" loading="lazy" decoding="async" alt="The Marcadores list with one bookmark: the start of the page, 0% and the chapter" data-i18n-attr="alt=home.altBookmarks">
+            <figcaption data-i18n="home.capBookmarks">Bookmarks</figcaption>
+          </figure>
         </div>
       </div>
     </section>
 
     <section class="section" aria-labelledby="themes-title">
-      <div class="container">
-        <div class="section__head">
-          <p class="section__eyebrow" data-i18n="home.themesEyebrow">Themes</p>
-          <h2 class="md-headline-medium" id="themes-title" data-i18n="home.themesTitle">Seven looks for the library and menus</h2>
-          <p class="lead" data-i18n-html="home.themesLead">Each theme can be customized with a <code>theme.txt</code> and your own images on the microSD card. See <a href="https://github.com/rodovalhofs/cyd-ereader/blob/main/docs/themes.md">docs/themes.md</a>.</p>
+      <div class="container stack">
+        <div class="prose">
+          <h2 class="h2" id="themes-title" data-i18n="home.themesTitle">Seven looks for the library and menus</h2>
+          <p data-i18n-html="home.themesLead">The reading page stays plain; the theme changes the library and the menus. Each one takes your own colors and images through a <code>theme.txt</code> on the card: see <a href="https://github.com/rodovalhofs/cyd-ereader/blob/main/docs/themes.md">docs/themes.md</a>.</p>
         </div>
-        <figure class="figure">
-          <img src="img/themes.png" width="1080" height="792" loading="lazy" decoding="async"
-            alt="The library screen in the seven built-in themes: Classic, macOS style, Windows 10 style, Windows 7 style, Vista style, Christmas and Night"
-            data-i18n-attr="alt=home.themesAlt">
-          <figcaption data-i18n="home.themesCaption">The styles are inspired by those systems; no official logos or assets are used.</figcaption>
-        </figure>
+        <div class="shots shots--strip" role="region" tabindex="0" aria-label="The seven themes" data-i18n-attr="aria-label=home.themesShots">
+          <figure class="shot">
+            <img src="img/device/theme-classic.png" width="240" height="320" loading="lazy" decoding="async" alt="The library in this theme" data-i18n-attr="alt=home.altTheme">
+            <figcaption data-i18n="home.tClassic">Classic</figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="img/device/theme-macos.png" width="240" height="320" loading="lazy" decoding="async" alt="The library in this theme" data-i18n-attr="alt=home.altTheme">
+            <figcaption data-i18n="home.tMacos">macOS style</figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="img/device/theme-win10.png" width="240" height="320" loading="lazy" decoding="async" alt="The library in this theme" data-i18n-attr="alt=home.altTheme">
+            <figcaption data-i18n="home.tWin10">Windows 10 style</figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="img/device/theme-win7.png" width="240" height="320" loading="lazy" decoding="async" alt="The library in this theme" data-i18n-attr="alt=home.altTheme">
+            <figcaption data-i18n="home.tWin7">Windows 7 style</figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="img/device/theme-vista.png" width="240" height="320" loading="lazy" decoding="async" alt="The library in this theme" data-i18n-attr="alt=home.altTheme">
+            <figcaption data-i18n="home.tVista">Vista style</figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="img/device/theme-christmas.png" width="240" height="320" loading="lazy" decoding="async" alt="The library in this theme" data-i18n-attr="alt=home.altTheme">
+            <figcaption data-i18n="home.tXmas">Christmas</figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="img/device/theme-night.png" width="240" height="320" loading="lazy" decoding="async" alt="The library in this theme" data-i18n-attr="alt=home.altTheme">
+            <figcaption data-i18n="home.tNight">Night</figcaption>
+          </figure>
+        </div>
+        <p class="note" data-i18n="home.themesCaption">The styles are inspired by those systems; no official logos or assets are used.</p>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="conv-title">
+      <div class="container prose">
+        <h2 class="h2" id="conv-title" data-i18n="home.convTitle">Many books at once</h2>
+        <p data-i18n-html="home.conv"><code>cyd-convert</code> runs on your computer (Python 3.10 or newer): it takes a folder of EPUB, TXT and HTML files, repairs what it can, converts old TXT encodings to UTF-8 and writes everything to the card, with subfolders as collections. It writes normal EPUB and TXT, so you can still copy books by hand. It never touches DRM.</p>
+        <pre><code translate="no">python converter/cyd_convert.py C:\Books --out D:\</code></pre>
+        <p class="note" data-i18n-html="home.convNote">Download <code>cyd-convert-X.Y.Z.zip</code> from the <a href="https://github.com/rodovalhofs/cyd-ereader/releases/latest">latest release</a> and unzip it: the script is in the <code>converter/</code> folder. The first argument is your folder of books; <code>--out</code> is the card. Full guide: <a href="https://github.com/rodovalhofs/cyd-ereader/blob/main/docs/converter.md">docs/converter.md</a>.</p>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="also-title">
+      <div class="container stack">
+        <h2 class="h2" id="also-title" data-i18n="home.alsoTitle">Also</h2>
+        <dl class="deflist deflist--2">
+          <div><dt data-i18n="home.alsoLib">Collections</dt><dd data-i18n-html="home.alsoLibD">Subfolders of <code>/books/</code> are collections, up to 4 levels.</dd></div>
+          <div><dt data-i18n="home.alsoSleep">Sleep</dt><dd data-i18n="home.alsoSleepD">The screen dims and the device sleeps on its own; a tap wakes it on the same page. “Desligar” sleeps until you press BOOT or RST.</dd></div>
+          <div><dt data-i18n="home.alsoUsb">USB updates</dt><dd data-i18n="home.alsoUsbD">Once installed, new firmware and books go over the USB cable, without BOOT or RST.</dd></div>
+          <div><dt data-i18n="home.alsoSettings">Settings on the device</dt><dd data-i18n="home.alsoSettingsD">Reading, appearance, brightness, power times and system info.</dd></div>
+        </dl>
       </div>
     </section>
 
     <section class="section" aria-labelledby="need-title">
-      <div class="container grid-2">
-        <div class="stack">
-          <h2 class="md-headline-small" id="need-title" data-i18n="home.needTitle">What you need</h2>
-          <div class="md-table-wrap">
-            <table class="md-table">
-              <thead><tr><th scope="col" data-i18n="home.needItem">Item</th><th scope="col" data-i18n="home.needNotes">Notes</th></tr></thead>
-              <tbody>
-                <tr><td><strong translate="no">ESP32-2432S028 "CYD2USB"</strong></td><td data-i18n="home.needBoard">The version with two USB ports (micro-USB and USB-C), 240 × 320 screen, resistive touch.</td></tr>
-                <tr><td><strong data-i18n="home.needCardName">microSD card</strong></td><td data-i18n="home.needCard">FAT32, up to 32 GB.</td></tr>
-                <tr><td><strong data-i18n="home.needCableName">USB cable with data lines</strong></td><td data-i18n="home.needCable">A USB-C ↔ USB-C cable does not work on this board; use USB-A ↔ USB-C or micro-USB.</td></tr>
-              </tbody>
-            </table>
-          </div>
+      <div class="container prose">
+        <h2 class="h2" id="need-title" data-i18n="home.needTitle">What you need</h2>
+        <div class="md-table-wrap">
+          <table class="md-table">
+            <thead><tr><th scope="col" data-i18n="home.needItem">Item</th><th scope="col" data-i18n="home.needNotes">Notes</th></tr></thead>
+            <tbody>
+              <tr><th scope="row"><strong translate="no">ESP32-2432S028 "CYD2USB"</strong></th><td data-i18n="home.needBoard">The version with two USB ports (micro-USB and USB-C), 240 × 320 screen, resistive touch.</td></tr>
+              <tr><th scope="row"><strong data-i18n="home.needCardName">microSD card</strong></th><td data-i18n="home.needCard">FAT32, up to 32 GB.</td></tr>
+              <tr><th scope="row"><strong data-i18n="home.needCableName">USB cable with data lines</strong></th><td data-i18n="home.needCable">A USB-C ↔ USB-C cable does not work on this board; use USB-A ↔ USB-C or micro-USB.</td></tr>
+            </tbody>
+          </table>
         </div>
-        <div class="stack">
-          <h2 class="md-headline-small" data-i18n="home.startTitle">Get started in three steps</h2>
-          <ol class="steps">
-            <li><div class="steps__body"><h3><a href="install.html" data-i18n="home.step1">Install the firmware from your browser</a></h3><p data-i18n="home.step1d">Chrome or Edge on a computer, one click, no tools to install.</p></div></li>
-            <li><div class="steps__body"><h3 data-i18n="home.step2">Prepare the microSD card</h3><p data-i18n-html="home.step2d">Create a <code>/books/</code> folder; subfolders become collections.</p></div></li>
-            <li><div class="steps__body"><h3><a href="send.html" data-i18n="home.step3">Send your books</a></h3><p data-i18n="home.step3d">Copy them to the card, or send them over USB from this site.</p></div></li>
-          </ol>
-        </div>
+        <p data-i18n-html="home.next">With those in hand, <a href="install.html">install the firmware</a> (about a minute), put books in a <code>/books/</code> folder on the card, or <a href="send.html">send them over USB</a>.</p>
       </div>
     </section>
   </main>

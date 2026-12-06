@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Monta o site publicável: site/ + imagens de docs/images + firmware da Release (opcional).
+"""Monta o site publicável: site/ + imagens de docs/images (com subpastas) + firmware da Release (opcional).
 
 Usado pelo workflow do Pages (.github/workflows/pages.yml) e no desenvolvimento local. Só biblioteca
 padrão do Python; nenhum build step do HTML/CSS/JS (os arquivos vão como estão).
@@ -41,11 +41,14 @@ def copy_site(out: Path) -> None:
 
 
 def copy_images(out: Path) -> None:
+    """docs/images/**.png -> img/, mantendo as subpastas (docs/images/device/x.png -> img/device/x.png)."""
     dest = out / "img"
     dest.mkdir(parents=True, exist_ok=True)
-    for png in sorted(IMAGES.glob("*.png")):
-        shutil.copy2(png, dest / png.name)
-        print(f"imagem: img/{png.name}")
+    for png in sorted(IMAGES.rglob("*.png")):
+        rel = png.relative_to(IMAGES)
+        (dest / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(png, dest / rel)
+        print(f"imagem: img/{rel.as_posix()}")
 
 
 def sha256(path: Path) -> str:
