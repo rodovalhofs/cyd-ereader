@@ -72,7 +72,7 @@ Or install by hand:
 
    ```sh
    pip install esptool
-   esptool --chip esp32 --port COM5 write-flash 0x0 cyd-ereader-0.5.0.bin
+   esptool --chip esp32 --port COM5 write-flash 0x0 cyd-ereader-0.6.0.bin
    ```
 
    On Linux and macOS the port looks like `/dev/ttyUSB0`. If the tool cannot connect, hold **BOOT**, tap
@@ -99,9 +99,10 @@ Or install by hand:
   reading colors, sleep and power-off
 - [x] **0.4.0**: EPUB 2 and 3 (no DRM), table of contents, Portuguese hyphenation, covers in the library
 - [x] **0.5.0**: PC converter
-- [ ] **0.6.0**: Wi-Fi, OPDS catalogs (Project Gutenberg and others), send books from your phone over
+- [x] **0.6.0**: bookmarks, library sorting and "Continue reading", margins and line spacing, clock in the
+  reading menu
+- [ ] **0.7.0**: Wi-Fi, OPDS catalogs (Project Gutenberg and others), send books from your phone over
   Wi-Fi
-- [ ] **0.7.0**: bookmarks, status bar with clock and battery, library sorting
 - [ ] **1.0.0**: browser installer, user guide, ready-to-flash binaries
 
 Not planned for 1.0: DRM, PDF, MOBI, images inside the text, OPDS 2.0 and catalogs with login.

@@ -6,6 +6,8 @@ All notable changes to the cyd-ereader firmware are documented here. The format 
 
 ## [Unreleased]
 
+## [0.6.0] — 06/12/2026
+
 Reading refinements (issue #21): bookmarks, a sortable library with "Continue reading", three levels of
 margins and line spacing, and the chapter and a clock in the reading menu header. Page turns take the same
 path as before: nothing new runs while turning a page.
@@ -29,8 +31,9 @@ path as before: nothing new runs while turning a page.
 - **Margins and line spacing in three levels** in "Ajustes" › "Leitura" (4/10/18 px and 105/120/140%;
   the middle level is the old default). Values set by hand in `settings.txt` keep working.
 - **Reading menu header**: percentage plus the chapter (EPUB) or the file name (TXT), and the time on the
-  right only when the system clock is valid (year 2025 or later). There is no clock source yet, so the time
-  stays hidden until network time arrives (0.6.0). No status bar on the page.
+  right, in Brasília time (UTC−3, no daylight saving), only when the system clock is valid (year 2025 or
+  later). There is no clock source yet, so the time stays hidden until network time arrives with the Wi-Fi
+  release (0.7.0). No status bar on the page.
 - Serial console: `bm add | list | go <n> | del <n>`, `lib sort recent|title|author`, `lib list` and
   `hora [<epoch>]` (shows or sets the system clock, to check the header clock before network time).
 
@@ -41,6 +44,15 @@ path as before: nothing new runs while turning a page.
   next to "Biblioteca", and "Ajustes", "Dormir" and "Desligar" share the last row. TXT and EPUB use the
   same layout.
 - The library menu gained "Ordem" as its first item.
+- The Wi-Fi features planned for this version move to 0.7.0.
+
+### Verified on the device
+
+- Page turn unchanged: TXT p50/p95 20/35 ms (open 50 ms), EPUB 20/28 ms, chapter change 69 ms; free heap
+  and largest free block unchanged (154 KB / 81,908 B while reading an EPUB). Static RAM +264 B.
+- Bookmark, list, jump and delete on a converted EPUB; sort dialog and "Recentes" order (kept after a
+  reboot); "Continuar lendo" reopens the last page; large margins + larger line spacing + 17 px keep the
+  page starting at the same text; header clock shows Brasília time when the clock is set.
 
 ## [0.5.0] — 06/12/2026
 

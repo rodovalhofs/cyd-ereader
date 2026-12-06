@@ -166,7 +166,7 @@ void App::runCommand(const diag::Command& c) {
       Serial.println("  glifos <rapido|lgfx>: desenho dos glifos da pagina (A/B; volta a rapido no boot)");
       Serial.println("  bm: marcadores do livro aberto (tela de leitura); n = numero na lista de bm list (1..)");
       Serial.println("  lib sort: ordem da biblioteca (gravada em biblioteca.ordem); lib list: itens da pasta atual");
-      Serial.println("  hora [<epoch>]: mostra/acerta o relogio (UTC); o menu de leitura so mostra HH:MM com hora valida");
+      Serial.println("  hora [<epoch>]: mostra/acerta o relogio (epoch UTC, exibido em horario de Brasilia); o menu de leitura so mostra HH:MM com hora valida");
       Serial.println("  OTA: PING | OTA <bytes> <md5> | REBOOT (tools/ota/serial_ota.py)");
       return;
     case diag::CmdKind::Tap:
@@ -198,7 +198,8 @@ void App::runCommand(const diag::Command& c) {
       runLibrary(c);
       return;
     case diag::CmdKind::Clock: {
-      // Teste do relógio do menu antes do NTP (fase 3): acerta a hora do sistema (UTC, sem fuso); some no boot.
+      // Teste do relógio do menu antes do NTP (fase 3): acerta a hora do sistema (epoch UTC; mostrada em
+      // horário de Brasília); some no boot.
       if (c.setClock) {
         struct timeval tv{};
         tv.tv_sec = time_t(c.epoch);

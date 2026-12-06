@@ -9,6 +9,10 @@
 
 namespace cyd::core {
 
+// Fuso da hora mostrada: horário de Brasília, UTC-3 fixo (sem horário de verão desde o Decreto 9.772/2019).
+// Formato POSIX TZ: "<-03>3" = nome "-03", 3 h a OESTE de UTC (o sinal do POSIX é invertido).
+constexpr const char* kTimezone = "<-03>3";
+
 constexpr int kMinValidYear = 2025;
 // 2025-01-01T00:00:00Z em segundos desde 1970 (UTC). Comparar em UTC basta: nenhum fuso desloca um ano.
 constexpr int64_t kMinValidEpoch = 1735689600;
