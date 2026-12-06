@@ -74,6 +74,8 @@ app; leaving it restarts back to where you were.
 
 ### Changed
 
+- **Energia** explains the three timeouts under them ("Sem uso, a tela escurece e depois apaga; um
+  toque acende. Do sono, acorda com toque ou BOOT.").
 - The library menu has eight items in six rows: Ordem, Catálogos, Receber livros por Wi-Fi,
   Configurações, Dormir | Desligar and Diagnóstico | Fechar (side by side).
 - Release assets: `cyd-ereader-X.Y.Z.bin` (full image at `0x0`, now with both firmwares),
@@ -103,6 +105,10 @@ app; leaving it restarts back to where you were.
   `heap` on the console lists them all).
 - Diagnostics, "Tempos" page: the title was cut off ("Tempos (..."); the unit moved to the table header
   ("ms: últ / p95 / máx").
+- Power (issue #29): changing "Dormir após" put the board to sleep at once, and changing "Escurecer após" or
+  "Apagar após" dimmed or blanked the screen at once (since 0.3.0). The tap marked activity a few ms after
+  the time the main loop had read, and the idle time, computed in unsigned arithmetic, became about 49
+  days. The idle time is now signed: a time before the last activity counts as zero.
 
 ### Security
 
