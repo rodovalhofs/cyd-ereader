@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "diag/ClipBox.h"
 #include "hal/CydDisplay.h"
 #include "hal/NvsStore.h"
 #include "hal/SdFileSystem.h"
@@ -587,11 +588,18 @@ void ReaderScreen::close() {
 
 void ReaderScreen::drawCoverPage(lgfx::LovyanGFX& g, uint16_t maxY) {
   const int16_t h = int16_t(maxY < hal::CydDisplay::kH ? maxY : hal::CydDisplay::kH);
+  // O recorte novo é a INTERSEÇÃO com o que a superfície já tem: no "shot" o sprite da captura só tem
+  // memória na faixa recortada, e trocar o recorte pela tela inteira fazia o JPEG escrever fora da faixa
+  // (heap corrompido, panic no SPI do SD). Ao terminar, o recorte anterior volta (não clearClipRect).
+  diag::ClipBox prev{};
+  g.getClipRect(&prev.x, &prev.y, &prev.w, &prev.h);
+  const diag::ClipBox clip = diag::intersectClip(prev, diag::ClipBox{0, 0, hal::CydDisplay::kW, h});
+  if (clip.empty()) return;
+  g.setClipRect(clip.x, clip.y, clip.w, clip.h);
   g.fillRect(0, 0, hal::CydDisplay::kW, h, readingColors(ctx_.settings).bg);
-  g.setClipRect(0, 0, hal::CydDisplay::kW, h);
   if (!drawCover(g, ctx_.sd, epub_.id(), 0, 0, hal::CydDisplay::kW, hal::CydDisplay::kH))
     log_w("capa: cover.jpg ilegivel");
-  g.clearClipRect();
+  g.setClipRect(prev.x, prev.y, prev.w, prev.h);
 }
 
 Status ReaderScreen::renderCurrent(TurnTimes& t) {
