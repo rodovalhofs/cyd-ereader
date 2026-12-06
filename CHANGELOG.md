@@ -6,7 +6,7 @@ All notable changes to the cyd-ereader firmware are documented here. The format 
 
 ## [Unreleased]
 
-## [0.7.0] — 06/12/2026
+## [0.7.0] — 07/12/2026
 
 Wi-Fi (issue #7): network set up on the device, OPDS catalogs with downloads, and sending books from a
 phone or computer over Wi-Fi. The network features are a second firmware, the **Network app** ("Rede"),
