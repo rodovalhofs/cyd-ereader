@@ -1,10 +1,12 @@
 // test_theme — temas da fase 2b: temas embutidos, cores, theme.txt, cores de leitura e imagens do SD.
 #include <unity.h>
 
+#include <cstdlib>
 #include <cstring>
 #include <string>
 
 #include "store/MemFileSystem.h"
+#include "theme/Backdrop.h"
 #include "theme/Theme.h"
 
 using cyd::Status;
@@ -18,8 +20,13 @@ void tearDown() {}
 
 #define ASSERT_STATUS(e, a) TEST_ASSERT_EQUAL(static_cast<int>(e), static_cast<int>(a))
 
+static int lum(uint16_t c) {
+  const int r = (c >> 11) * 255 / 31, g = ((c >> 5) & 63) * 255 / 63, b = (c & 31) * 255 / 31;
+  return (r * 299 + g * 587 + b * 114) / 1000;
+}
+
 static void test_builtins_are_the_seven_themes_in_order() {
-  const char* ids[] = {"classico", "grafite", "plano", "vidro", "vidro-escuro", "natal", "noturno"};
+  const char* ids[] = {"classico", "aero-ceu", "aero-fruta", "aqua", "metro", "aero-noite", "natal"};
   TEST_ASSERT_EQUAL_UINT32(7, builtinCount());
   for (size_t i = 0; i < 7; ++i) {
     TEST_ASSERT_EQUAL_STRING(ids[i], builtin(i).id);
@@ -27,7 +34,12 @@ static void test_builtins_are_the_seven_themes_in_order() {
     TEST_ASSERT_TRUE(std::strlen(builtin(i).name) > 0);
     TEST_ASSERT_TRUE(builtin(i).radius <= 12);
     TEST_ASSERT_TRUE(builtin(i).reading != ReadingColors::Theme);  // sugestão sempre concreta
-    TEST_ASSERT_TRUE(builtin(i).pal.fg != builtin(i).pal.bg);      // texto legível
+    const Palette& p = builtin(i).pal;  // texto legível no fundo, nos cartões e nos botões
+    TEST_ASSERT_TRUE(std::abs(lum(p.fg) - lum(p.bg)) > 110);
+    TEST_ASSERT_TRUE(std::abs(lum(p.fg) - lum(p.panel)) > 110);
+    TEST_ASSERT_TRUE(std::abs(lum(p.fg) - lum(p.rowAlt)) > 110);
+    TEST_ASSERT_TRUE(std::abs(lum(p.headerFg) - lum(mix565(p.headerTop, p.headerBottom, 128))) > 90);
+    TEST_ASSERT_TRUE(std::abs(lum(p.buttonFg) - lum(mix565(p.button, p.buttonBottom, 160))) > 90);
   }
   TEST_ASSERT_EQUAL_INT(-1, findBuiltin("aero"));
   TEST_ASSERT_EQUAL_STRING("classico", builtinOrDefault("nao-existe").id);
@@ -94,48 +106,46 @@ static void test_theme_txt_overrides_colors_styles_and_name() {
 
 static void test_theme_txt_base_only_first_and_invalid_values() {
   ThemeSpec t = builtin(0);
-  const std::string txt = "base=noturno\ncor.destaque=#00FF00\nbase=natal\nestilo.cantos=13\nestilo.titulo=turbo\n";
+  const std::string txt = "base=aero-noite\ncor.destaque=#00FF00\nbase=natal\nestilo.cantos=13\nestilo.titulo=turbo\n";
   ASSERT_STATUS(Status::Ok, applyThemeTxt(txt.data(), txt.size(), t));
-  TEST_ASSERT_EQUAL_HEX16(builtin(6).pal.bg, t.pal.bg);   // partiu do noturno
+  TEST_ASSERT_EQUAL_HEX16(builtin(5).pal.bg, t.pal.bg);   // partiu do aero-noite
   TEST_ASSERT_EQUAL_HEX16(0x07E0, t.pal.accent);          // e mudou o destaque
   TEST_ASSERT_EQUAL_STRING("classico", t.id);              // identidade da pasta mantida
-  TEST_ASSERT_EQUAL_UINT8(builtin(6).radius, t.radius);    // 13 fora da faixa
-  TEST_ASSERT_EQUAL(static_cast<int>(builtin(6).title), static_cast<int>(t.title));
+  TEST_ASSERT_EQUAL_UINT8(builtin(5).radius, t.radius);    // 13 fora da faixa
+  TEST_ASSERT_EQUAL(static_cast<int>(builtin(5).title), static_cast<int>(t.title));
+  TEST_ASSERT_EQUAL(static_cast<int>(Backdrop::City), static_cast<int>(t.backdrop));
   ThemeSpec u = builtin(1);
   const std::string junk = "isto nao e um tema\n\x01\x02";
   ASSERT_STATUS(Status::Corrupt, applyThemeTxt(junk.data(), junk.size(), u));
   TEST_ASSERT_EQUAL_HEX16(builtin(1).pal.bg, u.pal.bg);
 }
 
-static void test_dark_glass_is_aero_and_distinct_from_glass() {
-  const int vi = findBuiltin("vidro-escuro"), w7 = findBuiltin("vidro");
-  TEST_ASSERT_TRUE(vi >= 0 && w7 >= 0);
-  const ThemeSpec& v = builtin(size_t(vi));
-  const ThemeSpec& w = builtin(size_t(w7));
-  TEST_ASSERT_EQUAL(static_cast<int>(TitleStyle::Aero), static_cast<int>(v.title));
-  TEST_ASSERT_TRUE(v.pal.bg != w.pal.bg && v.pal.headerBottom != w.pal.headerBottom);
-  TEST_ASSERT_TRUE((v.pal.bg >> 11) < 8 && (v.pal.fg >> 11) > 24);  // moldura escura, texto claro
+static void test_new_style_keys_in_theme_txt() {
   ThemeSpec t = builtin(0);
-  const std::string txt = "estilo.titulo=aero\n";
+  const std::string txt = "estilo.fundo=praia\nestilo.botao=gel\nestilo.enfeite=nuvens\nestilo.titulo=listras\n";
   ASSERT_STATUS(Status::Ok, applyThemeTxt(txt.data(), txt.size(), t));
-  TEST_ASSERT_EQUAL(static_cast<int>(TitleStyle::Aero), static_cast<int>(t.title));
+  TEST_ASSERT_EQUAL(static_cast<int>(Backdrop::Beach), static_cast<int>(t.backdrop));
+  TEST_ASSERT_EQUAL(static_cast<int>(ButtonStyle::Gel), static_cast<int>(t.button));
+  TEST_ASSERT_EQUAL(static_cast<int>(Ornament::Clouds), static_cast<int>(t.ornament));
+  TEST_ASSERT_EQUAL(static_cast<int>(TitleStyle::Mac), static_cast<int>(t.title));
+  const std::string bad = "estilo.fundo=lava\n";
+  ASSERT_STATUS(Status::Corrupt, applyThemeTxt(bad.data(), bad.size(), t));
+  TEST_ASSERT_EQUAL(static_cast<int>(Backdrop::Beach), static_cast<int>(t.backdrop));
 }
 
-static void test_legacy_ids_and_title_names_still_work() {
-  // Ids e nomes de estilo até a 0.7.x (issue #32): configurações e theme.txt antigos continuam valendo.
-  const char* olds[] = {"macos", "win10", "win7", "vista"};
-  const char* nows[] = {"grafite", "plano", "vidro", "vidro-escuro"};
-  for (size_t i = 0; i < 4; ++i) {
+static void test_removed_and_legacy_ids_lead_to_the_replacement() {
+  // Temas removidos na #34 e ids até a 0.7.x (#32): a escolha salva e o base= continuam valendo.
+  const char* olds[] = {"grafite", "macos", "plano", "win10", "vidro", "win7", "vidro-escuro", "vista", "noturno"};
+  const char* nows[] = {"aqua", "aqua", "metro", "metro", "aero-ceu", "aero-ceu", "aero-noite", "aero-noite",
+                        "aero-noite"};
+  for (size_t i = 0; i < 9; ++i) {
     TEST_ASSERT_EQUAL_INT(findBuiltin(nows[i]), findBuiltin(olds[i]));
     TEST_ASSERT_EQUAL_STRING(nows[i], builtinOrDefault(olds[i]).id);
-    TEST_ASSERT_EQUAL_STRING(olds[i], legacyId(nows[i]));
   }
-  TEST_ASSERT_NULL(legacyId("classico"));
-  TEST_ASSERT_NULL(legacyId("macos"));
   ThemeSpec t = builtin(0);
   std::string txt = "base=win7\n";
   ASSERT_STATUS(Status::Ok, applyThemeTxt(txt.data(), txt.size(), t));
-  TEST_ASSERT_EQUAL_HEX16(builtinOrDefault("vidro").pal.bg, t.pal.bg);
+  TEST_ASSERT_EQUAL_HEX16(builtinOrDefault("aero-ceu").pal.bg, t.pal.bg);
   TEST_ASSERT_EQUAL_STRING("classico", t.id);  // a pasta continua sendo a identidade
   const char* titles[][2] = {{"circulos", "mac"}, {"filete", "win10"}};
   for (const auto& p : titles) {
@@ -149,10 +159,48 @@ static void test_legacy_ids_and_title_names_still_work() {
   }
 }
 
+static void test_backdrop_is_a_pure_function_of_xy() {
+  // Redesenhar um pedaço (qualquer x0, largura) dá os mesmos pixels da linha inteira.
+  const Backdrop all[] = {Backdrop::None,   Backdrop::Snow,  Backdrop::Water, Backdrop::Citrus,
+                          Backdrop::Vector, Backdrop::Beach, Backdrop::City};
+  const Palette& p = builtinOrDefault("natal").pal;
+  uint16_t full[240], part[240];
+  for (Backdrop b : all)
+    for (int16_t y = 36; y < 276; y += 7) {
+      backdropRow(b, p, 0, y, 240, full);
+      backdropRow(b, p, 37, y, 101, part);
+      TEST_ASSERT_EQUAL_HEX16_ARRAY(full + 37, part, 101);
+    }
+}
+
+static void test_backdrops_draw_their_signature() {
+  const Palette& p = builtin(0).pal;
+  uint16_t row[240];
+  // Aero Céu: água clara no topo, funda embaixo.
+  backdropRow(Backdrop::Water, p, 0, 40, 240, row);
+  const int shallow = lum(row[120]);
+  backdropRow(Backdrop::Water, p, 0, 270, 240, row);
+  TEST_ASSERT_TRUE(shallow - lum(row[120]) > 60);
+  // Aero Noite: prédios quase pretos na base, céu escuro no topo.
+  backdropRow(Backdrop::City, p, 0, 275, 240, row);
+  int dark = 0;
+  for (uint16_t c : row) dark += lum(c) < 30;
+  TEST_ASSERT_TRUE(dark > 150);
+  // Aqua: areia clara na base; Aero Fruta: a casca da laranja no canto.
+  backdropRow(Backdrop::Beach, p, 0, 270, 240, row);
+  TEST_ASSERT_TRUE(lum(row[120]) > 180);
+  backdropRow(Backdrop::Citrus, p, 0, 200, 240, row);
+  const uint16_t c = row[191];  // na casca: centro (250, 300), raio 116 -> x = 250 - sqrt(116^2 - 100^2)
+  TEST_ASSERT_TRUE((c >> 11) > 25 && (c & 31) < 12);
+  // Clássico (nenhum): a cor de fundo.
+  backdropRow(Backdrop::None, p, 0, 100, 240, row);
+  TEST_ASSERT_EQUAL_HEX16(p.bg, row[0]);
+}
+
 static void test_reading_palette_follows_choice_or_theme() {
   const ThemeSpec& classic = builtin(0);
-  const ThemeSpec& night = builtin(6);
-  const ThemeSpec& xmas = builtin(5);
+  const ThemeSpec& night = builtin(5);
+  const ThemeSpec& xmas = builtin(6);
   TEST_ASSERT_EQUAL_HEX16(0xFFFF, readingPalette(ReadingColors::Theme, classic).bg);
   TEST_ASSERT_EQUAL_HEX16(0x0000, readingPalette(ReadingColors::Theme, classic).fg);
   TEST_ASSERT_EQUAL(static_cast<int>(ReadingColors::Dark),
@@ -262,8 +310,10 @@ int main(int, char**) {
   RUN_TEST(test_mix565_endpoints_and_middle);
   RUN_TEST(test_theme_txt_overrides_colors_styles_and_name);
   RUN_TEST(test_theme_txt_base_only_first_and_invalid_values);
-  RUN_TEST(test_dark_glass_is_aero_and_distinct_from_glass);
-  RUN_TEST(test_legacy_ids_and_title_names_still_work);
+  RUN_TEST(test_new_style_keys_in_theme_txt);
+  RUN_TEST(test_removed_and_legacy_ids_lead_to_the_replacement);
+  RUN_TEST(test_backdrop_is_a_pure_function_of_xy);
+  RUN_TEST(test_backdrops_draw_their_signature);
   RUN_TEST(test_reading_palette_follows_choice_or_theme);
   RUN_TEST(test_image_info_bmp);
   RUN_TEST(test_image_info_jpeg_baseline_progressive_and_garbage);

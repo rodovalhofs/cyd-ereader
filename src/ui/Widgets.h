@@ -33,13 +33,14 @@ void initWidgets(hal::CydDisplay& d);
 void useUiFont(lgfx::LovyanGFX& g, uint16_t fg, uint16_t bg);
 inline void useUiFont(lgfx::LovyanGFX& g) { useUiFont(g, pal().fg, pal().bg); }
 void clearScreen(lgfx::LovyanGFX& g);  // cor de fundo do tema
-// Fundo decorado (biblioteca, configurações): imagem "fundo" do tema, se houver, senão a cor de fundo. Só
-// na área r (recortada).
+// Fundo decorado (biblioteca, configurações): imagem "fundo" do tema, se houver, senão o fundo desenhado
+// por código (theme::Backdrop) ou a cor de fundo. Só na área r.
 void drawBackdrop(lgfx::LovyanGFX& g, const Rect& r);
 void drawHeader(lgfx::LovyanGFX& g, const char* title, const char* right = nullptr);
 // Barra de título no estilo do tema em qualquer retângulo (janelas, prévia).
 void drawTitleBar(lgfx::LovyanGFX& g, const Rect& r, const char* title, const char* right = nullptr);
-// under = cor que fica atrás do botão (cantos arredondados). selected = item escolhido (destaque).
+// drawButton deixa os cantos arredondados transparentes; drawButtonOn pinta-os com `under`.
+// selected = item escolhido (destaque).
 void drawButton(lgfx::LovyanGFX& g, const Rect& r, const char* label, bool enabled = true, bool selected = false);
 void drawButtonOn(lgfx::LovyanGFX& g, const Rect& r, const char* label, uint16_t under, bool enabled = true,
                   bool selected = false);

@@ -37,10 +37,11 @@ every book.
   both built into the firmware with full Portuguese accents. Margins and line spacing (three levels each)
   and justification are adjustable, and changing the layout keeps your page.
 - **Reading colors.** Light, sepia or dark, switchable at any time from the reading menu.
-- **Seven themes** for the library and menus (Classic, Graphite, Flat, Glass, Dark Glass, Christmas
-  and Night), customizable with your own colors and images: see [docs/themes.md](docs/themes.md).
+- **Seven themes** for the library and menus, five of them in the Frutiger Aero family (Aero Céu
+  underwater, Aero Fruta, Aqua, Metro and Aero Noite) plus Clássico and Natal, customizable with your own colors and images: see [docs/themes.md](docs/themes.md).
 - **Brightness** set by hand or automatically from the board's light sensor.
-- **Settings on the device**: reading, appearance, brightness, power timings and system information.
+- **Settings on the device**: reading, appearance, brightness, sounds and vibration, power timings and system
+  information.
 - **Battery friendly.** The screen dims and the device sleeps automatically; a touch wakes it up on the
   same page. **Power off** puts it to sleep until you press BOOT or RST.
 - **Wi-Fi set up on the device** (0.7.0): pick your network from a list with signal strength, type the

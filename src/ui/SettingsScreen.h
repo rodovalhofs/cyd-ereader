@@ -1,4 +1,4 @@
-// Configurações (fase 2b): Brilho, Leitura, Aparência, Energia e Sistema. A tela só altera ctx.settings e
+// Configurações (fase 2b): Brilho, Leitura, Aparência, Sons e vibração, Energia e Sistema. A tela só altera ctx.settings e
 // marca ctx.changes (chg::*); quem aplica no hardware (backlight, política de energia) e grava o
 // settings.txt é o App. O tema é aplicado aqui mesmo (ThemeRuntime) para a tela já redesenhar no tema novo.
 #pragma once
@@ -8,9 +8,12 @@
 
 namespace cyd::ui {
 
+// Brilho escolhido no controle deslizante. Com o automático, ensina a curva (nesta luz, este brilho).
+void setBrightness(UiContext& ctx, uint8_t pct);
+
 class SettingsScreen {
  public:
-  enum class Section : uint8_t { Root, Brightness, Reading, Appearance, Power, System };
+  enum class Section : uint8_t { Root, Brightness, Reading, Appearance, Power, System, Sound };
 
   explicit SettingsScreen(UiContext& ctx) : ctx_(ctx) {}
 
@@ -32,6 +35,7 @@ class SettingsScreen {
   void drawAppearance();
   void drawPower();
   void drawSystem();
+  void drawSound();
   void drawSensorLine();
   void drawPreview();
   Nav tapRoot(int16_t x, int16_t y);
@@ -40,6 +44,7 @@ class SettingsScreen {
   Nav tapAppearance(int16_t x, int16_t y);
   Nav tapPower(int16_t x, int16_t y);
   Nav tapSystem(int16_t x, int16_t y);
+  Nav tapSound(int16_t x, int16_t y);
   void dirty() { ctx_.settingsDirty = true; }
 
   UiContext& ctx_;
@@ -47,6 +52,7 @@ class SettingsScreen {
   bool fromReader_ = false;
   uint8_t previewIdx_ = 0;    // tema escolhido na Aparência (prévia; só vale com "Aplicar")
   uint16_t shownLdr_ = 0xFFFF;
+  uint8_t shownPct_ = 0;     // brilho automático mostrado no controle
 };
 
 }  // namespace cyd::ui

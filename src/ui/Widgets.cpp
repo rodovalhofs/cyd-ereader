@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "hal/CydDisplay.h"
+#include "theme/Backdrop.h"
 #include "ui/UiFont.h"
 
 namespace cyd::ui {
@@ -15,6 +16,9 @@ using theme::Ornament;
 using theme::TitleStyle;
 
 constexpr uint16_t kWhite = 0xFFFF, kBlack = 0x0000;
+// "Cor" de fundo transparente dos botões: os cantos arredondados mostram o que já está atrás (fundo
+// desenhado, cartão). Um tom quase preto que nenhum tema usa como cor de botão.
+constexpr uint16_t kSeeThrough = 0x0821;
 
 hal::CydDisplay* s_disp = nullptr;
 lgfx::LGFX_Sprite s_tmp;  // sprite temporário sobre a faixa 2
@@ -36,7 +40,8 @@ void paint(lgfx::LovyanGFX& g, const Rect& r, uint16_t under, F fn) {
   if (lgfx::LGFX_Sprite* s = tempSprite(r.w, r.h)) {
     s->fillScreen(under);
     fn(static_cast<lgfx::LovyanGFX&>(*s), int16_t(0), int16_t(0), true);
-    s->pushSprite(&g, r.x, r.y);
+    if (under == kSeeThrough) s->pushSprite(&g, r.x, r.y, kSeeThrough);
+    else s->pushSprite(&g, r.x, r.y);
   } else {
     fn(g, r.x, r.y, false);
   }
@@ -79,11 +84,36 @@ void roundGradient(lgfx::LovyanGFX& d, int16_t x, int16_t y, int16_t w, int16_t 
   }
 }
 
-// Enfeite procedural (posições fixas, LCG): neve ou estrelas em [x, x+w) x [y, y+h).
+// Nuvem de três círculos com base reta, centrada em (cx, cy).
+void cloud(lgfx::LovyanGFX& d, int16_t cx, int16_t cy, int16_t r, uint16_t c) {
+  d.fillCircle(cx - r, cy + r / 3, r * 2 / 3, c);
+  d.fillCircle(cx, cy - r / 4, r, c);
+  d.fillCircle(cx + r, cy + r / 3, r * 2 / 3, c);
+  d.fillRect(cx - r, cy + r / 3, 2 * r, r * 2 / 3, c);
+}
+
+// Enfeite da barra (posições fixas, LCG) em [x, x+w) x [y, y+h): neve, estrelas, nuvens ou gotas.
 void ornament(lgfx::LovyanGFX& d, int16_t x, int16_t y, int16_t w, int16_t h, Ornament o, uint16_t base,
               uint32_t seed) {
   if (o == Ornament::None) return;
+  if (o == Ornament::Clouds) {  // uma nuvem à direita do trecho (e outra menor se couber)
+    const uint16_t c = mix565(base, kWhite, 200);
+    if (w >= 40) cloud(d, x + w - 22, y + h / 2, 8, c);
+    if (w >= 110) cloud(d, x + w / 3, y + h / 2 + 2, 6, mix565(base, kWhite, 150));
+    return;
+  }
   uint32_t s = seed;
+  if (o == Ornament::Drops) {  // gotas d'água paradas no gel: corpo claro, sombra embaixo, brilho em cima
+    for (int n = w / 36; n > 0; --n) {
+      s = s * 1664525u + 1013904223u;
+      const int16_t px = x + 5 + int16_t((s >> 8) % uint32_t(w > 10 ? w - 10 : 1));
+      const int16_t py = y + 8 + int16_t((s >> 20) % uint32_t(h > 18 ? h - 18 : 1));
+      d.fillEllipse(px, py + 1, 3, 4, mix565(base, kBlack, 50));
+      d.fillEllipse(px, py, 3, 4, mix565(base, kWhite, 110));
+      d.drawPixel(px - 1, py - 2, kWhite);
+    }
+    return;
+  }
   const int n = w * h / (o == Ornament::Snow ? 600 : 300);
   for (int i = 0; i < n; ++i) {
     s = s * 1664525u + 1013904223u;
@@ -158,8 +188,11 @@ void paintTitle(lgfx::LovyanGFX& d, int16_t x, int16_t y, int16_t w, int16_t h, 
       d.drawFastHLine(x, y, w, mix565(p.headerTop, kWhite, 180));
       d.drawFastHLine(x, y + h - 1, w, mix565(p.headerBottom, kBlack, 90));
       break;
-    case TitleStyle::Mac:
-      vGradient(d, x, y, w, h, p.headerTop, p.headerBottom);
+    case TitleStyle::Mac:  // listras finas (linhas ímpares um tom abaixo)
+      for (int16_t i = 0; i < h; ++i) {
+        const uint16_t c = mix565(p.headerTop, p.headerBottom, uint8_t(h > 1 ? i * 255 / (h - 1) : 0));
+        d.drawFastHLine(x, y + i, w, i & 1 ? mix565(c, kBlack, 14) : c);
+      }
       d.drawFastHLine(x, y + h - 1, w, mix565(p.headerBottom, kBlack, 50));
       break;
     case TitleStyle::Aero: {
@@ -187,13 +220,14 @@ void paintTitle(lgfx::LovyanGFX& d, int16_t x, int16_t y, int16_t w, int16_t h, 
   if (fullHeader) drawThemeImage(d, theme::ImageSlot::Header, x, y, w, h);
 
   int16_t tx = x + 6;
-  if (t.title == TitleStyle::Mac) {  // três círculos à esquerda (estilo, sem marca)
+  if (t.title == TitleStyle::Mac) {  // três círculos em gel à esquerda (estilo, sem marca)
     const int16_t r = h >= 30 ? 6 : 5, cy = y + h / 2;
-    const uint16_t cols[3] = {theme::rgb565(0xFF5F57), theme::rgb565(0xFEBC2E), theme::rgb565(0x28C840)};
+    const uint16_t cols[3] = {theme::rgb565(0xE0443E), theme::rgb565(0xF5A623), theme::rgb565(0x62C23A)};
     for (int i = 0; i < 3; ++i) {
       const int16_t cx = x + 10 + r + i * (2 * r + 6);
       d.fillCircle(cx, cy, r, cols[i]);
-      d.drawCircle(cx, cy, r, mix565(cols[i], kBlack, 50));
+      d.fillEllipse(cx, cy - r / 2, r * 2 / 3, r / 3, mix565(cols[i], kWhite, 170));  // reflexo do gel
+      d.drawCircle(cx, cy, r, mix565(cols[i], kBlack, 90));
     }
     tx = x + 10 + 3 * (2 * r + 6) + 2;
   }
@@ -242,11 +276,23 @@ void clearScreen(lgfx::LovyanGFX& g) { g.fillScreen(pal().bg); }
 
 void drawBackdrop(lgfx::LovyanGFX& g, const Rect& r) {
   const theme::ThemeSpec& t = activeTheme();
-  g.fillRect(r.x, r.y, r.w, r.h, t.pal.bg);
-  if (drawThemeImage(g, theme::ImageSlot::Background, r.x, r.y, r.w, r.h, r.x, r.y)) return;
-  // Sem imagem: o enfeite do tema bem discreto no fundo (neve no Natal, estrelas no Noturno).
-  if (t.ornament == Ornament::Snow) ornament(g, r.x, r.y, r.w, r.h, Ornament::Snow, mix565(t.pal.bg, t.pal.line, 200), 77);
-  else if (t.ornament == Ornament::Stars) ornament(g, r.x, r.y, r.w, r.h, Ornament::Stars, t.pal.bg, 99);
+  if (hasThemeImage(theme::ImageSlot::Background)) {
+    g.fillRect(r.x, r.y, r.w, r.h, t.pal.bg);
+    if (drawThemeImage(g, theme::ImageSlot::Background, r.x, r.y, r.w, r.h, r.x, r.y)) return;
+  }
+  if (t.backdrop == theme::Backdrop::None || r.w <= 0 || r.w > kScreenW) {
+    g.fillRect(r.x, r.y, r.w, r.h, t.pal.bg);
+    return;
+  }
+  // Fundo por código, linha a linha (função pura de x, y: um pedaço redesenhado bate com o resto).
+  uint16_t line[kScreenW];
+  g.startWrite();
+  for (int16_t y = r.y; y < r.y + r.h; ++y) {
+    theme::backdropRow(t.backdrop, t.pal, r.x, y, r.w, line);
+    // DMA: a LovyanGFX converte a linha para o painel num buffer próprio e envia enquanto calculamos a próxima.
+    g.pushImageDMA(r.x, y, r.w, 1, reinterpret_cast<const lgfx::rgb565_t*>(line));
+  }
+  g.endWrite();
 }
 
 void drawTitleBar(lgfx::LovyanGFX& g, const Rect& r, const char* title, const char* right) {
@@ -264,13 +310,14 @@ void drawHeader(lgfx::LovyanGFX& g, const char* title, const char* right) {
 }
 
 void drawButton(lgfx::LovyanGFX& g, const Rect& r, const char* label, bool enabled, bool selected) {
-  drawButtonOn(g, r, label, pal().bg, enabled, selected);
+  drawButtonOn(g, r, label, kSeeThrough, enabled, selected);
 }
 
 void drawButtonOn(lgfx::LovyanGFX& g, const Rect& r, const char* label, uint16_t under, bool enabled, bool selected) {
   const theme::ThemeSpec& t = activeTheme();
   const theme::Palette& p = t.pal;
-  int16_t rad = t.button == ButtonStyle::Pill ? r.h / 2 : t.radius;
+  const bool gel = t.button == ButtonStyle::Gel;
+  int16_t rad = (t.button == ButtonStyle::Pill || gel) ? r.h / 2 : t.radius;
   if (rad > r.h / 2) rad = r.h / 2;
   uint16_t top = p.button, bottom = p.buttonBottom, fg = p.buttonFg, border = p.buttonBorder;
   if (!enabled) {
@@ -283,9 +330,10 @@ void drawButtonOn(lgfx::LovyanGFX& g, const Rect& r, const char* label, uint16_t
     fg = contrastOn(p.selection);
     border = mix565(p.selection, kBlack, 90);
   }
-  const bool gradient = enabled && (t.button == ButtonStyle::Raised || t.button == ButtonStyle::Glossy);
+  const bool glossy = t.button == ButtonStyle::Glossy || gel;
+  const bool gradient = enabled && (t.button == ButtonStyle::Raised || glossy);
   paint(g, r, under, [&](lgfx::LovyanGFX& d, int16_t ox, int16_t oy, bool transp) {
-    if (gradient) roundGradient(d, ox, oy, r.w, r.h, rad, top, bottom, t.button == ButtonStyle::Glossy);
+    if (gradient) roundGradient(d, ox, oy, r.w, r.h, rad, top, bottom, glossy);
     else d.fillRoundRect(ox, oy, r.w, r.h, rad, top);
     d.drawRoundRect(ox, oy, r.w, r.h, rad, border);
     if (selected && enabled) d.drawRoundRect(ox + 1, oy + 1, r.w - 2, r.h - 2, rad > 1 ? rad - 1 : 0, border);
@@ -330,7 +378,9 @@ void drawCard(lgfx::LovyanGFX& g, const Rect& r, bool alt) {
   const int16_t rad = t.radius < 8 ? t.radius : 8;
   const uint16_t fill = alt ? t.pal.rowAlt : t.pal.panel;
   g.fillRoundRect(r.x, r.y, r.w, r.h, rad, fill);
+  g.drawFastHLine(r.x + rad + 1, r.y + 1, r.w - 2 * rad - 2, mix565(fill, kWhite, 160));  // brilho de vidro
   g.drawRoundRect(r.x, r.y, r.w, r.h, rad, mix565(t.pal.panelBorder, fill, 170));
+  if (rad == 0) g.fillRect(r.x, r.y, 4, r.h, t.pal.accent);  // canto reto: faixa de destaque (tile)
 }
 
 void drawSlider(lgfx::LovyanGFX& g, const Rect& r, uint8_t pct, uint16_t under) {

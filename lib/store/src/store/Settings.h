@@ -8,7 +8,8 @@ namespace cyd::store {
 // energia.dormir_s, bateria.instalada, bateria.divisor_x1000, biblioteca.abrir_ultimo; desde a 0.3.0
 // (fase 2b, chaves novas, formato ainda versao=1): fonte.tamanho, fonte.memoria, leitura.cores, tema,
 // brilho.auto, brilho.auto_min, brilho.ldr_claro, brilho.ldr_escuro; desde a fase 5 (issue #21):
-// biblioteca.ordem; desde a 0.7.0 (fase 3): rede.ntp. O fuso não é configurável: horário de Brasília fixo
+// biblioteca.ordem; desde a 0.7.0 (fase 3): rede.ntp; desde a 1.0.0 (issue #36): som.ligado, som.volume,
+// vibra.ligada, vibra.forca, som.pagina, som.toque. O fuso não é configurável: horário de Brasília fixo
 // (core::kTimezone, src/hal/WallClock.h).
 // energia.*_s: 0..86400 (1 dia); fora da faixa a linha é ignorada (padrão).
 // fonte.leitura: OBSOLETA desde a 0.3.0 (a fonte vem da flash; o tamanho é fonte.tamanho). Continua lida e
@@ -16,6 +17,10 @@ namespace cyd::store {
 
 // Cores da página de leitura: as sugeridas pelo tema ou uma escolha fixa do usuário.
 enum class ReadingColors : uint8_t { Theme = 0, Light = 1, Sepia = 2, Dark = 3 };
+
+// Aviso ao virar página (som.pagina) e ao tocar num botão (som.toque); os eventos raros seguem só som.ligado e
+// vibra.ligada.
+enum class ReadingCue : uint8_t { None = 0, Sound = 1, Vibe = 2, Both = 3 };
 
 // Ordem da biblioteca (fase 5): título (padrão, a ordem de antes), lidos por último primeiro, ou autor.
 enum class LibrarySort : uint8_t { Title = 0, Recent = 1, Author = 2 };
@@ -47,9 +52,15 @@ struct Settings {
   uint16_t ldrDark;              // brilho.ldr_escuro: leitura bruta do LDR no escuro (0..4095)
   LibrarySort librarySort;       // biblioteca.ordem: titulo | recentes | autor
   char     ntpServer[64];        // rede.ntp: servidor NTP do relógio ([A-Za-z0-9.-], até 63)
+  bool     soundOn;              // som.ligado
+  uint8_t  soundVolume;          // som.volume 0..100
+  bool     vibeOn;               // vibra.ligada
+  uint8_t  vibeStrength;         // vibra.forca: 1 fraca | 2 media | 3 forte
+  ReadingCue pageCue;            // som.pagina: nada | som | vibra | ambos
+  ReadingCue tapCue;             // som.toque: nada | som | vibra | ambos
 };
 // literata-20.vlw, 10, 120, 16, false, 80, 60, 120, 0, false, 2000, false; 15, flash, tema, "classico",
-// false, 10, 100, 2500; titulo; "pool.ntp.org".
+// false, 10, 100, 2500; titulo; "pool.ntp.org"; true, 60, true, forte, nada, nada.
 Settings defaultSettings();
 // Ausente ou corrompido -> `out` = padrões e Status informativo (NotFound / Corrupt); Ok se lido.
 Status loadSettings(FileSystem& fs, Settings& out);

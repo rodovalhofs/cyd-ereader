@@ -14,6 +14,7 @@ class SdFileSystem;
 class NvsStore;
 class PowerHal;
 class HeapProbe;
+class Feedback;
 }  // namespace cyd::hal
 
 namespace cyd::ui {
@@ -56,6 +57,9 @@ struct UiContext {
   uint8_t changes = 0;          // chg::*; o App zera depois de aplicar
   bool settingsDirty = false;   // há ajuste ainda não gravado no settings.txt
   uint16_t ldrRaw = 0;          // última leitura do sensor de luz (atualizada pelo App)
+  uint16_t ldrAmbient = 0;      // luz "oficial" do automático (leitura bruta filtrada): é a que o ajuste ensina
+  uint8_t autoPct = 0;          // brilho que o automático quer nesta luz
+  hal::Feedback* feedback = nullptr;  // sons e vibração (só no Leitor)
 };
 
 // Pedido de navegação devolvido pelas telas; o App decide a transição (arquitetura §14).

@@ -6,8 +6,10 @@
 
 #include "fw_version.h"
 #include "hal/CydDisplay.h"
+#include "hal/Feedback.h"
 #include "hal/PowerHal.h"
 #include "hal/SdFileSystem.h"
+#include "power/AutoBrightness.h"
 #include "store/LayoutLevels.h"
 #include "store/ReadingSizes.h"
 #include "ui/ReadingFont.h"
@@ -21,9 +23,17 @@ namespace {
 
 using Section = SettingsScreen::Section;
 
-// Raiz: 5 cartões de 40 px.
 constexpr int16_t kTop = kHeaderH + 6;
-Rect rootCard(uint8_t i) { return Rect{8, int16_t(kTop + i * 46), 224, 40}; }
+// Raiz: 6 linhas de 40 px (alvo de toque, RNF-12) com o cartão de 36 desenhado dentro.
+constexpr uint8_t kRootCount = 6;
+Rect rootRow(uint8_t i) { return Rect{0, int16_t(kHeaderH + i * 40), kScreenW, 40}; }
+Rect rootCard(uint8_t i) { return Rect{8, int16_t(kHeaderH + 2 + i * 40), 224, 36}; }
+
+// Sons e vibração: 6 linhas de 40 px (toda a área entre a barra e o rodapé); "Testar" fica no rodapé.
+constexpr int16_t kSoundY = kHeaderH, kVolumeY = kSoundY + 40, kVibeY = kSoundY + 80, kStrengthY = kSoundY + 120,
+                  kPageCueY = kSoundY + 160, kTapCueY = kSoundY + 200;
+Rect toggleAt(int16_t y) { return Rect{176, int16_t(y + 6), 52, 28}; }
+constexpr uint8_t kVolumeSteps[] = {10, 25, 40, 60, 80, 100};
 
 // Linha "rótulo  [-] valor [+]" (alvos de 40x40, RNF-12).
 constexpr int16_t kMinusX = 104, kPlusX = 192, kStepW = 40;
@@ -38,11 +48,9 @@ Rect widePlus(int16_t y) { return Rect{184, int16_t(y + 22), 48, 40}; }
 constexpr Rect kBrightSlider{8, kTop + 22, 224, 36};
 constexpr Rect kAutoToggle{176, kTop + 74, 52, 28};
 constexpr Rect kAutoRow{0, kTop + 66, 240, 44};
-constexpr int16_t kAutoMinY = kTop + 114;
-constexpr int16_t kSensorY = kTop + 162;
-constexpr Rect kBtnSetBright{8, kTop + 186, 108, 40};
-constexpr Rect kBtnSetDark{124, kTop + 186, 108, 40};
-constexpr uint8_t kAutoMinSteps[] = {0, 5, 10, 15, 20, 30, 40, 50};
+constexpr int16_t kSensorY = kTop + 116;
+constexpr Rect kBtnResetAuto{8, kTop + 142, 224, 40};
+constexpr int16_t kHintY = kTop + 190;
 
 // Leitura.
 constexpr int16_t kSizeY = kTop;
@@ -167,6 +175,7 @@ void SettingsScreen::draw() {
     case Section::Appearance: drawAppearance(); break;
     case Section::Power: drawPower(); break;
     case Section::System: drawSystem(); break;
+    case Section::Sound: drawSound(); break;
   }
 }
 
@@ -178,6 +187,7 @@ Nav SettingsScreen::onTap(int16_t x, int16_t y) {
     case Section::Appearance: return tapAppearance(x, y);
     case Section::Power: return tapPower(x, y);
     case Section::System: return tapSystem(x, y);
+    case Section::Sound: return tapSound(x, y);
   }
   return Nav::None;
 }
@@ -189,9 +199,9 @@ void SettingsScreen::drawRoot() {
   const theme::Palette& p = pal();
   drawHeader(g, str::kSettingsTitle);
   drawBackdrop(g, Rect{0, kHeaderH, kScreenW, int16_t(kScreenH - kHeaderH - kFooterH)});
-  static const char* const kNames[5] = {str::kSecBrightness, str::kSecReading, str::kSecAppearance, str::kSecPower,
-                                        str::kSecSystemCfg};
-  for (uint8_t i = 0; i < 5; ++i) {
+  static const char* const kNames[kRootCount] = {str::kSecBrightness, str::kSecReading, str::kSecAppearance,
+                                                 str::kSecSound, str::kSecPower, str::kSecSystemCfg};
+  for (uint8_t i = 0; i < kRootCount; ++i) {
     const Rect r = rootCard(i);
     drawCard(g, r, (i & 1) != 0);
     const uint16_t fill = (i & 1) ? p.rowAlt : p.panel;
@@ -214,10 +224,10 @@ Nav SettingsScreen::tapRoot(int16_t x, int16_t y) {
     if (ctx_.settingsDirty) ctx_.changes |= chg::kSave;
     return Nav::SettingsDone;
   }
-  static const Section kTo[5] = {Section::Brightness, Section::Reading, Section::Appearance, Section::Power,
-                                 Section::System};
-  for (uint8_t i = 0; i < 5; ++i)
-    if (rootCard(i).contains(x, y)) go(kTo[i]);
+  static const Section kTo[kRootCount] = {Section::Brightness, Section::Reading, Section::Appearance,
+                                          Section::Sound, Section::Power, Section::System};
+  for (uint8_t i = 0; i < kRootCount; ++i)
+    if (rootRow(i).contains(x, y)) go(kTo[i]);
   return Nav::None;
 }
 
@@ -228,11 +238,11 @@ void SettingsScreen::drawSensorLine() {
   const theme::Palette& p = pal();
   g.fillRect(0, kSensorY, kScreenW, 22, p.bg);
   char buf[40];
-  snprintf(buf, sizeof buf, str::kLblSensorNow, unsigned(ctx_.ldrRaw));
+  snprintf(buf, sizeof buf, str::kLblSensorNow, unsigned(ctx_.ldrAmbient));
   useUiFont(g, p.muted, p.bg);
   g.drawString(buf, 12, kSensorY + 2);
   useUiFont(g);
-  shownLdr_ = ctx_.ldrRaw;
+  shownLdr_ = ctx_.ldrAmbient;
 }
 
 void SettingsScreen::drawBrightness() {
@@ -241,20 +251,21 @@ void SettingsScreen::drawBrightness() {
   drawHeader(g, str::kSecBrightness);
   g.fillRect(0, kHeaderH, kScreenW, kScreenH - kHeaderH - kFooterH, pal().bg);
   char buf[32];
-  snprintf(buf, sizeof buf, "%s: %u%%", s.autoBrightness ? str::kLblLevelMax : str::kLblLevel,
-           unsigned(s.brightness));
+  const uint8_t level = s.autoBrightness ? ctx_.autoPct : s.brightness;
+  shownPct_ = ctx_.autoPct;
+  snprintf(buf, sizeof buf, "%s: %u%%", s.autoBrightness ? str::kLblLevelHere : str::kLblLevel, unsigned(level));
   useUiFont(g);
   g.drawString(buf, 12, kTop);
-  drawSlider(g, kBrightSlider, s.brightness, pal().bg);
+  drawSlider(g, kBrightSlider, level, pal().bg);
   useUiFont(g);
   drawWrapped(g, str::kLblAuto, 12, kAutoRow.y + 4, 156);
   drawToggle(g, kAutoToggle, s.autoBrightness, pal().bg);
-  snprintf(buf, sizeof buf, str::kPctFmt, unsigned(s.autoMinPct));
-  stepperRow(g, str::kLblAutoMin, buf, kAutoMinY, s.autoMinPct > kAutoMinSteps[0],
-             s.autoMinPct < kAutoMinSteps[sizeof kAutoMinSteps - 1]);
-  drawSensorLine();
-  drawButton(g, kBtnSetBright, str::kBtnSetBright);
-  drawButton(g, kBtnSetDark, str::kBtnSetDark);
+  if (s.autoBrightness) {
+    drawSensorLine();
+    drawButton(g, kBtnResetAuto, str::kBtnResetAuto);
+    useUiFont(g, pal().muted, pal().bg);
+    drawWrapped(g, str::kHintAuto, 12, kHintY, 216);
+  }
   static const char* const kFoot[1] = {str::kBack};
   Rect b[1];
   footerFor(g, 1, kFoot, b);
@@ -268,18 +279,15 @@ Nav SettingsScreen::tapBrightness(int16_t x, int16_t y) {
     return Nav::None;
   }
   if (kBrightSlider.contains(x, y) || (y >= kTop && y < kBrightSlider.y)) {
-    const uint8_t v = sliderValue(kBrightSlider, x);
-    s.brightness = v < 5 ? 5 : v;  // 0% apagaria a tela sem jeito de ver o controle
+    setBrightness(ctx_, sliderValue(kBrightSlider, x));
   } else if (kAutoRow.contains(x, y)) {
     s.autoBrightness = !s.autoBrightness;
-  } else if (minusRect(kAutoMinY).contains(x, y)) {
-    s.autoMinPct = stepIn(kAutoMinSteps, s.autoMinPct, -1);
-  } else if (plusRect(kAutoMinY).contains(x, y)) {
-    s.autoMinPct = stepIn(kAutoMinSteps, s.autoMinPct, +1);
-  } else if (kBtnSetBright.contains(x, y)) {
-    s.ldrBright = ctx_.ldrRaw;
-  } else if (kBtnSetDark.contains(x, y)) {
-    s.ldrDark = ctx_.ldrRaw;
+  } else if (s.autoBrightness && kBtnResetAuto.contains(x, y)) {  // volta à curva de fábrica
+    const store::Settings d = store::defaultSettings();
+    s.ldrBright = d.ldrBright;
+    s.ldrDark = d.ldrDark;
+    s.autoMinPct = d.autoMinPct;
+    s.brightness = d.brightness;
   } else {
     return Nav::None;
   }
@@ -290,7 +298,92 @@ Nav SettingsScreen::tapBrightness(int16_t x, int16_t y) {
 }
 
 void SettingsScreen::tick() {
-  if (section_ == Section::Brightness && ctx_.ldrRaw != shownLdr_) drawSensorLine();
+  if (section_ != Section::Brightness || !ctx_.settings.autoBrightness) return;
+  if (ctx_.autoPct != shownPct_) drawBrightness();  // a luz mudou e o automático escolheu outro brilho
+  else if (ctx_.ldrAmbient != shownLdr_) drawSensorLine();
+}
+
+// ---- Brilho escolhido no controle (Configurações e menu de leitura) -------------------------------------
+
+void setBrightness(UiContext& ctx, uint8_t v) {
+  store::Settings& s = ctx.settings;
+  if (v < 5) v = 5;  // 0% apagaria a tela sem jeito de ver o controle
+  if (s.autoBrightness) {  // ensina a curva: nesta luz, este brilho
+    power::AutoBrightnessConfig c{s.ldrBright, s.ldrDark, s.autoMinPct, s.brightness};
+    power::teach(c, ctx.ldrAmbient ? ctx.ldrAmbient : ctx.ldrRaw, v);
+    s.ldrBright = c.rawBright;
+    s.ldrDark = c.rawDark;
+    s.autoMinPct = c.minPct;
+    s.brightness = c.maxPct;
+    ctx.autoPct = v;
+  } else {
+    s.brightness = v;
+  }
+  ctx.settingsDirty = true;
+  ctx.changes |= chg::kBrightness;
+}
+
+// ---- Sons e vibração -------------------------------------------------------------------------------------
+
+void SettingsScreen::drawSound() {
+  auto& g = ctx_.display.gfx();
+  const store::Settings& s = ctx_.settings;
+  drawHeader(g, str::kSecSound);
+  g.fillRect(0, kHeaderH, kScreenW, kScreenH - kHeaderH - kFooterH, pal().bg);
+  label(g, str::kLblSound, kSoundY, 40, 150);
+  drawToggle(g, toggleAt(kSoundY), s.soundOn, pal().bg);
+  char buf[8];
+  snprintf(buf, sizeof buf, str::kPctFmt, unsigned(s.soundVolume));
+  stepperRow(g, str::kLblVolume, buf, kVolumeY, s.soundVolume > kVolumeSteps[0],
+             s.soundVolume < kVolumeSteps[sizeof kVolumeSteps - 1]);
+  label(g, str::kLblVibe, kVibeY, 40, 150);
+  drawToggle(g, toggleAt(kVibeY), s.vibeOn, pal().bg);
+  const uint8_t st = s.vibeStrength >= 1 && s.vibeStrength <= 3 ? s.vibeStrength : 2;
+  stepperRow(g, str::kLblStrength, str::kStrengthNames[st - 1], kStrengthY, st > 1, st < 3);
+  const uint8_t pc = uint8_t(s.pageCue) & 3, tc = uint8_t(s.tapCue) & 3;
+  stepperRow(g, str::kLblPageCue, str::kReadingCueNames[pc], kPageCueY, pc > 0, pc < 3);
+  stepperRow(g, str::kLblTapCue, str::kReadingCueNames[tc], kTapCueY, tc > 0, tc < 3);
+  static const char* const kFoot[2] = {str::kBack, str::kBtnTest};
+  Rect b[2];
+  footerFor(g, 2, kFoot, b);
+  useUiFont(g);
+}
+
+Nav SettingsScreen::tapSound(int16_t x, int16_t y) {
+  store::Settings& s = ctx_.settings;
+  Rect b[2];
+  footerRects(2, b);
+  if (b[0].contains(x, y)) {
+    leaveSection();
+    return Nav::None;
+  }
+  if (b[1].contains(x, y)) {
+    if (ctx_.feedback) ctx_.feedback->cue(feedback::Cue::Test);
+    return Nav::None;
+  }
+  // Colunas dos botões [-] e [+] da linha tocada (stepperRow).
+  const int dir = x >= kPlusX && x < kPlusX + kStepW ? +1 : x >= kMinusX && x < kMinusX + kStepW ? -1 : 0;
+  if (y >= kSoundY && y < kSoundY + 40) {
+    s.soundOn = !s.soundOn;
+  } else if (y >= kVibeY && y < kVibeY + 40) {
+    s.vibeOn = !s.vibeOn;
+  } else if (dir && y >= kVolumeY && y < kVolumeY + 40) {
+    s.soundVolume = stepIn(kVolumeSteps, s.soundVolume, dir);
+  } else if (dir && y >= kStrengthY && y < kStrengthY + 40) {
+    const int v = s.vibeStrength + dir;
+    if (v < 1 || v > 3) return Nav::None;
+    s.vibeStrength = uint8_t(v);
+  } else if (dir && y >= kPageCueY && y < kTapCueY + 40) {
+    store::ReadingCue& m = y < kTapCueY ? s.pageCue : s.tapCue;
+    const int v = int(m) + dir;
+    if (v < 0 || v > 3) return Nav::None;
+    m = store::ReadingCue(v);
+  } else {
+    return Nav::None;
+  }
+  dirty();
+  drawSound();
+  return Nav::None;
 }
 
 // ---- Leitura ----------------------------------------------------------------------------------------------
@@ -368,7 +461,7 @@ void SettingsScreen::drawPreview() {
   auto& g = ctx_.display.gfx();
   const theme::Palette& p = pal();
   const Rect r = kPreview;
-  g.fillRect(r.x, r.y, r.w, r.h, p.bg);
+  drawBackdrop(g, r);
   drawTitleBar(g, Rect{r.x, r.y, r.w, 24}, str::kLblPreview);
   const Rect card{int16_t(r.x + 2), int16_t(r.y + 28), 140, 38};
   drawCard(g, card);
@@ -383,11 +476,11 @@ void SettingsScreen::drawPreview() {
 void SettingsScreen::drawAppearance() {
   auto& g = ctx_.display.gfx();
   // A página inteira é desenhada no tema escolhido (só código: as imagens do SD não entram na prévia).
-  beginPreview(theme::builtin(previewIdx_));
+  beginPreview(cardTheme(previewIdx_));
   drawHeader(g, str::kSecAppearance);
   g.fillRect(0, kHeaderH, kScreenW, kScreenH - kHeaderH - kFooterH, pal().bg);
   for (uint8_t i = 0; i < theme::builtinCount() && i < 8; ++i)
-    drawButton(g, themeRect(i), theme::builtin(i).name, true, i == previewIdx_);
+    drawButton(g, themeRect(i), cardTheme(i).name, true, i == previewIdx_);
   drawPreview();
   static const char* const kFoot[2] = {str::kBack, str::kBtnApply};
   Rect b[2];

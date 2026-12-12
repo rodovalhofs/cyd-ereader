@@ -63,6 +63,9 @@ NetApp::NetApp()
 void NetApp::setup() {
   const uint32_t bootStartMs = millis();
   Serial.begin(115200);
+  // A Rede não vibra: o pino do motor fica em baixo (solto, o módulo liga sozinho).
+  pinMode(board::kVibeMotor, OUTPUT);
+  digitalWrite(board::kVibeMotor, LOW);
   heap_.mark("H0");
   // A Rede chegou ao setup: valida a imagem (rollback) e devolve o boot ao Leitor, nesta ordem (o
   // mark_valid age sobre a entrada do otadata da Rede, que o set_boot_partition substitui).

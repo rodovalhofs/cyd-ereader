@@ -566,6 +566,11 @@ void test_settings_defaults() {
   TEST_ASSERT_FALSE(d.batteryInstalled);
   TEST_ASSERT_EQUAL_UINT16(2000, d.batteryDividerX1000);
   TEST_ASSERT_FALSE(d.openLastBook);
+  TEST_ASSERT_TRUE(d.soundOn && d.vibeOn);  // eventos raros avisam de fábrica
+  TEST_ASSERT_EQUAL_UINT8(60, d.soundVolume);
+  TEST_ASSERT_EQUAL_UINT8(3, d.vibeStrength);
+  TEST_ASSERT_EQUAL((int)ReadingCue::None, (int)d.pageCue);  // virar página e tocar: calados
+  TEST_ASSERT_EQUAL((int)ReadingCue::None, (int)d.tapCue);
 }
 
 void test_settings_missing_gives_defaults_and_notfound() {
@@ -592,6 +597,12 @@ void test_settings_roundtrip() {
   a.batteryInstalled = true;
   a.batteryDividerX1000 = 1987;
   a.openLastBook = true;
+  a.soundOn = false;
+  a.soundVolume = 25;
+  a.vibeOn = false;
+  a.vibeStrength = 1;
+  a.pageCue = ReadingCue::Vibe;
+  a.tapCue = ReadingCue::Both;
   TEST_ASSERT_EQUAL((int)Status::Ok, (int)saveSettings(fs, a));
   TEST_ASSERT_TRUE(fs.exists("/.cyd/settings.txt"));
   Settings b{};
@@ -608,6 +619,16 @@ void test_settings_roundtrip() {
   TEST_ASSERT_TRUE(b.batteryInstalled);
   TEST_ASSERT_EQUAL_UINT16(1987, b.batteryDividerX1000);
   TEST_ASSERT_TRUE(b.openLastBook);
+  TEST_ASSERT_FALSE(b.soundOn || b.vibeOn);
+  TEST_ASSERT_EQUAL_UINT8(25, b.soundVolume);
+  TEST_ASSERT_EQUAL_UINT8(1, b.vibeStrength);
+  TEST_ASSERT_EQUAL((int)ReadingCue::Vibe, (int)b.pageCue);
+  TEST_ASSERT_EQUAL((int)ReadingCue::Both, (int)b.tapCue);
+  fs.put("/.cyd/settings.txt", "versao=1\nvibra.forca=muita\nsom.pagina=talvez\nsom.volume=101\n");
+  TEST_ASSERT_EQUAL((int)Status::Ok, (int)loadSettings(fs, b));  // inválidos: padrão
+  TEST_ASSERT_EQUAL_UINT8(3, b.vibeStrength);
+  TEST_ASSERT_EQUAL((int)ReadingCue::None, (int)b.pageCue);
+  TEST_ASSERT_EQUAL_UINT8(60, b.soundVolume);
 }
 
 // Fase 3: servidor NTP do relógio — padrão, ida e volta e valores inválidos ignorados. O fuso não é

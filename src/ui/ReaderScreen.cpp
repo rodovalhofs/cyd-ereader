@@ -8,6 +8,7 @@
 
 #include "diag/ClipBox.h"
 #include "hal/CydDisplay.h"
+#include "hal/Feedback.h"
 #include "hal/NvsStore.h"
 #include "hal/SdFileSystem.h"
 #include "layout/PageText.h"
@@ -23,6 +24,7 @@
 #include "ui/CoverThumb.h"
 #include "ui/ReadingFont.h"
 #include "ui/ReadingFonts.h"
+#include "ui/SettingsScreen.h"
 #include "ui/Strings.h"
 #include "ui/UiFont.h"
 #include "ui/Widgets.h"
@@ -754,6 +756,8 @@ Status ReaderScreen::benchTurn(bool forward, TurnTimes& out) {
 
 Nav ReaderScreen::onTap(int16_t x, int16_t y, uint32_t tapMs) {
   if (!session_) return Nav::Library;
+  const bool inMenu = tocOpen_ || marksOpen_ || menuOpen_;
+  if (inMenu && ctx_.feedback) ctx_.feedback->cue(feedback::Cue::Tap);  // na página, quem avisa é a virada
   if (tocOpen_) {
     const int r = toc_.onTap(x, y);
     if (r == TocView::kNone) return Nav::None;
@@ -774,6 +778,7 @@ Nav ReaderScreen::onTap(int16_t x, int16_t y, uint32_t tapMs) {
   if (menuOpen_) return menuTap(x, y);
   const reader::TapZone zone = reader::classifyTap(x, y, hal::CydDisplay::kW, hal::CydDisplay::kH);
   if (zone == reader::TapZone::Menu) {
+    if (ctx_.feedback) ctx_.feedback->cue(feedback::Cue::Tap);
     menuOpen_ = true;
     buildMenuHeader();
     menuMarked_ = pageMarked();
@@ -784,7 +789,10 @@ Nav ReaderScreen::onTap(int16_t x, int16_t y, uint32_t tapMs) {
   if (!turnGate_.admit(tapMs)) return Nav::None;
   const bool forward = zone == reader::TapZone::Next;
   const Status st = turn(forward, tapMs);
-  if (st == Status::Ok) anchor_.onPageTurned();
+  if (st == Status::Ok) {
+    anchor_.onPageTurned();
+    if (ctx_.feedback) ctx_.feedback->cue(feedback::Cue::Page);
+  }
   // Última página: a tela "Fim do livro" (issue #25). Só aqui, depois do End: a virada normal não muda.
   if (st == Status::End && forward && !bench_) return Nav::BookEnd;
   if (st == Status::Ok || st == Status::End) return Nav::None;
@@ -883,7 +891,7 @@ void ReaderScreen::drawMenuBright() {
   g.fillRect(kBrightLabel.x, kBrightLabel.y, kBrightLabel.w, kBrightLabel.h, p.panel);
   useUiFont(g, p.fg, p.panel);
   g.drawString(str::kMenuBrightness, kBrightLabel.x, kBrightLabel.y + (kBrightLabel.h - uiLineHeight()) / 2);
-  drawSlider(g, kBrightSlider, ctx_.settings.brightness, p.panel);
+  drawSlider(g, kBrightSlider, ctx_.settings.autoBrightness ? ctx_.autoPct : ctx_.settings.brightness, p.panel);
 }
 
 void ReaderScreen::drawMenuSize() {
@@ -1006,9 +1014,7 @@ Nav ReaderScreen::menuTap(int16_t x, int16_t y) {
     return Nav::None;
   }
   if (kBrightSlider.contains(x, y)) {
-    ctx_.settings.brightness = sliderValue(kBrightSlider, x) < 5 ? 5 : sliderValue(kBrightSlider, x);
-    ctx_.settingsDirty = true;
-    ctx_.changes |= chg::kBrightness;
+    setBrightness(ctx_, sliderValue(kBrightSlider, x));
     drawMenuBright();
     return Nav::None;
   }

@@ -1,4 +1,7 @@
 #include <unity.h>
+
+#include <algorithm>
+#include <cstdlib>
 #include "power/AutoBrightness.h"
 #include "power/BatteryGauge.h"
 #include "power/PowerPolicy.h"
@@ -114,7 +117,15 @@ static void test_ldr_mapping_endpoints_and_middle() {
   TEST_ASSERT_EQUAL_UINT8(80, ldrToBrightness(0, c));     // além da referência clara
   TEST_ASSERT_EQUAL_UINT8(10, ldrToBrightness(2500, c));  // escuro -> mínimo
   TEST_ASSERT_EQUAL_UINT8(10, ldrToBrightness(4095, c));
-  TEST_ASSERT_EQUAL_UINT8(45, ldrToBrightness(1300, c));  // meio do caminho
+  // Meio do caminho em NÍVEL de luz (log), não em leitura bruta: bruto ~524, não 1300.
+  const uint8_t mid = ldrToBrightness(524, c);
+  TEST_ASSERT_TRUE(mid >= 44 && mid <= 46);
+  TEST_ASSERT_TRUE(ldrToBrightness(1300, c) < 30);
+  // Nível e leitura são inversos (dentro do arredondamento).
+  for (uint16_t raw : {0, 37, 100, 524, 2500, 4000}) {
+    const int back = ldrRawOf(ldrLevel(raw));
+    TEST_ASSERT_TRUE(back - int(raw) <= 1 + int(raw) / 150 && int(raw) - back <= 1 + int(raw) / 150);
+  }
 }
 
 static void test_ldr_mapping_either_direction_and_degenerate() {
@@ -128,30 +139,78 @@ static void test_ldr_mapping_either_direction_and_degenerate() {
   TEST_ASSERT_EQUAL_UINT8(40, ldrToBrightness(2500, crossed));
 }
 
-static void test_auto_brightness_filters_and_hysteresis() {
-  AutoBrightness a(ldrCfg());
-  uint8_t pct = 0;
-  TEST_ASSERT_TRUE(a.update(100, pct));  // 1ª amostra sempre aplica
-  TEST_ASSERT_EQUAL_UINT8(80, pct);
-  // Sombra rápida de uma amostra: o filtro (1/4) anda pouco; abaixo da histerese nada muda.
-  TEST_ASSERT_FALSE(a.update(250, pct));
-  TEST_ASSERT_EQUAL_UINT8(80, a.current());
-  // Escurecendo de vez: converge para o mínimo em poucas amostras e para de mudar lá.
-  int changes = 0;
-  for (int i = 0; i < 40; ++i)
-    if (a.update(2500, pct)) ++changes;
-  TEST_ASSERT_EQUAL_UINT8(10, a.current());
-  TEST_ASSERT_TRUE(changes >= 2 && changes <= 20);
-  TEST_ASSERT_FALSE(a.update(2500, pct));
+// Roda n amostras de `raw` (4 Hz) com a rampa a cada 10 ms; devolve o maior salto de % entre dois passos.
+static int run(AutoBrightness& a, uint16_t raw, int n) {
+  int jump = 0;
+  for (int i = 0; i < n; ++i) {
+    a.sample(raw);
+    for (int k = 0; k < 25; ++k) {
+      const uint8_t before = a.current();
+      uint8_t out = 0;
+      if (a.step(10, out)) jump = std::max(jump, std::abs(int(out) - int(before)));
+    }
+  }
+  return jump;
 }
 
-static void test_auto_brightness_new_config_applies_next_sample() {
+static void test_auto_brightness_ignores_shadows_and_glides() {
   AutoBrightness a(ldrCfg());
-  uint8_t pct = 0;
-  a.update(100, pct);
-  a.setConfig({100, 2500, 10, 50});  // usuário baixou o máximo no slider
-  TEST_ASSERT_TRUE(a.update(100, pct));
-  TEST_ASSERT_EQUAL_UINT8(50, pct);
+  a.sample(100);  // 1ª amostra: aplica na hora
+  TEST_ASSERT_EQUAL_UINT8(80, a.current());
+  run(a, 2500, 8);  // sombra de 2 s: nada muda
+  TEST_ASSERT_EQUAL_UINT8(80, a.target());
+  run(a, 100, 40);
+  // Escurecendo de vez: o alvo só cai depois do debounce, e o backlight desliza 1% por vez.
+  const int jump = run(a, 2500, 4 * 30);
+  TEST_ASSERT_TRUE(a.target() <= 12);  // a média rápida ainda chegando ao fim quando a luz "oficial" muda
+  TEST_ASSERT_EQUAL_UINT8(a.target(), a.current());
+  TEST_ASSERT_TRUE(jump <= 1);
+  // Ruído em volta de uma luz estável (±1/8 de oitava) não mexe em nada.
+  const uint8_t steady = a.target();
+  for (int i = 0; i < 200; ++i) run(a, uint16_t(i % 2 ? 2300 : 2700), 1);
+  TEST_ASSERT_EQUAL_UINT8(steady, a.target());
+}
+
+static void test_auto_brightness_brightens_faster_than_it_darkens() {
+  AutoBrightness up(ldrCfg()), down(ldrCfg());
+  up.sample(2500);
+  down.sample(100);
+  int tUp = 0, tDown = 0;
+  for (int i = 1; i <= 200 && (!tUp || !tDown); ++i) {
+    run(up, 100, 1);
+    run(down, 2500, 1);
+    if (!tUp && up.target() > 10) tUp = i;
+    if (!tDown && down.target() < 80) tDown = i;
+  }
+  TEST_ASSERT_TRUE(tUp > 0 && tDown > 0 && tUp < tDown);
+  TEST_ASSERT_TRUE(tUp >= 16);  // pelo menos o debounce de 4 s
+}
+
+static void test_auto_brightness_new_config_applies_now() {
+  AutoBrightness a(ldrCfg());
+  a.sample(100);
+  a.setConfig({100, 2500, 10, 50});  // usuário baixou o brilho nesta luz
+  TEST_ASSERT_EQUAL_UINT8(50, a.current());
+  TEST_ASSERT_EQUAL_UINT8(50, a.target());
+}
+
+static void test_teach_moves_the_nearest_anchor_and_keeps_order() {
+  AutoBrightnessConfig c = ldrCfg();
+  teach(c, 3000, 25);  // à noite, mais escuro que a âncora escura: ensina a escura
+  TEST_ASSERT_EQUAL_UINT16(3000, c.rawDark);
+  TEST_ASSERT_EQUAL_UINT8(25, c.minPct);
+  TEST_ASSERT_EQUAL_UINT8(80, c.maxPct);
+  TEST_ASSERT_EQUAL_UINT8(25, ldrToBrightness(3000, c));
+  teach(c, 60, 100);  // sol: ensina a clara
+  TEST_ASSERT_EQUAL_UINT16(60, c.rawBright);
+  TEST_ASSERT_EQUAL_UINT8(100, ldrToBrightness(60, c));
+  teach(c, 2900, 90);  // escuro pedindo mais que a clara: a clara sobe junto (curva nunca desce com a luz)
+  TEST_ASSERT_TRUE(c.maxPct >= c.minPct);
+  // Âncoras grudadas: a outra é empurrada para ficar a 1 oitava.
+  AutoBrightnessConfig d = ldrCfg();
+  teach(d, 2400, 30);
+  teach(d, 2200, 60);
+  TEST_ASSERT_TRUE(ldrLevel(d.rawBright) - ldrLevel(d.rawDark) >= 255);
 }
 
 // ---- Bateria: só mostrar leitura plausível (fase 2b) ----
@@ -183,8 +242,10 @@ int main(int, char**) {
   RUN_TEST(test_tick_before_last_activity_is_not_idle);
   RUN_TEST(test_ldr_mapping_endpoints_and_middle);
   RUN_TEST(test_ldr_mapping_either_direction_and_degenerate);
-  RUN_TEST(test_auto_brightness_filters_and_hysteresis);
-  RUN_TEST(test_auto_brightness_new_config_applies_next_sample);
+  RUN_TEST(test_auto_brightness_ignores_shadows_and_glides);
+  RUN_TEST(test_auto_brightness_brightens_faster_than_it_darkens);
+  RUN_TEST(test_auto_brightness_new_config_applies_now);
+  RUN_TEST(test_teach_moves_the_nearest_anchor_and_keeps_order);
   RUN_TEST(test_battery_plausible_needs_samples_range_and_stability);
   RUN_TEST(test_battery_divider_and_percent);
   RUN_TEST(test_battery_thresholds);
