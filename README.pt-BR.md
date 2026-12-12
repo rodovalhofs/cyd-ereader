@@ -42,7 +42,8 @@ cada livro.
   debaixo d'água, Aero Fruta, Aqua, Metro e Aero Noite), além do Clássico e do Natal, personalizáveis com as suas cores e imagens: veja
   [docs/themes.pt-BR.md](docs/themes.pt-BR.md).
 - **Brilho** à mão ou automático pelo sensor de luz da placa.
-- **Configurações no aparelho**: leitura, aparência, brilho, tempos de energia e informações do sistema.
+- **Configurações no aparelho**: leitura, aparência, brilho, sons e vibração, tempos de energia e informações
+  do sistema.
 - **Economia de bateria.** A tela escurece e o aparelho dorme sozinho; um toque o acorda na mesma página.
   **Desligar** o põe para dormir até você apertar BOOT ou RST.
 - **Wi-Fi configurado no aparelho** (0.7.0): escolha a rede numa lista com a força do sinal, digite a senha

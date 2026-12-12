@@ -1,4 +1,5 @@
 #include "app/App.h"
+#include "ui/Intro.h"
 
 #include <Arduino.h>
 #include <esp_system.h>
@@ -92,6 +93,9 @@ void App::setup() {
   }
   // Volta da Rede (esp_restart no outro app): biblioteca na mesma coleção, o livro aberto ou o recém-baixado.
   hasIntent_ = hal::takeRestartIntent(intent_);
+  coldBoot_ = wake == hal::WakeCause::PowerOn && !hasIntent_;
+  feedback_.begin(&sd_);
+  ctx_.feedback = &feedback_;
   if (hasIntent_) {
     hasResume_ = false;
     Serial.printf("REDE volta tipo=%u caminho=\"%s\"\n", unsigned(intent_.kind), intent_.path);
@@ -274,6 +278,7 @@ void App::afterMount(bool allowRemount) {
   ctx_.settingsDirty = false;
   applySettings();
   ui::loadTheme(&sd_, settings_.theme);  // embutido + /.cyd/themes/<tema> (theme.txt e imagens opcionais)
+  if (!firstMountDone_ && coldBoot_) ui::playIntro(ctx_);
   loadReadingFont();
   heap_.mark("H2");
 
@@ -340,6 +345,7 @@ void App::goLibrary(bool allowRemount) {
   Status st = library_.reload(true);
   if (st == Status::IoError) {
     if (!allowRemount) {  // já remontou e falhou de novo: erro com "Tentar de novo" (toque do usuário)
+      feedback_.cue(feedback::Cue::Error);
       message_.show(ui::str::kErrTitle, ui::str::kErrReadSd, ui::Nav::RetryCard);
       screen_ = Screen::Message;
       bootDone();
@@ -381,6 +387,7 @@ Status App::openBook(const char* path, bool useOffset, reader::Position pos, uin
     return st;
   }
   if (!normal) return st;  // a bancada decide o que mostrar
+  feedback_.cue(feedback::Cue::Error);
   message_.show(ui::str::kErrTitle, msg ? msg : ui::str::kErrOpenFile,
                 st == Status::IoError ? ui::Nav::RetryCard : ui::Nav::Library);
   screen_ = Screen::Message;
@@ -509,6 +516,7 @@ void App::navigate(ui::Nav nav, uint32_t tapMs) {
       // Fim do livro (issue #25): marca como lido, lista a pasta do livro (o próximo e a página dele na
       // biblioteca) e mostra a tela. Só aqui: a virada normal não passa por nada disto.
       reader_.markFinished();
+      feedback_.cue(feedback::Cue::BookEnd);
       const bool hasNext = library_.locateBook(reader_.path());
       bookEnd_.show(hasNext);
       screen_ = Screen::BookEnd;
@@ -524,6 +532,7 @@ void App::navigate(ui::Nav nav, uint32_t tapMs) {
     case ui::Nav::CardError: {
       const char* msg = reader_.lastError() ? reader_.lastError() : ui::str::kErrReadSd;
       reader_.close();
+      feedback_.cue(feedback::Cue::Error);
       message_.show(ui::str::kErrTitle, msg, ui::Nav::RetryCard);
       screen_ = Screen::Message;
       return;
@@ -533,6 +542,7 @@ void App::navigate(ui::Nav nav, uint32_t tapMs) {
 
 void App::handleTap(int16_t x, int16_t y, uint32_t tapMs) {
   ui::Nav nav = ui::Nav::None;
+  if (screen_ != Screen::Reader) feedback_.cue(feedback::Cue::Tap);  // na leitura, quem avisa é a virada
   switch (screen_) {
     case Screen::NoCard: nav = noCard_.onTap(x, y); break;
     case Screen::Library: nav = library_.onTap(x, y); break;
@@ -650,6 +660,7 @@ void App::goToSleep() {
     r.offset = pos.offset;
     strncpy(r.path, reader_.path(), sizeof r.path - 1);
   }
+  feedback_.cue(feedback::Cue::Sleep);
   reader_.close();  // grava o progresso e apaga a guarda de boot (ADR-0010 §11)
   saveSettingsNow();
   heap_.mark("H6");
@@ -665,12 +676,14 @@ void App::goToSleep() {
   const uint32_t t1 = millis();
   while (touch_.pressed() && millis() - t1 < 50) delay(1);
   readingFont_.unload();
+  feedback_.waitIdle(1000);
   sd_.end();
   power_.deepSleep(has ? &r : nullptr, !touch_.pressed());
 }
 
 void App::powerOff() {
   confirmImageOnce();  // chegou ao "Desligar": a imagem funciona (rollback do OTA)
+  feedback_.cue(feedback::Cue::Sleep);
   reader_.close();     // grava o progresso e apaga a guarda de boot
   saveSettingsNow();
   auto& g = display_.gfx();
@@ -684,6 +697,7 @@ void App::powerOff() {
   display_.sleep();
   touch_.prepareForDeepSleep();
   readingFont_.unload();
+  feedback_.waitIdle(1000);
   sd_.end();
   log_i("desligado: so o BOOT/RST liga de novo");
   power_.deepSleep(nullptr, false);  // sem ext0 no toque: só o BOOT (ext1, GPIO0) ou o RST

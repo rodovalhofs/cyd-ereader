@@ -6,6 +6,7 @@
 
 #include <new>
 
+#include "hal/Feedback.h"
 #include "diag/ClipBox.h"
 #include "hal/CydDisplay.h"
 #include "hal/NvsStore.h"
@@ -784,7 +785,10 @@ Nav ReaderScreen::onTap(int16_t x, int16_t y, uint32_t tapMs) {
   if (!turnGate_.admit(tapMs)) return Nav::None;
   const bool forward = zone == reader::TapZone::Next;
   const Status st = turn(forward, tapMs);
-  if (st == Status::Ok) anchor_.onPageTurned();
+  if (st == Status::Ok) {
+    anchor_.onPageTurned();
+    if (ctx_.feedback) ctx_.feedback->cue(feedback::Cue::Page);
+  }
   // Última página: a tela "Fim do livro" (issue #25). Só aqui, depois do End: a virada normal não muda.
   if (st == Status::End && forward && !bench_) return Nav::BookEnd;
   if (st == Status::Ok || st == Status::End) return Nav::None;

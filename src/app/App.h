@@ -6,6 +6,7 @@
 #include "diag/Console.h"
 #include "hal/CydDisplay.h"
 #include "hal/CydTouch.h"
+#include "hal/Feedback.h"
 #include "hal/HeapProbe.h"
 #include "hal/NvsStore.h"
 #include "hal/PowerHal.h"
@@ -133,6 +134,8 @@ class App {
   uint32_t bootStartMs_ = 0;
   bool bootDone_ = false;
   bool firstMountDone_ = false;
+  bool coldBoot_ = false;  // ligou agora (não é volta do sono nem da Rede): abertura e aviso de ligar
+  hal::Feedback feedback_{settings_};
 
   // Retomada após o sono (RTC) e guarda de boot (RNF-08).
   hal::RtcResume resume_{};

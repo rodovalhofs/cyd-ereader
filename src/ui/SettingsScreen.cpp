@@ -6,6 +6,7 @@
 
 #include "fw_version.h"
 #include "hal/CydDisplay.h"
+#include "hal/Feedback.h"
 #include "hal/PowerHal.h"
 #include "hal/SdFileSystem.h"
 #include "power/AutoBrightness.h"
@@ -22,9 +23,17 @@ namespace {
 
 using Section = SettingsScreen::Section;
 
-// Raiz: 5 cartões de 40 px.
 constexpr int16_t kTop = kHeaderH + 6;
-Rect rootCard(uint8_t i) { return Rect{8, int16_t(kTop + i * 46), 224, 40}; }
+// Raiz: 6 linhas de 40 px (alvo de toque, RNF-12) com o cartão de 36 desenhado dentro.
+constexpr uint8_t kRootCount = 6;
+Rect rootRow(uint8_t i) { return Rect{0, int16_t(kHeaderH + i * 40), kScreenW, 40}; }
+Rect rootCard(uint8_t i) { return Rect{8, int16_t(kHeaderH + 2 + i * 40), 224, 36}; }
+
+// Sons e vibração: 5 linhas de 40 px; "Testar" fica no rodapé.
+constexpr int16_t kSoundY = kHeaderH + 2, kVolumeY = kSoundY + 40, kVibeY = kSoundY + 80, kStrengthY = kSoundY + 120,
+                  kCueY = kSoundY + 160;
+Rect toggleAt(int16_t y) { return Rect{176, int16_t(y + 6), 52, 28}; }
+constexpr uint8_t kVolumeSteps[] = {10, 25, 40, 60, 80, 100};
 
 // Linha "rótulo  [-] valor [+]" (alvos de 40x40, RNF-12).
 constexpr int16_t kMinusX = 104, kPlusX = 192, kStepW = 40;
@@ -166,6 +175,7 @@ void SettingsScreen::draw() {
     case Section::Appearance: drawAppearance(); break;
     case Section::Power: drawPower(); break;
     case Section::System: drawSystem(); break;
+    case Section::Sound: drawSound(); break;
   }
 }
 
@@ -177,6 +187,7 @@ Nav SettingsScreen::onTap(int16_t x, int16_t y) {
     case Section::Appearance: return tapAppearance(x, y);
     case Section::Power: return tapPower(x, y);
     case Section::System: return tapSystem(x, y);
+    case Section::Sound: return tapSound(x, y);
   }
   return Nav::None;
 }
@@ -188,9 +199,9 @@ void SettingsScreen::drawRoot() {
   const theme::Palette& p = pal();
   drawHeader(g, str::kSettingsTitle);
   drawBackdrop(g, Rect{0, kHeaderH, kScreenW, int16_t(kScreenH - kHeaderH - kFooterH)});
-  static const char* const kNames[5] = {str::kSecBrightness, str::kSecReading, str::kSecAppearance, str::kSecPower,
-                                        str::kSecSystemCfg};
-  for (uint8_t i = 0; i < 5; ++i) {
+  static const char* const kNames[kRootCount] = {str::kSecBrightness, str::kSecReading, str::kSecAppearance,
+                                                 str::kSecSound, str::kSecPower, str::kSecSystemCfg};
+  for (uint8_t i = 0; i < kRootCount; ++i) {
     const Rect r = rootCard(i);
     drawCard(g, r, (i & 1) != 0);
     const uint16_t fill = (i & 1) ? p.rowAlt : p.panel;
@@ -213,10 +224,10 @@ Nav SettingsScreen::tapRoot(int16_t x, int16_t y) {
     if (ctx_.settingsDirty) ctx_.changes |= chg::kSave;
     return Nav::SettingsDone;
   }
-  static const Section kTo[5] = {Section::Brightness, Section::Reading, Section::Appearance, Section::Power,
-                                 Section::System};
-  for (uint8_t i = 0; i < 5; ++i)
-    if (rootCard(i).contains(x, y)) go(kTo[i]);
+  static const Section kTo[kRootCount] = {Section::Brightness, Section::Reading, Section::Appearance,
+                                          Section::Sound, Section::Power, Section::System};
+  for (uint8_t i = 0; i < kRootCount; ++i)
+    if (rootRow(i).contains(x, y)) go(kTo[i]);
   return Nav::None;
 }
 
@@ -302,6 +313,67 @@ void SettingsScreen::tick() {
   if (section_ != Section::Brightness || !ctx_.settings.autoBrightness) return;
   if (ctx_.autoPct != shownPct_) drawBrightness();  // a luz mudou e o automático escolheu outro brilho
   else if (ctx_.ldrAmbient != shownLdr_) drawSensorLine();
+}
+
+// ---- Sons e vibração -------------------------------------------------------------------------------------
+
+void SettingsScreen::drawSound() {
+  auto& g = ctx_.display.gfx();
+  const store::Settings& s = ctx_.settings;
+  drawHeader(g, str::kSecSound);
+  g.fillRect(0, kHeaderH, kScreenW, kScreenH - kHeaderH - kFooterH, pal().bg);
+  label(g, str::kLblSound, kSoundY, 40, 150);
+  drawToggle(g, toggleAt(kSoundY), s.soundOn, pal().bg);
+  char buf[8];
+  snprintf(buf, sizeof buf, str::kPctFmt, unsigned(s.soundVolume));
+  stepperRow(g, str::kLblVolume, buf, kVolumeY, s.soundVolume > kVolumeSteps[0],
+             s.soundVolume < kVolumeSteps[sizeof kVolumeSteps - 1]);
+  label(g, str::kLblVibe, kVibeY, 40, 150);
+  drawToggle(g, toggleAt(kVibeY), s.vibeOn, pal().bg);
+  const uint8_t st = s.vibeStrength >= 1 && s.vibeStrength <= 3 ? s.vibeStrength : 2;
+  stepperRow(g, str::kLblStrength, str::kStrengthNames[st - 1], kStrengthY, st > 1, st < 3);
+  const uint8_t cue = uint8_t(s.readingCue) & 3;
+  stepperRow(g, str::kLblReadingCue, str::kReadingCueNames[cue], kCueY, cue > 0, cue < 3);
+  static const char* const kFoot[2] = {str::kBack, str::kBtnTest};
+  Rect b[2];
+  footerFor(g, 2, kFoot, b);
+  useUiFont(g);
+}
+
+Nav SettingsScreen::tapSound(int16_t x, int16_t y) {
+  store::Settings& s = ctx_.settings;
+  Rect b[2];
+  footerRects(2, b);
+  if (b[0].contains(x, y)) {
+    leaveSection();
+    return Nav::None;
+  }
+  if (b[1].contains(x, y)) {
+    if (ctx_.feedback) ctx_.feedback->cue(feedback::Cue::Test);
+    return Nav::None;
+  }
+  // Colunas dos botões [-] e [+] da linha tocada (stepperRow).
+  const int dir = x >= kPlusX && x < kPlusX + kStepW ? +1 : x >= kMinusX && x < kMinusX + kStepW ? -1 : 0;
+  if (y >= kSoundY && y < kSoundY + 40) {
+    s.soundOn = !s.soundOn;
+  } else if (y >= kVibeY && y < kVibeY + 40) {
+    s.vibeOn = !s.vibeOn;
+  } else if (dir && y >= kVolumeY && y < kVolumeY + 40) {
+    s.soundVolume = stepIn(kVolumeSteps, s.soundVolume, dir);
+  } else if (dir && y >= kStrengthY && y < kStrengthY + 40) {
+    const int v = s.vibeStrength + dir;
+    if (v < 1 || v > 3) return Nav::None;
+    s.vibeStrength = uint8_t(v);
+  } else if (dir && y >= kCueY && y < kCueY + 40) {
+    const int v = int(s.readingCue) + dir;
+    if (v < 0 || v > 3) return Nav::None;
+    s.readingCue = store::ReadingCue(v);
+  } else {
+    return Nav::None;
+  }
+  dirty();
+  drawSound();
+  return Nav::None;
 }
 
 // ---- Leitura ----------------------------------------------------------------------------------------------

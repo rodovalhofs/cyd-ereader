@@ -6,6 +6,15 @@ All notable changes to the cyd-ereader firmware are documented here. The format 
 
 ## [Unreleased]
 
+### Added
+
+- Sounds and vibration (issue #36), for a speaker on the SPEAK connector (GPIO26 DAC) and a vibration motor on
+  CN1 (GPIO27, through a transistor and a diode). Turning on, sleep/power off, end of book and errors beep and
+  buzz by default; page turns and taps are optional ("Ao ler": Nada, Som, Vibrar, Os dois). New screen
+  **Configurações > Sons e vibração** with volume, strength and a **Testar** button. The turn-on sound can be
+  replaced by `/.cyd/sons/inicio.wav` on the card (8-bit mono PCM, 8 to 32 kHz). New `settings.txt` keys:
+  `som.ligado`, `som.volume`, `vibra.ligada`, `vibra.forca`, `som.leitura`.
+
 ### Changed
 
 - Automatic brightness no longer flickers (issue #35). It works on the light level in log scale (the

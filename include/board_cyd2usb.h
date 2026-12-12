@@ -38,6 +38,11 @@ constexpr int8_t kLdrAdc     = 34;
 constexpr int8_t kBatteryAdc = 35;
 constexpr int8_t kBootButton = 0;  // despertar do sono profundo (ext1)
 
+// Som e vibração (issue #36): alto-falante no conector SPEAK (DAC 2 = GPIO26, amplificador da placa) e motor
+// de vibração no CN1 (GPIO27, por um transistor com diodo; a placa não tem driver de motor).
+constexpr int8_t kSpeakerDac = 26;
+constexpr int8_t kVibeMotor  = 27;
+
 // Tela: retrato 240x320
 constexpr uint16_t kScreenW = 240;
 constexpr uint16_t kScreenH = 320;
