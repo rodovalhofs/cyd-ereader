@@ -13,13 +13,14 @@ constexpr Note kError[] = {{440, 150}, {0, 60}, {440, 150}};
 constexpr Note kPage[] = {{2000, 8}};
 constexpr Note kTap[] = {{3000, 5}};
 
-// Motor-moeda leva ~30 ms para girar: pulso abaixo de 40 ms não se sente (medido na placa: 10-15 ms, nada).
+// Motor-moeda em 3,3 V leva quase 80 ms para chegar à rotação cheia: na placa, 10-15 ms não se sentem e
+// 40 ms mal se percebem; 90 ms (o Testar) é firme.
 constexpr uint16_t kBuzzOn[] = {90};
 constexpr uint16_t kBuzzSleep[] = {60, 90, 60};
 constexpr uint16_t kBuzzEnd[] = {70, 80, 70, 80, 70};
 constexpr uint16_t kBuzzError[] = {250};
-constexpr uint16_t kBuzzPage[] = {45};
-constexpr uint16_t kBuzzTap[] = {40};
+constexpr uint16_t kBuzzPage[] = {80};
+constexpr uint16_t kBuzzTap[] = {75};
 
 // Motor pequeno não parte com PWM baixo: a "fraca" já é 2/3.
 constexpr uint8_t kDuty[] = {170, 215, 255};

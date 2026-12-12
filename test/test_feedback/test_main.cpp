@@ -17,7 +17,7 @@ static void test_rare_events_follow_master_switches_and_reading_follows_its_mode
   s.pageCue = ReadingCue::Vibe;
   p = plan(Cue::Page, s);
   TEST_ASSERT_TRUE(!p.notes && p.buzz);
-  TEST_ASSERT_TRUE(p.buzz[0] >= 40);           // mais curto o motor nem gira
+  TEST_ASSERT_TRUE(p.buzz[0] >= 75);           // mais curto o motor não chega à rotação
   TEST_ASSERT_NULL(plan(Cue::Tap, s).buzz);    // toque tem a própria opção
   s.tapCue = ReadingCue::Both;
   TEST_ASSERT_TRUE(plan(Cue::Tap, s).buzz && plan(Cue::Tap, s).notes);
