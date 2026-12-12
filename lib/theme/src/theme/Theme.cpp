@@ -21,55 +21,60 @@ const ThemeSpec kBuiltins[] = {
      {C(0xFFFFFF), C(0x000000), C(0x7B7D7B), C(0x0080F8), C(0xC0C0C0), C(0x282828), C(0x282828), C(0xFFFFFF),
       C(0xDCDEDC), C(0xDCDEDC), C(0x000000), C(0xC0C0C0), C(0xF0F0F0), C(0x7B7D7B), C(0xFFFFFF), C(0x000000),
       C(0xFFFFFF), C(0x0080F8), C(0x0080F8)},
-     TitleStyle::Flat, ButtonStyle::Flat, Ornament::None, 6, ReadingColors::Light},
-    // Grafite: janela cinza-clara, barra de título com três círculos, botões em pílula, azul de destaque.
-    {"grafite", "Grafite",
-     {C(0xECECEC), C(0x1D1D1F), C(0x86868B), C(0x007AFF), C(0xD1D1D6), C(0xF6F6F6), C(0xDCDCDC), C(0x1D1D1F),
-      C(0xFFFFFF), C(0xF0F0F2), C(0x1D1D1F), C(0xC7C7CC), C(0xF5F5F7), C(0xA1A1A6), C(0xFFFFFF), C(0xC7C7CC),
-      C(0xF7F7F7), C(0x007AFF), C(0x007AFF)},
-     TitleStyle::Mac, ButtonStyle::Pill, Ornament::None, 10, ReadingColors::Light},
-    // Plano: cantos retos, barra na cor de destaque azul.
-    {"plano", "Plano",
-     {C(0xFFFFFF), C(0x000000), C(0x767676), C(0x0078D7), C(0xE5E5E5), C(0x0078D7), C(0x0078D7), C(0xFFFFFF),
-      C(0xE1E1E1), C(0xE1E1E1), C(0x000000), C(0xADADAD), C(0xF0F0F0), C(0xA0A0A0), C(0xF2F2F2), C(0x0078D7),
-      C(0xF7F7F7), C(0x0078D7), C(0x0063B1)},
-     TitleStyle::Win10, ButtonStyle::Flat, Ornament::None, 0, ReadingColors::Light},
-    // Vidro: vidro azul-claro na barra, botões cinza com brilho, fundo azulado.
-    {"vidro", "Vidro",
-     {C(0xEEF3FA), C(0x000000), C(0x5A6B7F), C(0x3399FF), C(0xB9D1EA), C(0xC4DCF3), C(0x7EA6D3), C(0x000000),
-      C(0xF4F4F4), C(0xCFCFCF), C(0x000000), C(0x707070), C(0xF4F4F4), C(0x9A9A9A), C(0xFFFFFF), C(0x6D8FB8),
-      C(0xF3F7FC), C(0x3399FF), C(0x1E5AA0)},
-     TitleStyle::Glass, ButtonStyle::Glossy, Ornament::None, 4, ReadingColors::Light},
-    // Vidro Escuro: moldura escura, barra de vidro preto com reflexo e filete ciano, cartões grafite
-    // translúcidos e botões arredondados com reflexo e borda ciano (distinto do Vidro claro).
-    {"vidro-escuro", "Vidro Escuro",
-     {C(0x16202A), C(0xEAF1F7), C(0x9DB0C0), C(0x4FC3F7), C(0x34444F), C(0x5A6B7B), C(0x05090D), C(0xFFFFFF),
-      C(0x5F7183), C(0x18232E), C(0xFFFFFF), C(0x7FC8EE), C(0x2A333C), C(0x6E7B87), C(0x223040), C(0x4A6075),
-      C(0x1D2935), C(0x2F9BD6), C(0x7FD0F5)},
-     TitleStyle::Aero, ButtonStyle::Glossy, Ornament::None, 7, ReadingColors::Light},
-    // Natal: vermelho, verde e dourado, neve na barra; leitura em sépia.
+     TitleStyle::Flat, ButtonStyle::Flat, Ornament::None, Backdrop::None, 6, ReadingColors::Light},
+    // Aero Céu (Frutiger Aero): barra de céu de vidro com nuvens e a linha d'água ciano; o conteúdo fica
+    // debaixo d'água (bolhas, faixas de luz, algas); cartões quase brancos e botões gel verde-limão.
+    {"aero-ceu", "Aero Céu",
+     {C(0xE6F4FC), C(0x0F2A40), C(0x557087), C(0x36E2FF), C(0xA9D6F0), C(0xF2FAFF), C(0x6EC0F5), C(0x08345E),
+      C(0xC9F562), C(0x4BAA1E), C(0x123A00), C(0x2E7D12), C(0xDCE7EE), C(0x8C9DAA), C(0xF5FBFF), C(0x8CC8EC),
+      C(0xE8F4FC), C(0x2A8FE8), C(0x0B6BB5)},
+     TitleStyle::Aero, ButtonStyle::Gel, Ornament::Clouds, Backdrop::Water, 8, ReadingColors::Light},
+    // Aero Fruta (Fruit Aero): fatia gigante de laranja no canto, bokeh e cintilações; barra gel lima com
+    // gotas; botões gel laranja; morango só na seleção.
+    {"aero-fruta", "Aero Fruta",
+     {C(0xFFF7E6), C(0x3B2A12), C(0x8C7556), C(0xFF8A00), C(0xF3D9A6), C(0xE4FA8C), C(0x6FC21F), C(0x1F4A00),
+      C(0xFFC46B), C(0xF06A00), C(0x3A1600), C(0xC25200), C(0xF1E9DA), C(0xA8977F), C(0xFFFFFF), C(0xF7C77A),
+      C(0xFFF7E3), C(0xE8253A), C(0xC8501A)},
+     TitleStyle::Aero, ButtonStyle::Gel, Ornament::Drops, Backdrop::Citrus, 8, ReadingColors::Light},
+    // Aqua (Helvetica Aqua Aero): barra listrada com três círculos gel, botões gel azuis e uma praia vista da
+    // superfície ao fundo.
+    {"aqua", "Aqua",
+     {C(0xE8F2FA), C(0x000000), C(0x6B6B6B), C(0x006AD1), C(0xC8C8C8), C(0xF6F6F6), C(0xD4D4D4), C(0x000000),
+      C(0xBFE0FF), C(0x2F7FE0), C(0x06204A), C(0x1F5FAF), C(0xEEEEEE), C(0xA0A0A0), C(0xFFFFFF), C(0xB5B5B5),
+      C(0xEDF3FE), C(0x006AD1), C(0x1F5FAF)},
+     TitleStyle::Mac, ButtonStyle::Gel, Ornament::None, Backdrop::Beach, 6, ReadingColors::Light},
+    // Metro (Frutiger Metro): peças chapadas de canto reto (barra ciano, botões magenta, cartões com faixa de
+    // destaque) sobre faixas vetoriais curvas e anéis.
+    {"metro", "Metro",
+     {C(0xF4F4F4), C(0x1A1A1A), C(0x6E6E6E), C(0x1BA1E2), C(0xE0E0E0), C(0x1BA1E2), C(0x1BA1E2), C(0xFFFFFF),
+      C(0xD80073), C(0xD80073), C(0xFFFFFF), C(0xD80073), C(0xE6E6E6), C(0x9A9A9A), C(0xFFFFFF), C(0x1BA1E2),
+      C(0xFAFAFA), C(0xA4C400), C(0xFA6800)},
+     TitleStyle::Flat, ButtonStyle::Flat, Ornament::None, Backdrop::Vector, 0, ReadingColors::Light},
+    // Aero Noite (Frutiger Night): vidro azul-noite com estrelas; céu, aurora, lua e cidade com janelas
+    // acesas; leitura escura.
+    {"aero-noite", "Aero Noite",
+     {C(0x0A1A3A), C(0xEAF2FF), C(0x93A6C4), C(0x59D8FF), C(0x24406E), C(0x2B4F8F), C(0x0A1838), C(0xFFFFFF),
+      C(0x5B86E0), C(0x1A2F73), C(0xFFFFFF), C(0x8FD8FF), C(0x1E2A44), C(0x5D6B86), C(0x13254D), C(0x3C6BB0),
+      C(0x102043), C(0x36D6A8), C(0xFFD27A)},
+     TitleStyle::Aero, ButtonStyle::Gel, Ornament::Stars, Backdrop::City, 8, ReadingColors::Dark},
+    // Natal: vermelho, verde e dourado, neve na barra e no fundo; leitura em sépia.
     {"natal", "Natal",
      {C(0xFFF8F0), C(0x3B1F1F), C(0x8C6B5E), C(0xC8102E), C(0xE8C9A0), C(0xD0182E), C(0x8B0000), C(0xFFFFFF),
       C(0x1E8A42), C(0x0F5427), C(0xFFFFFF), C(0xD4AF37), C(0xEADFD3), C(0xA08C80), C(0xFFFFFF), C(0xD4AF37),
       C(0xFBEFE3), C(0x1B7A3A), C(0x1B7A3A)},
-     TitleStyle::Festive, ButtonStyle::Raised, Ornament::Snow, 8, ReadingColors::Sepia},
-    // Noturno: escuro, destaque âmbar, estrelas na barra; leitura escura.
-    {"noturno", "Noturno",
-     {C(0x121417), C(0xE6E6E6), C(0x8A9099), C(0xFFB74D), C(0x2C3036), C(0x262B33), C(0x15181C), C(0xF0F0F0),
-      C(0x30363E), C(0x22262C), C(0xEDEDED), C(0x3A4049), C(0x1B1E22), C(0x5C626B), C(0x1B1F24), C(0x3A4049),
-      C(0x171A1E), C(0xFFB74D), C(0xFFB74D)},
-     TitleStyle::Gradient, ButtonStyle::Raised, Ornament::Stars, 6, ReadingColors::Dark},
+     TitleStyle::Festive, ButtonStyle::Raised, Ornament::Snow, Backdrop::Snow, 8, ReadingColors::Sepia},
 };
 constexpr size_t kBuiltinCount = sizeof kBuiltins / sizeof kBuiltins[0];
 
-// Ids até a 0.7.x (nomes de marcas; issue #32). Continuam valendo nas configurações salvas, em base= e como
-// pasta de personalização no SD.
+// Temas removidos (issue #34) e ids até a 0.7.x (issue #32): continuam valendo nas configurações salvas e
+// em base=, levando ao tema que os substitui.
 struct LegacyId {
   const char* old;
   const char* now;
 };
-const LegacyId kLegacyIds[] = {
-    {"macos", "grafite"}, {"win10", "plano"}, {"win7", "vidro"}, {"vista", "vidro-escuro"}};
+const LegacyId kLegacyIds[] = {{"grafite", "aqua"},          {"macos", "aqua"},          {"plano", "metro"},
+                               {"win10", "metro"},           {"vidro", "aero-ceu"},      {"win7", "aero-ceu"},
+                               {"vidro-escuro", "aero-noite"}, {"vista", "aero-noite"}, {"noturno", "aero-noite"}};
 
 constexpr ReadingPalette kReading[] = {
     {C(0xFFFFFF), C(0x000000), C(0x7B7D7B)},  // Light (o da 0.2.0)
@@ -113,15 +118,23 @@ struct Named {
 const Named<TitleStyle> kTitleNames[] = {{"plano", TitleStyle::Flat},   {"gradiente", TitleStyle::Gradient},
                                          {"vidro", TitleStyle::Glass},  {"circulos", TitleStyle::Mac},
                                          {"filete", TitleStyle::Win10}, {"festivo", TitleStyle::Festive},
-                                         {"aero", TitleStyle::Aero},
+                                         {"aero", TitleStyle::Aero},    {"listras", TitleStyle::Mac},
                                          // nomes antigos (até a 0.7.x), ainda aceitos
                                          {"mac", TitleStyle::Mac},      {"win10", TitleStyle::Win10}};
 const Named<ButtonStyle> kButtonNames[] = {{"plano", ButtonStyle::Flat},
                                            {"relevo", ButtonStyle::Raised},
                                            {"brilho", ButtonStyle::Glossy},
-                                           {"pilula", ButtonStyle::Pill}};
-const Named<Ornament> kOrnamentNames[] = {
-    {"nenhum", Ornament::None}, {"neve", Ornament::Snow}, {"estrelas", Ornament::Stars}};
+                                           {"pilula", ButtonStyle::Pill},
+                                           {"gel", ButtonStyle::Gel}};
+const Named<Ornament> kOrnamentNames[] = {{"nenhum", Ornament::None},
+                                          {"neve", Ornament::Snow},
+                                          {"estrelas", Ornament::Stars},
+                                          {"nuvens", Ornament::Clouds},
+                                          {"gotas", Ornament::Drops}};
+const Named<Backdrop> kBackdropNames[] = {{"nenhum", Backdrop::None}, {"neve", Backdrop::Snow},
+                                          {"agua", Backdrop::Water},  {"fruta", Backdrop::Citrus},
+                                          {"vetor", Backdrop::Vector}, {"praia", Backdrop::Beach},
+                                          {"cidade", Backdrop::City}};
 const Named<ReadingColors> kReadingNames[] = {
     {"claro", ReadingColors::Light}, {"sepia", ReadingColors::Sepia}, {"escuro", ReadingColors::Dark}};
 
@@ -178,6 +191,7 @@ void onPair(const char* k, const char* v, void* c) {
   if (!std::strcmp(k, "estilo.titulo")) ok = lookup(kTitleNames, v, t.title);
   else if (!std::strcmp(k, "estilo.botao")) ok = lookup(kButtonNames, v, t.button);
   else if (!std::strcmp(k, "estilo.enfeite")) ok = lookup(kOrnamentNames, v, t.ornament);
+  else if (!std::strcmp(k, "estilo.fundo")) ok = lookup(kBackdropNames, v, t.backdrop);
   else if (!std::strcmp(k, "leitura.cores")) ok = lookup(kReadingNames, v, t.reading);
   else if (!std::strcmp(k, "estilo.cantos")) {
     uint32_t n;
@@ -232,12 +246,6 @@ int findBuiltin(const char* id) {
   for (const auto& a : kLegacyIds)
     if (!std::strcmp(a.old, id)) return findBuiltin(a.now);
   return -1;
-}
-
-const char* legacyId(const char* id) {
-  for (const auto& a : kLegacyIds)
-    if (!std::strcmp(a.now, id)) return a.old;
-  return nullptr;
 }
 
 const ThemeSpec& builtinOrDefault(const char* id) {

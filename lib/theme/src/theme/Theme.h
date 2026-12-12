@@ -2,8 +2,8 @@
 // parser do theme.txt e as regras das imagens opcionais do SD (/.cyd/themes/<tema>/). Puro (sem Arduino):
 // o desenho fica em src/ui (Widgets/Theme). Formato documentado em docs/themes.md.
 //
-// Regras: a página de leitura NUNCA usa imagem de tema (só as cores de leitura); os temas imitam o estilo
-// de sistemas conhecidos (cores, barras de título, botões, gradientes, cantos) sem logotipos nem marcas.
+// Regras: a página de leitura NUNCA usa imagem de tema (só as cores de leitura); os temas seguem estéticas
+// conhecidas (Frutiger Aero e variantes) com nomes descritivos, sem logotipos nem marcas.
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -16,14 +16,16 @@ namespace cyd::theme {
 
 // Barra de título: plano (cor única), gradiente vertical, vidro (gradiente + faixa de brilho na metade de
 // cima), círculos (claro com três círculos coloridos à esquerda), filete (plano com filete de destaque embaixo),
-// festivo (gradiente + enfeite).
-// Aero: vidro escuro com reflexo forte na metade de cima e um filete de brilho ciano embaixo (Vidro Escuro).
+// festivo (gradiente + enfeite). Mac: listras finas + três círculos em gel (Aqua).
+// Aero: vidro com reflexo forte na metade de cima e um filete de brilho (cor de destaque) embaixo.
 enum class TitleStyle : uint8_t { Flat, Gradient, Glass, Mac, Win10, Festive, Aero };
 // Botões: plano (retângulo + borda), relevo (gradiente leve + borda), brilho (vidro: metade de cima mais
-// clara), pílula (cantos totalmente redondos).
-enum class ButtonStyle : uint8_t { Flat, Raised, Glossy, Pill };
-// Enfeite procedural (posições fixas): nenhum, neve (flocos brancos), estrelas (pontos claros).
-enum class Ornament : uint8_t { None, Snow, Stars };
+// clara), pílula (cantos totalmente redondos), gel (pílula com brilho).
+enum class ButtonStyle : uint8_t { Flat, Raised, Glossy, Pill, Gel };
+// Enfeite das partes livres da barra de título (nunca sobre o texto).
+enum class Ornament : uint8_t { None, Snow, Stars, Clouds, Drops };
+// Fundo desenhado por código atrás das listas e menus (theme/Backdrop.h).
+enum class Backdrop : uint8_t { None, Snow, Water, Citrus, Vector, Beach, City };
 
 struct Palette {
   uint16_t bg, fg, muted, accent, line;
@@ -46,7 +48,8 @@ struct ThemeSpec {
   TitleStyle title;
   ButtonStyle button;
   Ornament ornament;
-  uint8_t radius;                 // raio dos cantos (0..12)
+  Backdrop backdrop;
+  uint8_t radius;                 // raio dos cantos (0..12; 0 = cartões com faixa de destaque, estilo Metro)
   store::ReadingColors reading;   // cores de leitura sugeridas (Light, Sepia ou Dark; nunca Theme)
 };
 
@@ -62,9 +65,7 @@ store::ReadingColors effectiveReading(store::ReadingColors choice, const ThemeSp
 // Temas embutidos, na ordem da tela Aparência > Tema. O 1º (clássico) é o padrão.
 size_t builtinCount();
 const ThemeSpec& builtin(size_t i);
-int findBuiltin(const char* id);  // índice, ou -1; aceita também os ids antigos (macos, win10, win7, vista)
-// Id antigo (até a 0.7.x) de um tema embutido renomeado na issue #32, ou nullptr.
-const char* legacyId(const char* id);
+int findBuiltin(const char* id);  // índice, ou -1; ids de temas removidos levam ao substituto (issue #34)
 const ThemeSpec& builtinOrDefault(const char* id);
 
 // RGB888 (0xRRGGBB) -> RGB565.

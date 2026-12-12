@@ -18,19 +18,21 @@ Escolha em **Configurações > Aparência**. Toque num tema para ver a página i
 | Pasta (id) | Nome na tela | Estilo | Cores de leitura sugeridas |
 |---|---|---|---|
 | `classico` | Clássico | O visual da 0.1/0.2: barra de título grafite, botões cinza planos | Claro |
-| `grafite` | Grafite | Janela cinza-clara, barra de título com três círculos, botões em pílula | Claro |
-| `plano` | Plano | Cantos retos, barra de título azul | Claro |
-| `vidro` | Vidro | Barra de título de vidro azul-claro, botões com brilho | Claro |
-| `vidro-escuro` | Vidro Escuro | Vidro escuro: barra de vidro preto com reflexo forte e brilho ciano, cartões grafite, botões arredondados com reflexo e borda ciano | Claro |
-| `natal` | Natal | Vermelho, verde e dourado, neve na barra de título | Sépia |
-| `noturno` | Noturno | Escuro, destaque âmbar, estrelas na barra de título | Escuro |
+| `aero-ceu` | Aero Céu | Frutiger Aero: barra de céu de vidro com nuvens e uma linha d'água ciano; o fundo fica debaixo d'água, com bolhas, faixas de luz e algas; botões de gel verde-limão | Claro |
+| `aero-fruta` | Aero Fruta | Fruit Aero: uma fatia gigante de laranja no canto, bokeh e cintilações; barra de gel lima com gotas; botões de gel laranja | Claro |
+| `aqua` | Aqua | Helvetica Aqua Aero: barra listrada com três círculos de gel, botões de gel azul e uma praia ao fundo | Claro |
+| `metro` | Metro | Frutiger Metro: peças chapadas de canto reto (barra ciano, botões magenta, cartões com faixa de destaque) sobre faixas vetoriais e anéis | Claro |
+| `aero-noite` | Aero Noite | Frutiger Night: vidro azul-noite com estrelas; céu com aurora, lua e uma cidade de janelas acesas | Escuro |
+| `natal` | Natal | Vermelho, verde e dourado, neve na barra de título e no fundo | Sépia |
 
-Alguns temas se inspiram no visual de sistemas conhecidos (cores, barras de título, botões, gradientes,
-cantos). Não têm logotipos, marcas nem recursos oficiais.
+Os temas seguem estéticas conhecidas (cores, barras de título, botões, brilhos, cantos) com nomes
+descritivos. Não têm logotipos, marcas nem recursos oficiais, e o firmware não inclui as fontes Frutiger
+nem Helvetica.
 
-Até a 0.7.x quatro temas tinham outros ids: `macos`, `win10`, `win7` e `vista`. Esses ids continuam valendo
-no arquivo de configurações e em `base=`, e a pasta de personalização com o nome antigo (por exemplo
-`/.cyd/themes/win7/`) continua sendo lida quando não existe a pasta com o id novo.
+Temas removidos levam ao substituto mais parecido, no arquivo de configurações e em `base=`: `grafite` e
+`macos` → `aqua`; `plano` e `win10` → `metro`; `vidro` e `win7` → `aero-ceu`; `vidro-escuro`, `vista` e
+`noturno` → `aero-noite`. Pastas de personalização com esses nomes não são mais lidas: copie os arquivos
+para a pasta do tema novo.
 
 ## Personalizar um tema
 
@@ -38,7 +40,7 @@ Coloque os arquivos em `/.cyd/themes/<id>/` no microSD, onde `<id>` é o nome da
 Tudo é opcional: arquivo ausente quer dizer "use o visual embutido".
 
 ```
-/.cyd/themes/vidro/
+/.cyd/themes/aero-ceu/
   theme.txt        cores e estilo (opcional)
   fundo.jpg        fundo, 240 × 320 (opcional)
   cabecalho.bmp    barra de título, 240 × 40 (opcional)
@@ -56,9 +58,10 @@ comentários. Chaves desconhecidas e valores inválidos são ignorados: um erro 
 tema.
 
 ```
-# Um Vidro mais escuro
-base=vidro
-nome=Meu Vidro
+# Um Aero Céu com praia
+base=aero-ceu
+nome=Meu Aero
+estilo.fundo=praia
 cor.fundo=#DDE6F0
 cor.titulo_topo=#9DB9D9
 cor.titulo_base=#4F7CB0
@@ -89,10 +92,11 @@ leitura.cores=sepia
 | `cor.lista_alternada` | cor | Linhas alternadas da biblioteca |
 | `cor.selecao` | cor | Item selecionado |
 | `cor.colecao` | cor | Nomes de coleção e o ícone de pasta |
-| `estilo.titulo` | `plano`, `gradiente`, `vidro`, `circulos`, `filete`, `festivo`, `aero` | Estilo da barra de título (`circulos`: três círculos coloridos à esquerda; `filete`: plana com um filete de destaque embaixo; até a 0.7.x eram `mac` e `win10`, que continuam valendo) |
-| `estilo.botao` | `plano`, `relevo`, `brilho`, `pilula` | Estilo dos botões |
-| `estilo.enfeite` | `nenhum`, `neve`, `estrelas` | Enfeite no fundo e nas partes livres da barra de título (nunca sobre o texto) |
-| `estilo.cantos` | 0 a 12 | Raio dos cantos, em pixels |
+| `estilo.titulo` | `plano`, `gradiente`, `vidro`, `listras`, `filete`, `festivo`, `aero` | Estilo da barra de título (`listras`: listras finas e três círculos de gel à esquerda, também aceito como `circulos` e `mac`; `filete`: plana com um filete de destaque embaixo, também `win10`; `aero`: vidro com reflexo forte e um filete na cor de destaque) |
+| `estilo.botao` | `plano`, `relevo`, `brilho`, `pilula`, `gel` | Estilo dos botões (`gel`: pílula com brilho) |
+| `estilo.enfeite` | `nenhum`, `neve`, `estrelas`, `nuvens`, `gotas` | Enfeite nas partes livres da barra de título (nunca sobre o texto) |
+| `estilo.fundo` | `nenhum`, `agua`, `fruta`, `praia`, `vetor`, `cidade`, `neve` | Fundo desenhado por código atrás das listas e menus (a imagem `fundo`, se houver, vem antes) |
+| `estilo.cantos` | 0 a 12 | Raio dos cantos, em pixels (0 também põe a faixa de destaque nos cartões, como no Metro) |
 | `leitura.cores` | `claro`, `sepia`, `escuro` | Cores de leitura sugeridas pelo tema |
 
 As cores são `#RRGGBB` ou `RRGGBB` em hexadecimal. A tela usa cor de 16 bits (RGB565): tons muito

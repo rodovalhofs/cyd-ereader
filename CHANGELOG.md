@@ -8,18 +8,34 @@ All notable changes to the cyd-ereader firmware are documented here. The format 
 
 ### Changed
 
-- Four built-in themes now have descriptive names instead of trademarks (issue #32). The look is the same.
+- New built-in themes in the Frutiger Aero family (issues #32 and #34), with descriptive names instead of
+  trademarks. Five themes were replaced:
 
-  | Old | New |
+  | Removed | Now opens as |
   |---|---|
-  | macOS (`macos`) | Grafite (`grafite`) |
-  | Windows 10 (`win10`) | Plano (`plano`) |
-  | Windows 7 (`win7`) | Vidro (`vidro`) |
-  | Windows Vista (`vista`) | Vidro Escuro (`vidro-escuro`) |
+  | Grafite (`grafite`, before `macos`) | Aqua (`aqua`) |
+  | Plano (`plano`, before `win10`) | Metro (`metro`) |
+  | Vidro (`vidro`, before `win7`) | Aero Céu (`aero-ceu`) |
+  | Vidro Escuro (`vidro-escuro`, before `vista`) and Noturno (`noturno`) | Aero Noite (`aero-noite`) |
 
-  The old ids still work in saved settings and in `base=`. A customization folder with the old name, such
-  as `/.cyd/themes/win7/`, is still loaded when there is no folder with the new id.
-- The `estilo.titulo` values `mac` and `win10` are now `circulos` and `filete`. The old values still work.
+  - **Aero Céu:** a glass sky title bar with clouds and a cyan waterline; the background is underwater,
+    with bubbles, light rays and seaweed; lime gel buttons.
+  - **Aero Fruta:** a giant orange slice, bokeh and sparkles; a lime title bar with water drops; orange gel
+    buttons.
+  - **Aqua:** a pinstriped title bar with three gel circles, blue gel buttons and a beach.
+  - **Metro:** flat square pieces over vector swooshes and rings.
+  - **Aero Noite:** night-blue glass with stars; an aurora, the moon and a city with lit windows.
+
+  The old ids still work in saved settings and in `base=`, leading to the replacement. Customization
+  folders with the old names are no longer read.
+- The backgrounds are drawn by code as a pure function of the pixel position, with ordered dithering, so
+  a partly redrawn screen always matches the rest. This also fixes the Natal snow, which moved when only
+  part of the screen was redrawn.
+- Rounded buttons now show what is behind their corners (background, card) instead of a solid color.
+- `theme.txt`: new keys and values `estilo.fundo` (`agua`, `fruta`, `praia`, `vetor`, `cidade`, `neve`,
+  `nenhum`), `estilo.botao=gel`, `estilo.enfeite=nuvens|gotas` and `estilo.titulo=listras`. `estilo.enfeite`
+  now decorates only the title bar; use `estilo.fundo` for the background. The `estilo.titulo` values `mac`
+  and `win10` are now `listras` (or `circulos`) and `filete`; the old values still work.
 
 ## [0.7.1] — 07/12/2026
 

@@ -17,19 +17,21 @@ Choose one in **Settings > Appearance**. Tap a theme to preview the whole page i
 | Folder (id) | Name on screen | Style | Suggested reading colors |
 |---|---|---|---|
 | `classico` | Clássico | The 0.1/0.2 look: graphite title bar, flat gray buttons | Light |
-| `grafite` | Grafite | Light gray window, title bar with three circles, pill buttons | Light |
-| `plano` | Plano | Flat, square corners, blue title bar | Light |
-| `vidro` | Vidro | Light blue glass title bar, glossy buttons | Light |
-| `vidro-escuro` | Vidro Escuro | Dark glass look: black glass title bar with a strong reflection and a cyan glow, graphite cards, rounded glossy buttons with a cyan rim | Light |
-| `natal` | Natal | Red, green and gold, snow on the title bar | Sepia |
-| `noturno` | Noturno | Dark, amber accent, stars on the title bar | Dark |
+| `aero-ceu` | Aero Céu | Frutiger Aero: glass sky title bar with clouds and a cyan waterline; the background is underwater, with bubbles, light rays and seaweed; lime gel buttons | Light |
+| `aero-fruta` | Aero Fruta | Fruit Aero: a giant orange slice in the corner, bokeh and sparkles; lime gel title bar with water drops; orange gel buttons | Light |
+| `aqua` | Aqua | Helvetica Aqua Aero: pinstriped title bar with three gel circles, blue gel buttons and a beach in the background | Light |
+| `metro` | Metro | Frutiger Metro: flat square pieces (cyan title bar, magenta buttons, cards with an accent strip) over vector swooshes and rings | Light |
+| `aero-noite` | Aero Noite | Frutiger Night: night-blue glass with stars; a sky with an aurora, the moon and a city with lit windows | Dark |
+| `natal` | Natal | Red, green and gold, snow on the title bar and the background | Sepia |
 
-Some themes are inspired by the look of familiar desktop systems (colors, title bars, buttons, gradients,
-corners). They contain no logos, trademarks or official assets.
+The themes follow well-known aesthetics (colors, title bars, buttons, gloss, corners) under descriptive
+names. They contain no logos, trademarks or official assets, and the firmware does not include the
+Frutiger or Helvetica typefaces.
 
-Up to 0.7.x four themes had other ids: `macos`, `win10`, `win7` and `vista`. These ids still work in the
-settings file and in `base=`, and a customization folder with the old name (for example `/.cyd/themes/win7/`)
-is still loaded when the folder with the new id does not exist.
+Removed themes lead to the closest replacement, in the settings file and in `base=`: `grafite` and `macos`
+→ `aqua`; `plano` and `win10` → `metro`; `vidro` and `win7` → `aero-ceu`; `vidro-escuro`, `vista` and
+`noturno` → `aero-noite`. Customization folders with those names are no longer read: copy the files to the
+new theme's folder.
 
 ## Customizing a theme
 
@@ -37,7 +39,7 @@ Put the files in `/.cyd/themes/<id>/` on the microSD card, where `<id>` is the f
 above. Everything is optional: a missing file means "use the built-in look".
 
 ```
-/.cyd/themes/vidro/
+/.cyd/themes/aero-ceu/
   theme.txt        colors and style (optional)
   fundo.jpg        background, 240 × 320 (optional)
   cabecalho.bmp    title bar, 240 × 40 (optional)
@@ -54,9 +56,10 @@ A UTF-8 text file with one `key=value` per line, at most 2,048 bytes. Lines star
 comments. Unknown keys and invalid values are ignored, so a typo never breaks the theme.
 
 ```
-# A darker Vidro
-base=vidro
-nome=Meu Vidro
+# Aero Céu with a beach
+base=aero-ceu
+nome=Meu Aero
+estilo.fundo=praia
 cor.fundo=#DDE6F0
 cor.titulo_topo=#9DB9D9
 cor.titulo_base=#4F7CB0
@@ -87,10 +90,11 @@ leitura.cores=sepia
 | `cor.lista_alternada` | color | Every other row in the library |
 | `cor.selecao` | color | Selected item |
 | `cor.colecao` | color | Collection names and the folder icon |
-| `estilo.titulo` | `plano`, `gradiente`, `vidro`, `circulos`, `filete`, `festivo`, `aero` | Title bar style (`circulos`: three colored circles on the left; `filete`: flat with an accent line below; up to 0.7.x these were `mac` and `win10`, which still work) |
-| `estilo.botao` | `plano`, `relevo`, `brilho`, `pilula` | Button style |
-| `estilo.enfeite` | `nenhum`, `neve`, `estrelas` | Decoration on the background and on the free parts of the title bar (never over text) |
-| `estilo.cantos` | 0 to 12 | Corner radius, in pixels |
+| `estilo.titulo` | `plano`, `gradiente`, `vidro`, `listras`, `filete`, `festivo`, `aero` | Title bar style (`listras`: pinstripes and three gel circles on the left, also accepted as `circulos` and `mac`; `filete`: flat with an accent line below, also `win10`; `aero`: glass with a strong reflection and an accent-colored line) |
+| `estilo.botao` | `plano`, `relevo`, `brilho`, `pilula`, `gel` | Button style (`gel`: glossy pill) |
+| `estilo.enfeite` | `nenhum`, `neve`, `estrelas`, `nuvens`, `gotas` | Decoration on the free parts of the title bar (never over text) |
+| `estilo.fundo` | `nenhum`, `agua`, `fruta`, `praia`, `vetor`, `cidade`, `neve` | Code-drawn background behind lists and menus (the `fundo` image, if present, comes first) |
+| `estilo.cantos` | 0 to 12 | Corner radius, in pixels (0 also adds the accent strip to cards, as in Metro) |
 | `leitura.cores` | `claro`, `sepia`, `escuro` | Reading colors suggested by the theme |
 
 Colors are `#RRGGBB` or `RRGGBB` in hexadecimal. The screen uses 16-bit color (RGB565), so close shades

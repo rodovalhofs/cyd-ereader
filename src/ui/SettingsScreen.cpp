@@ -368,7 +368,7 @@ void SettingsScreen::drawPreview() {
   auto& g = ctx_.display.gfx();
   const theme::Palette& p = pal();
   const Rect r = kPreview;
-  g.fillRect(r.x, r.y, r.w, r.h, p.bg);
+  drawBackdrop(g, r);
   drawTitleBar(g, Rect{r.x, r.y, r.w, 24}, str::kLblPreview);
   const Rect card{int16_t(r.x + 2), int16_t(r.y + 28), 140, 38};
   drawCard(g, card);
