@@ -47,6 +47,7 @@ class SettingsScreen {
   bool fromReader_ = false;
   uint8_t previewIdx_ = 0;    // tema escolhido na Aparência (prévia; só vale com "Aplicar")
   uint16_t shownLdr_ = 0xFFFF;
+  uint8_t shownPct_ = 0;     // brilho automático mostrado no controle
 };
 
 }  // namespace cyd::ui

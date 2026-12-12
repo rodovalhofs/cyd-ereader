@@ -35,7 +35,7 @@ constexpr uint32_t kCalMinIntroMs = 3000;     // instruções da calibração: s
 constexpr uint32_t kTouchReleaseWaitMs = 5000;  // teto de "esperar soltar" (dedo apoiado não trava o laço)
 constexpr uint32_t kDisplayErrSerialGraceMs = 30000;  // falha do display: adia o sono enquanto houver serial
 constexpr uint32_t kAccidentalWakeMs = 3000;
-constexpr uint32_t kLdrPeriodMs = 1000;     // sensor de luz: 1 leitura por segundo (4 amostras, ~0,2 ms)
+constexpr uint32_t kLdrPeriodMs = power::AutoBrightness::kSampleMs;  // sensor de luz a 4 Hz (~0,2 ms cada)
 constexpr uint32_t kPowerOffNoticeMs = 1500;
 
 // s -> ms saturando (Settings já limita a 86.400 s; isto só protege contra estouro do uint32).
@@ -183,7 +183,7 @@ void App::applySettings() {
   battery_ = power::BatteryGauge(settings_.batteryDividerX1000, kBatteryLowMv, kBatteryCriticalMv);
   powerState_ = policy_.onActivity(millis());
   autoBright_.setConfig(autoConfig());
-  autoValid_ = false;
+  autoBright_.reset();
   lastLdrMs_ = millis() - kLdrPeriodMs;  // 1ª leitura do sensor no próximo tick
   display_.setBacklight(activeBrightness());
 }
@@ -194,7 +194,7 @@ power::AutoBrightnessConfig App::autoConfig() const {
 }
 
 uint8_t App::activeBrightness() const {
-  return settings_.autoBrightness && autoValid_ ? autoBright_.current() : settings_.brightness;
+  return settings_.autoBrightness && autoBright_.valid() ? autoBright_.current() : settings_.brightness;
 }
 
 void App::saveSettingsNow() {
@@ -215,13 +215,9 @@ void App::processChanges() {
     powerState_ = policy_.onActivity(millis());
   }
   if (c & ui::chg::kBrightness) {
-    autoBright_.setConfig(autoConfig());
-    if (settings_.autoBrightness) {
-      uint8_t out = 0;
-      ctx_.ldrRaw = power_.readLdrRaw();
-      autoBright_.update(ctx_.ldrRaw, out);  // setConfig: a próxima amostra sempre aplica
-      autoValid_ = true;
-    }
+    autoBright_.setConfig(autoConfig());  // ajuste do usuário: vale na hora, sem rampa
+    if (settings_.autoBrightness && !autoBright_.valid()) autoBright_.sample(ctx_.ldrRaw = power_.readLdrRaw());
+    ctx_.autoPct = autoBright_.target();
   }
   if (c & (ui::chg::kBrightness | ui::chg::kPower)) applyPower(powerState_);
   if (c & ui::chg::kSave) saveSettingsNow();
@@ -231,14 +227,25 @@ void App::ldrTick(uint32_t nowMs) {
   if (nowMs - lastLdrMs_ < kLdrPeriodMs || tapGate_.down()) return;
   lastLdrMs_ = nowMs;
   ctx_.ldrRaw = power_.readLdrRaw();
-  if (settings_.batteryInstalled) battery_.update(power_.readBatteryAdcMv());
+  if (++ldrTicks_ >= 4) {
+    ldrTicks_ = 0;
+    if (settings_.batteryInstalled) battery_.update(power_.readBatteryAdcMv());
+  }
   if (settings_.autoBrightness) {
-    uint8_t out = 0;
-    const bool change = autoBright_.update(ctx_.ldrRaw, out);
-    autoValid_ = true;
-    if (change && powerState_ == power::PowerState::Active) display_.setBacklight(out);
+    autoBright_.sample(ctx_.ldrRaw);
+    ctx_.ldrAmbient = autoBright_.ambientRaw();
+    ctx_.autoPct = autoBright_.target();
   }
   if (screen_ == Screen::Settings) settingsScreen_.tick();
+}
+
+// Rampa do brilho automático: desliza até o alvo (sem degraus) enquanto a tela está ativa.
+void App::rampTick(uint32_t nowMs) {
+  const uint32_t dt = nowMs - lastRampMs_;
+  lastRampMs_ = nowMs;
+  uint8_t out = 0;
+  if (settings_.autoBrightness && autoBright_.step(dt, out) && powerState_ == power::PowerState::Active)
+    display_.setBacklight(out);
 }
 
 void App::loadReadingFont() {
@@ -700,6 +707,7 @@ void App::tick() {
   // idle: tela de leitura sem dedo na tela -> o leitor pode calcular as páginas anteriores antes da hora.
   if (reader_.isOpen()) reader_.tick(now, screen_ == Screen::Reader && !tapGate_.down() && !inj_.down);
   ldrTick(now);
+  rampTick(now);
   const power::PowerState st = policy_.tick(now);
   if (st != powerState_) {
     powerState_ = st;

@@ -678,9 +678,11 @@ void App::runBookEnd() {
 
 void App::printLdr() {
   const uint16_t raw = power_.readLdrRaw();
-  Serial.printf("LDR bruto=%u filtrado=%u auto=%d alvo=%u brilho=%u nivel=%u min=%u claro=%u escuro=%u\n",
-                unsigned(raw), unsigned(autoBright_.filtered()), int(settings_.autoBrightness),
-                unsigned(power::ldrToBrightness(raw, autoConfig())), unsigned(display_.backlight()),
+  Serial.printf("LDR bruto=%u nivel_luz=%d rapido=%u ambiente=%u auto=%d alvo=%u brilho=%u nivel=%u min=%u claro=%u "
+                "escuro=%u\n",
+                unsigned(raw), int(power::ldrLevel(raw)), unsigned(autoBright_.fastRaw()),
+                unsigned(autoBright_.ambientRaw()), int(settings_.autoBrightness), unsigned(autoBright_.target()),
+                unsigned(display_.backlight()),
                 unsigned(settings_.brightness), unsigned(settings_.autoMinPct), unsigned(settings_.ldrBright),
                 unsigned(settings_.ldrDark));
 }

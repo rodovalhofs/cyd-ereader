@@ -69,7 +69,8 @@ class App {
   void saveSettingsNow();
   uint8_t activeBrightness() const;  // brilho.nivel, ou o do sensor de luz no automático
   power::AutoBrightnessConfig autoConfig() const;
-  void ldrTick(uint32_t nowMs);      // sensor de luz (1 s): brilho automático, bateria e tela de ajustes
+  void ldrTick(uint32_t nowMs);      // sensor de luz (4 Hz): brilho automático, bateria (1 s) e tela de ajustes
+  void rampTick(uint32_t nowMs);     // rampa do brilho automático
   // Serial: UM leitor de linhas (o único laço que lê a serial); cada linha vai primeiro ao OTA
   // (PING/OTA/REBOOT) e depois ao console de diagnóstico (bench/benchb/heap/irq/sleep/help) — AppConsole.cpp.
   void serialTick(SerialScope scope = SerialScope::Full);
@@ -124,7 +125,8 @@ class App {
   ui::SettingsScreen settingsScreen_;
   power::AutoBrightness autoBright_;
   uint32_t lastLdrMs_ = 0;
-  bool autoValid_ = false;  // o automático já tem uma leitura (antes disso vale brilho.nivel)
+  uint32_t lastRampMs_ = 0;  // rampa do brilho automático
+  uint8_t ldrTicks_ = 0;     // a bateria é lida a cada 4 leituras do sensor (1 s)
 
   Screen screen_ = Screen::None;
   power::PowerState powerState_ = power::PowerState::Active;

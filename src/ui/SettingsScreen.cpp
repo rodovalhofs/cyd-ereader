@@ -8,6 +8,7 @@
 #include "hal/CydDisplay.h"
 #include "hal/PowerHal.h"
 #include "hal/SdFileSystem.h"
+#include "power/AutoBrightness.h"
 #include "store/LayoutLevels.h"
 #include "store/ReadingSizes.h"
 #include "ui/ReadingFont.h"
@@ -38,11 +39,9 @@ Rect widePlus(int16_t y) { return Rect{184, int16_t(y + 22), 48, 40}; }
 constexpr Rect kBrightSlider{8, kTop + 22, 224, 36};
 constexpr Rect kAutoToggle{176, kTop + 74, 52, 28};
 constexpr Rect kAutoRow{0, kTop + 66, 240, 44};
-constexpr int16_t kAutoMinY = kTop + 114;
-constexpr int16_t kSensorY = kTop + 162;
-constexpr Rect kBtnSetBright{8, kTop + 186, 108, 40};
-constexpr Rect kBtnSetDark{124, kTop + 186, 108, 40};
-constexpr uint8_t kAutoMinSteps[] = {0, 5, 10, 15, 20, 30, 40, 50};
+constexpr int16_t kSensorY = kTop + 116;
+constexpr Rect kBtnResetAuto{8, kTop + 142, 224, 40};
+constexpr int16_t kHintY = kTop + 190;
 
 // Leitura.
 constexpr int16_t kSizeY = kTop;
@@ -228,11 +227,11 @@ void SettingsScreen::drawSensorLine() {
   const theme::Palette& p = pal();
   g.fillRect(0, kSensorY, kScreenW, 22, p.bg);
   char buf[40];
-  snprintf(buf, sizeof buf, str::kLblSensorNow, unsigned(ctx_.ldrRaw));
+  snprintf(buf, sizeof buf, str::kLblSensorNow, unsigned(ctx_.ldrAmbient));
   useUiFont(g, p.muted, p.bg);
   g.drawString(buf, 12, kSensorY + 2);
   useUiFont(g);
-  shownLdr_ = ctx_.ldrRaw;
+  shownLdr_ = ctx_.ldrAmbient;
 }
 
 void SettingsScreen::drawBrightness() {
@@ -241,20 +240,21 @@ void SettingsScreen::drawBrightness() {
   drawHeader(g, str::kSecBrightness);
   g.fillRect(0, kHeaderH, kScreenW, kScreenH - kHeaderH - kFooterH, pal().bg);
   char buf[32];
-  snprintf(buf, sizeof buf, "%s: %u%%", s.autoBrightness ? str::kLblLevelMax : str::kLblLevel,
-           unsigned(s.brightness));
+  const uint8_t level = s.autoBrightness ? ctx_.autoPct : s.brightness;
+  shownPct_ = ctx_.autoPct;
+  snprintf(buf, sizeof buf, "%s: %u%%", s.autoBrightness ? str::kLblLevelHere : str::kLblLevel, unsigned(level));
   useUiFont(g);
   g.drawString(buf, 12, kTop);
-  drawSlider(g, kBrightSlider, s.brightness, pal().bg);
+  drawSlider(g, kBrightSlider, level, pal().bg);
   useUiFont(g);
   drawWrapped(g, str::kLblAuto, 12, kAutoRow.y + 4, 156);
   drawToggle(g, kAutoToggle, s.autoBrightness, pal().bg);
-  snprintf(buf, sizeof buf, str::kPctFmt, unsigned(s.autoMinPct));
-  stepperRow(g, str::kLblAutoMin, buf, kAutoMinY, s.autoMinPct > kAutoMinSteps[0],
-             s.autoMinPct < kAutoMinSteps[sizeof kAutoMinSteps - 1]);
-  drawSensorLine();
-  drawButton(g, kBtnSetBright, str::kBtnSetBright);
-  drawButton(g, kBtnSetDark, str::kBtnSetDark);
+  if (s.autoBrightness) {
+    drawSensorLine();
+    drawButton(g, kBtnResetAuto, str::kBtnResetAuto);
+    useUiFont(g, pal().muted, pal().bg);
+    drawWrapped(g, str::kHintAuto, 12, kHintY, 216);
+  }
   static const char* const kFoot[1] = {str::kBack};
   Rect b[1];
   footerFor(g, 1, kFoot, b);
@@ -268,18 +268,27 @@ Nav SettingsScreen::tapBrightness(int16_t x, int16_t y) {
     return Nav::None;
   }
   if (kBrightSlider.contains(x, y) || (y >= kTop && y < kBrightSlider.y)) {
-    const uint8_t v = sliderValue(kBrightSlider, x);
-    s.brightness = v < 5 ? 5 : v;  // 0% apagaria a tela sem jeito de ver o controle
+    uint8_t v = sliderValue(kBrightSlider, x);
+    if (v < 5) v = 5;  // 0% apagaria a tela sem jeito de ver o controle
+    if (s.autoBrightness) {  // ensina a curva: nesta luz, este brilho
+      power::AutoBrightnessConfig c{s.ldrBright, s.ldrDark, s.autoMinPct, s.brightness};
+      power::teach(c, ctx_.ldrAmbient ? ctx_.ldrAmbient : ctx_.ldrRaw, v);
+      s.ldrBright = c.rawBright;
+      s.ldrDark = c.rawDark;
+      s.autoMinPct = c.minPct;
+      s.brightness = c.maxPct;
+      ctx_.autoPct = v;
+    } else {
+      s.brightness = v;
+    }
   } else if (kAutoRow.contains(x, y)) {
     s.autoBrightness = !s.autoBrightness;
-  } else if (minusRect(kAutoMinY).contains(x, y)) {
-    s.autoMinPct = stepIn(kAutoMinSteps, s.autoMinPct, -1);
-  } else if (plusRect(kAutoMinY).contains(x, y)) {
-    s.autoMinPct = stepIn(kAutoMinSteps, s.autoMinPct, +1);
-  } else if (kBtnSetBright.contains(x, y)) {
-    s.ldrBright = ctx_.ldrRaw;
-  } else if (kBtnSetDark.contains(x, y)) {
-    s.ldrDark = ctx_.ldrRaw;
+  } else if (s.autoBrightness && kBtnResetAuto.contains(x, y)) {  // volta à curva de fábrica
+    const store::Settings d = store::defaultSettings();
+    s.ldrBright = d.ldrBright;
+    s.ldrDark = d.ldrDark;
+    s.autoMinPct = d.autoMinPct;
+    s.brightness = d.brightness;
   } else {
     return Nav::None;
   }
@@ -290,7 +299,9 @@ Nav SettingsScreen::tapBrightness(int16_t x, int16_t y) {
 }
 
 void SettingsScreen::tick() {
-  if (section_ == Section::Brightness && ctx_.ldrRaw != shownLdr_) drawSensorLine();
+  if (section_ != Section::Brightness || !ctx_.settings.autoBrightness) return;
+  if (ctx_.autoPct != shownPct_) drawBrightness();  // a luz mudou e o automático escolheu outro brilho
+  else if (ctx_.ldrAmbient != shownLdr_) drawSensorLine();
 }
 
 // ---- Leitura ----------------------------------------------------------------------------------------------
