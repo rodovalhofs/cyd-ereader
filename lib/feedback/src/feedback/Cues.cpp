@@ -13,15 +13,16 @@ constexpr Note kError[] = {{440, 150}, {0, 60}, {440, 150}};
 constexpr Note kPage[] = {{2000, 8}};
 constexpr Note kTap[] = {{3000, 5}};
 
-constexpr uint16_t kBuzzOn[] = {60};
-constexpr uint16_t kBuzzSleep[] = {40, 80, 40};
-constexpr uint16_t kBuzzEnd[] = {50, 70, 50, 70, 50};
-constexpr uint16_t kBuzzError[] = {200};
-constexpr uint16_t kBuzzPage[] = {15};
-constexpr uint16_t kBuzzTap[] = {10};
+// Motor-moeda leva ~30 ms para girar: pulso abaixo de 40 ms não se sente (medido na placa: 10-15 ms, nada).
+constexpr uint16_t kBuzzOn[] = {90};
+constexpr uint16_t kBuzzSleep[] = {60, 90, 60};
+constexpr uint16_t kBuzzEnd[] = {70, 80, 70, 80, 70};
+constexpr uint16_t kBuzzError[] = {250};
+constexpr uint16_t kBuzzPage[] = {45};
+constexpr uint16_t kBuzzTap[] = {40};
 
-// Motor pequeno não parte com PWM baixo: a "fraca" já é ~60%.
-constexpr uint8_t kDuty[] = {150, 200, 255};
+// Motor pequeno não parte com PWM baixo: a "fraca" já é 2/3.
+constexpr uint8_t kDuty[] = {170, 215, 255};
 
 template <size_t N>
 void set(Plan& p, const Note (&n)[N]) {
@@ -48,7 +49,7 @@ Plan plan(Cue c, const store::Settings& s) {
   Plan p;
   bool sound = s.soundOn, vibe = s.vibeOn;
   if (c == Cue::Page || c == Cue::Tap) {
-    const auto m = s.readingCue;
+    const auto m = c == Cue::Page ? s.pageCue : s.tapCue;
     sound = sound && (m == store::ReadingCue::Sound || m == store::ReadingCue::Both);
     vibe = vibe && (m == store::ReadingCue::Vibe || m == store::ReadingCue::Both);
   } else if (c == Cue::Test) {

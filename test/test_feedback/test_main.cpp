@@ -14,9 +14,13 @@ static void test_rare_events_follow_master_switches_and_reading_follows_its_mode
   Plan p = plan(Cue::BookEnd, s);
   TEST_ASSERT_TRUE(p.notes && p.buzz);
   TEST_ASSERT_TRUE(!plan(Cue::Page, s).notes && !plan(Cue::Page, s).buzz);  // de fábrica a leitura é calada
-  s.readingCue = ReadingCue::Vibe;
+  s.pageCue = ReadingCue::Vibe;
   p = plan(Cue::Page, s);
   TEST_ASSERT_TRUE(!p.notes && p.buzz);
+  TEST_ASSERT_TRUE(p.buzz[0] >= 40);           // mais curto o motor nem gira
+  TEST_ASSERT_NULL(plan(Cue::Tap, s).buzz);    // toque tem a própria opção
+  s.tapCue = ReadingCue::Both;
+  TEST_ASSERT_TRUE(plan(Cue::Tap, s).buzz && plan(Cue::Tap, s).notes);
   s.vibeOn = false;  // a chave geral vale também para a leitura
   TEST_ASSERT_NULL(plan(Cue::Tap, s).buzz);
   s.soundOn = false;

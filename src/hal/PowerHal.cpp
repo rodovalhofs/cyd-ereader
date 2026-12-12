@@ -59,6 +59,7 @@ void countResetOnce() {
 void PowerHal::begin() {
   for (gpio_num_t p : kLedPins) gpio_hold_dis(p);
   for (gpio_num_t p : kTouchPins) gpio_hold_dis(p);
+  gpio_hold_dis(gpio_num_t(board::kVibeMotor));
   gpio_deep_sleep_hold_dis();
   for (gpio_num_t p : kLedPins) {
     pinMode(p, OUTPUT);
@@ -102,6 +103,11 @@ void PowerHal::deepSleep(const RtcResume* r, bool allowTouchWake) {
     digitalWrite(p, board::kLedActiveLow ? HIGH : LOW);
     gpio_hold_en(p);
   }
+  // Motor de vibração: o pino solto no sono liga o módulo (vibrava sem parar). Preso em baixo; o
+  // pinMode tira o PWM do pino antes.
+  pinMode(board::kVibeMotor, OUTPUT);
+  digitalWrite(board::kVibeMotor, LOW);
+  gpio_hold_en(gpio_num_t(board::kVibeMotor));
   gpio_deep_sleep_hold_en();
 
   esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);

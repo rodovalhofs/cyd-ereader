@@ -755,6 +755,8 @@ Status ReaderScreen::benchTurn(bool forward, TurnTimes& out) {
 
 Nav ReaderScreen::onTap(int16_t x, int16_t y, uint32_t tapMs) {
   if (!session_) return Nav::Library;
+  const bool inMenu = tocOpen_ || marksOpen_ || menuOpen_;
+  if (inMenu && ctx_.feedback) ctx_.feedback->cue(feedback::Cue::Tap);  // na página, quem avisa é a virada
   if (tocOpen_) {
     const int r = toc_.onTap(x, y);
     if (r == TocView::kNone) return Nav::None;
@@ -775,6 +777,7 @@ Nav ReaderScreen::onTap(int16_t x, int16_t y, uint32_t tapMs) {
   if (menuOpen_) return menuTap(x, y);
   const reader::TapZone zone = reader::classifyTap(x, y, hal::CydDisplay::kW, hal::CydDisplay::kH);
   if (zone == reader::TapZone::Menu) {
+    if (ctx_.feedback) ctx_.feedback->cue(feedback::Cue::Tap);
     menuOpen_ = true;
     buildMenuHeader();
     menuMarked_ = pageMarked();

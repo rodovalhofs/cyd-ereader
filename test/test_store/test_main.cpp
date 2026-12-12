@@ -568,8 +568,9 @@ void test_settings_defaults() {
   TEST_ASSERT_FALSE(d.openLastBook);
   TEST_ASSERT_TRUE(d.soundOn && d.vibeOn);  // eventos raros avisam de fábrica
   TEST_ASSERT_EQUAL_UINT8(60, d.soundVolume);
-  TEST_ASSERT_EQUAL_UINT8(2, d.vibeStrength);
-  TEST_ASSERT_EQUAL((int)ReadingCue::None, (int)d.readingCue);  // virar página e tocar: calados
+  TEST_ASSERT_EQUAL_UINT8(3, d.vibeStrength);
+  TEST_ASSERT_EQUAL((int)ReadingCue::None, (int)d.pageCue);  // virar página e tocar: calados
+  TEST_ASSERT_EQUAL((int)ReadingCue::None, (int)d.tapCue);
 }
 
 void test_settings_missing_gives_defaults_and_notfound() {
@@ -599,8 +600,9 @@ void test_settings_roundtrip() {
   a.soundOn = false;
   a.soundVolume = 25;
   a.vibeOn = false;
-  a.vibeStrength = 3;
-  a.readingCue = ReadingCue::Vibe;
+  a.vibeStrength = 1;
+  a.pageCue = ReadingCue::Vibe;
+  a.tapCue = ReadingCue::Both;
   TEST_ASSERT_EQUAL((int)Status::Ok, (int)saveSettings(fs, a));
   TEST_ASSERT_TRUE(fs.exists("/.cyd/settings.txt"));
   Settings b{};
@@ -619,12 +621,13 @@ void test_settings_roundtrip() {
   TEST_ASSERT_TRUE(b.openLastBook);
   TEST_ASSERT_FALSE(b.soundOn || b.vibeOn);
   TEST_ASSERT_EQUAL_UINT8(25, b.soundVolume);
-  TEST_ASSERT_EQUAL_UINT8(3, b.vibeStrength);
-  TEST_ASSERT_EQUAL((int)ReadingCue::Vibe, (int)b.readingCue);
-  fs.put("/.cyd/settings.txt", "versao=1\nvibra.forca=muita\nsom.leitura=talvez\nsom.volume=101\n");
+  TEST_ASSERT_EQUAL_UINT8(1, b.vibeStrength);
+  TEST_ASSERT_EQUAL((int)ReadingCue::Vibe, (int)b.pageCue);
+  TEST_ASSERT_EQUAL((int)ReadingCue::Both, (int)b.tapCue);
+  fs.put("/.cyd/settings.txt", "versao=1\nvibra.forca=muita\nsom.pagina=talvez\nsom.volume=101\n");
   TEST_ASSERT_EQUAL((int)Status::Ok, (int)loadSettings(fs, b));  // inválidos: padrão
-  TEST_ASSERT_EQUAL_UINT8(2, b.vibeStrength);
-  TEST_ASSERT_EQUAL((int)ReadingCue::None, (int)b.readingCue);
+  TEST_ASSERT_EQUAL_UINT8(3, b.vibeStrength);
+  TEST_ASSERT_EQUAL((int)ReadingCue::None, (int)b.pageCue);
   TEST_ASSERT_EQUAL_UINT8(60, b.soundVolume);
 }
 

@@ -8,7 +8,7 @@
 
 namespace cyd::feedback {
 
-// Raros (ligar, dormir, fim do livro, erro): seguem som.ligado e vibra.ligada. Page e Tap: som.leitura.
+// Raros (ligar, dormir, fim do livro, erro): seguem som.ligado e vibra.ligada. Page: som.pagina; Tap: som.toque.
 // Test: o botão "Testar" (som e vibração do jeito ajustado, mesmo desligados).
 enum class Cue : uint8_t { PowerOn, Sleep, BookEnd, Error, Page, Tap, Test };
 

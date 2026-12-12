@@ -29,9 +29,9 @@ constexpr uint8_t kRootCount = 6;
 Rect rootRow(uint8_t i) { return Rect{0, int16_t(kHeaderH + i * 40), kScreenW, 40}; }
 Rect rootCard(uint8_t i) { return Rect{8, int16_t(kHeaderH + 2 + i * 40), 224, 36}; }
 
-// Sons e vibração: 5 linhas de 40 px; "Testar" fica no rodapé.
-constexpr int16_t kSoundY = kHeaderH + 2, kVolumeY = kSoundY + 40, kVibeY = kSoundY + 80, kStrengthY = kSoundY + 120,
-                  kCueY = kSoundY + 160;
+// Sons e vibração: 6 linhas de 40 px (toda a área entre a barra e o rodapé); "Testar" fica no rodapé.
+constexpr int16_t kSoundY = kHeaderH, kVolumeY = kSoundY + 40, kVibeY = kSoundY + 80, kStrengthY = kSoundY + 120,
+                  kPageCueY = kSoundY + 160, kTapCueY = kSoundY + 200;
 Rect toggleAt(int16_t y) { return Rect{176, int16_t(y + 6), 52, 28}; }
 constexpr uint8_t kVolumeSteps[] = {10, 25, 40, 60, 80, 100};
 
@@ -332,8 +332,9 @@ void SettingsScreen::drawSound() {
   drawToggle(g, toggleAt(kVibeY), s.vibeOn, pal().bg);
   const uint8_t st = s.vibeStrength >= 1 && s.vibeStrength <= 3 ? s.vibeStrength : 2;
   stepperRow(g, str::kLblStrength, str::kStrengthNames[st - 1], kStrengthY, st > 1, st < 3);
-  const uint8_t cue = uint8_t(s.readingCue) & 3;
-  stepperRow(g, str::kLblReadingCue, str::kReadingCueNames[cue], kCueY, cue > 0, cue < 3);
+  const uint8_t pc = uint8_t(s.pageCue) & 3, tc = uint8_t(s.tapCue) & 3;
+  stepperRow(g, str::kLblPageCue, str::kReadingCueNames[pc], kPageCueY, pc > 0, pc < 3);
+  stepperRow(g, str::kLblTapCue, str::kReadingCueNames[tc], kTapCueY, tc > 0, tc < 3);
   static const char* const kFoot[2] = {str::kBack, str::kBtnTest};
   Rect b[2];
   footerFor(g, 2, kFoot, b);
@@ -364,10 +365,11 @@ Nav SettingsScreen::tapSound(int16_t x, int16_t y) {
     const int v = s.vibeStrength + dir;
     if (v < 1 || v > 3) return Nav::None;
     s.vibeStrength = uint8_t(v);
-  } else if (dir && y >= kCueY && y < kCueY + 40) {
-    const int v = int(s.readingCue) + dir;
+  } else if (dir && y >= kPageCueY && y < kTapCueY + 40) {
+    store::ReadingCue& m = y < kTapCueY ? s.pageCue : s.tapCue;
+    const int v = int(m) + dir;
     if (v < 0 || v > 3) return Nav::None;
-    s.readingCue = store::ReadingCue(v);
+    m = store::ReadingCue(v);
   } else {
     return Nav::None;
   }

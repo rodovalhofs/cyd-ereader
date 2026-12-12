@@ -117,9 +117,9 @@ void onPair(const char* k, const char* v, void* c) {
   } else if (!std::strcmp(k, "vibra.forca")) {
     const int i = nameIndex(v, kStrengthNames, 3);
     if (i >= 0) s.vibeStrength = static_cast<uint8_t>(i + 1);
-  } else if (!std::strcmp(k, "som.leitura")) {
+  } else if (!std::strcmp(k, "som.pagina") || !std::strcmp(k, "som.toque")) {
     const int i = nameIndex(v, kCueNames, 4);
-    if (i >= 0) s.readingCue = static_cast<ReadingCue>(i);
+    if (i >= 0) (k[4] == 'p' ? s.pageCue : s.tapCue) = static_cast<ReadingCue>(i);
   }
 }
 }  // namespace
@@ -166,8 +166,9 @@ Settings defaultSettings() {
   s.soundOn = true;
   s.soundVolume = 60;
   s.vibeOn = true;
-  s.vibeStrength = 2;
-  s.readingCue = ReadingCue::None;
+  s.vibeStrength = 3;  // motor em 3,3 V: a "forte" é a que se sente
+  s.pageCue = ReadingCue::None;
+  s.tapCue = ReadingCue::None;
   return s;
 }
 
@@ -202,7 +203,7 @@ Status saveSettings(FileSystem& fs, const Settings& s) {
       "energia.dormir_s=%lu\nbateria.instalada=%u\nbateria.divisor_x1000=%u\nbiblioteca.abrir_ultimo=%u\n"
       "fonte.tamanho=%u\nfonte.memoria=%s\nleitura.cores=%s\ntema=%s\nbrilho.auto=%u\nbrilho.auto_min=%u\n"
       "brilho.ldr_claro=%u\nbrilho.ldr_escuro=%u\nbiblioteca.ordem=%s\nrede.ntp=%s\nsom.ligado=%u\nsom.volume=%u\n"
-      "vibra.ligada=%u\nvibra.forca=%s\nsom.leitura=%s\n",
+      "vibra.ligada=%u\nvibra.forca=%s\nsom.pagina=%s\nsom.toque=%s\n",
       static_cast<unsigned>(kFormatVersion), s.readingFont, static_cast<unsigned>(s.marginPx),
       static_cast<unsigned>(s.lineSpacingPct), static_cast<unsigned>(s.indentPx), s.justify ? 1u : 0u,
       static_cast<unsigned>(s.brightness), static_cast<unsigned long>(s.dimAfterS),
@@ -213,7 +214,7 @@ Status saveSettings(FileSystem& fs, const Settings& s) {
       static_cast<unsigned>(s.ldrDark), librarySortName(s.librarySort), s.ntpServer, s.soundOn ? 1u : 0u,
       static_cast<unsigned>(s.soundVolume), s.vibeOn ? 1u : 0u,
       kStrengthNames[s.vibeStrength >= 1 && s.vibeStrength <= 3 ? s.vibeStrength - 1 : 1],
-      kCueNames[static_cast<unsigned>(s.readingCue) & 3]);
+      kCueNames[static_cast<unsigned>(s.pageCue) & 3], kCueNames[static_cast<unsigned>(s.tapCue) & 3]);
   if (n < 0 || static_cast<size_t>(n) >= sizeof text) return Status::IoError;
   if (!fs.mkdirs(kDir)) return Status::IoError;
   return writeAtomically(fs, kPath, reinterpret_cast<const uint8_t*>(text), static_cast<size_t>(n));
