@@ -8,6 +8,14 @@ All notable changes to the cyd-ereader firmware are documented here. The format 
 
 ### Changed
 
+- Automatic brightness no longer flickers (issue #35). It works on the light level in log scale (the
+  light sensor follows a power law), reads the sensor 4 times per second with a fast and a slow average,
+  waits for the light to really change (4 s to brighten, 8 s to darken) and glides to the new level
+  instead of jumping.
+- Automatic brightness learns from you: with it on, moving the brightness control sets the brightness for
+  the light around you. "Aqui é claro", "Aqui é escuro" and the minimum stepper are gone; **Recomeçar
+  ajuste** returns to the factory curve.
+
 - New built-in themes in the Frutiger Aero family (issues #32 and #34), with descriptive names instead of
   trademarks. Five themes were replaced:
 
