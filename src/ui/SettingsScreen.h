@@ -8,6 +8,9 @@
 
 namespace cyd::ui {
 
+// Brilho escolhido no controle deslizante. Com o automático, ensina a curva (nesta luz, este brilho).
+void setBrightness(UiContext& ctx, uint8_t pct);
+
 class SettingsScreen {
  public:
   enum class Section : uint8_t { Root, Brightness, Reading, Appearance, Power, System, Sound };

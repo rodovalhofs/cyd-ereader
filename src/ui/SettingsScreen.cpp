@@ -279,19 +279,7 @@ Nav SettingsScreen::tapBrightness(int16_t x, int16_t y) {
     return Nav::None;
   }
   if (kBrightSlider.contains(x, y) || (y >= kTop && y < kBrightSlider.y)) {
-    uint8_t v = sliderValue(kBrightSlider, x);
-    if (v < 5) v = 5;  // 0% apagaria a tela sem jeito de ver o controle
-    if (s.autoBrightness) {  // ensina a curva: nesta luz, este brilho
-      power::AutoBrightnessConfig c{s.ldrBright, s.ldrDark, s.autoMinPct, s.brightness};
-      power::teach(c, ctx_.ldrAmbient ? ctx_.ldrAmbient : ctx_.ldrRaw, v);
-      s.ldrBright = c.rawBright;
-      s.ldrDark = c.rawDark;
-      s.autoMinPct = c.minPct;
-      s.brightness = c.maxPct;
-      ctx_.autoPct = v;
-    } else {
-      s.brightness = v;
-    }
+    setBrightness(ctx_, sliderValue(kBrightSlider, x));
   } else if (kAutoRow.contains(x, y)) {
     s.autoBrightness = !s.autoBrightness;
   } else if (s.autoBrightness && kBtnResetAuto.contains(x, y)) {  // volta à curva de fábrica
@@ -313,6 +301,26 @@ void SettingsScreen::tick() {
   if (section_ != Section::Brightness || !ctx_.settings.autoBrightness) return;
   if (ctx_.autoPct != shownPct_) drawBrightness();  // a luz mudou e o automático escolheu outro brilho
   else if (ctx_.ldrAmbient != shownLdr_) drawSensorLine();
+}
+
+// ---- Brilho escolhido no controle (Configurações e menu de leitura) -------------------------------------
+
+void setBrightness(UiContext& ctx, uint8_t v) {
+  store::Settings& s = ctx.settings;
+  if (v < 5) v = 5;  // 0% apagaria a tela sem jeito de ver o controle
+  if (s.autoBrightness) {  // ensina a curva: nesta luz, este brilho
+    power::AutoBrightnessConfig c{s.ldrBright, s.ldrDark, s.autoMinPct, s.brightness};
+    power::teach(c, ctx.ldrAmbient ? ctx.ldrAmbient : ctx.ldrRaw, v);
+    s.ldrBright = c.rawBright;
+    s.ldrDark = c.rawDark;
+    s.autoMinPct = c.minPct;
+    s.brightness = c.maxPct;
+    ctx.autoPct = v;
+  } else {
+    s.brightness = v;
+  }
+  ctx.settingsDirty = true;
+  ctx.changes |= chg::kBrightness;
 }
 
 // ---- Sons e vibração -------------------------------------------------------------------------------------

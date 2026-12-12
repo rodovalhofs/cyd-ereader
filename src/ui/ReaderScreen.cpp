@@ -6,9 +6,9 @@
 
 #include <new>
 
-#include "hal/Feedback.h"
 #include "diag/ClipBox.h"
 #include "hal/CydDisplay.h"
+#include "hal/Feedback.h"
 #include "hal/NvsStore.h"
 #include "hal/SdFileSystem.h"
 #include "layout/PageText.h"
@@ -24,6 +24,7 @@
 #include "ui/CoverThumb.h"
 #include "ui/ReadingFont.h"
 #include "ui/ReadingFonts.h"
+#include "ui/SettingsScreen.h"
 #include "ui/Strings.h"
 #include "ui/UiFont.h"
 #include "ui/Widgets.h"
@@ -890,7 +891,7 @@ void ReaderScreen::drawMenuBright() {
   g.fillRect(kBrightLabel.x, kBrightLabel.y, kBrightLabel.w, kBrightLabel.h, p.panel);
   useUiFont(g, p.fg, p.panel);
   g.drawString(str::kMenuBrightness, kBrightLabel.x, kBrightLabel.y + (kBrightLabel.h - uiLineHeight()) / 2);
-  drawSlider(g, kBrightSlider, ctx_.settings.brightness, p.panel);
+  drawSlider(g, kBrightSlider, ctx_.settings.autoBrightness ? ctx_.autoPct : ctx_.settings.brightness, p.panel);
 }
 
 void ReaderScreen::drawMenuSize() {
@@ -1013,9 +1014,7 @@ Nav ReaderScreen::menuTap(int16_t x, int16_t y) {
     return Nav::None;
   }
   if (kBrightSlider.contains(x, y)) {
-    ctx_.settings.brightness = sliderValue(kBrightSlider, x) < 5 ? 5 : sliderValue(kBrightSlider, x);
-    ctx_.settingsDirty = true;
-    ctx_.changes |= chg::kBrightness;
+    setBrightness(ctx_, sliderValue(kBrightSlider, x));
     drawMenuBright();
     return Nav::None;
   }
