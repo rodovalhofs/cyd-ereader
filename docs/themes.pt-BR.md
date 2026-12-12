@@ -124,8 +124,8 @@ Escolher Claro, Sépia ou Escuro ali, ou no menu de leitura, passa por cima da s
   80) deixa isso rápido; um BMP de 240 KB demora mais para ser lido do cartão.
 - Os dois ícones ficam na memória (cerca de 1 KB cada) enquanto a biblioteca está na tela e são liberados
   ao abrir um livro ou trocar de tema.
-- A prévia em **Configurações > Aparência** mostra só o estilo desenhado por código; as imagens aparecem
-  depois de tocar em **Aplicar**.
+- A lista e a prévia em **Configurações > Aparência** já usam o `nome`, as cores e os estilos do `theme.txt`;
+  as imagens aparecem depois de tocar em **Aplicar**.
 
 ## Onde fica gravado
 

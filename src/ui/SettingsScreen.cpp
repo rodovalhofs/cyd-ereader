@@ -466,11 +466,11 @@ void SettingsScreen::drawPreview() {
 void SettingsScreen::drawAppearance() {
   auto& g = ctx_.display.gfx();
   // A página inteira é desenhada no tema escolhido (só código: as imagens do SD não entram na prévia).
-  beginPreview(theme::builtin(previewIdx_));
+  beginPreview(cardTheme(previewIdx_));
   drawHeader(g, str::kSecAppearance);
   g.fillRect(0, kHeaderH, kScreenW, kScreenH - kHeaderH - kFooterH, pal().bg);
   for (uint8_t i = 0; i < theme::builtinCount() && i < 8; ++i)
-    drawButton(g, themeRect(i), theme::builtin(i).name, true, i == previewIdx_);
+    drawButton(g, themeRect(i), cardTheme(i).name, true, i == previewIdx_);
   drawPreview();
   static const char* const kFoot[2] = {str::kBack, str::kBtnApply};
   Rect b[2];

@@ -122,8 +122,8 @@ Choosing Light, Sepia or Dark there, or in the reading menu, overrides the sugge
   keeps that quick; a 240 KB BMP takes longer to read from the card.
 - The two icons are loaded into memory (about 1 KB each) while the library is on screen and released when
   a book opens or the theme changes.
-- The preview in **Settings > Appearance** shows only the code-drawn style; images appear after you tap
-  **Apply**.
+- The list and the preview in **Settings > Appearance** already use the `nome`, colors and styles from
+  `theme.txt`; images appear after you tap **Apply**.
 
 ## Where it is stored
 

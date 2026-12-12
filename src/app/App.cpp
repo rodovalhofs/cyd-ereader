@@ -93,7 +93,6 @@ void App::setup() {
   }
   // Volta da Rede (esp_restart no outro app): biblioteca na mesma coleção, o livro aberto ou o recém-baixado.
   hasIntent_ = hal::takeRestartIntent(intent_);
-  coldBoot_ = wake == hal::WakeCause::PowerOn && !hasIntent_;
   feedback_.begin(&sd_);
   ctx_.feedback = &feedback_;
   if (hasIntent_) {
@@ -112,6 +111,9 @@ void App::setup() {
     }
     nvs_.clearBootGuard();
   }
+  // Ligar = energia, reset ou o BOOT depois do "Desligar". A volta do sono (livro na RTC ou toque) e a da
+  // Rede não tocam a abertura.
+  coldBoot_ = !hasIntent_ && !hasResume_ && wake != hal::WakeCause::Touch;
   if (hasProblem_ && hasResume_ && resume_.bookId == problemId_) hasResume_ = false;
 
   // Despertar acidental (aparelho na bolsa): toque mantido -> volta a dormir só com o BOOT (ADR-0010 §10).

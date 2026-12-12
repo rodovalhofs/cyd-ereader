@@ -24,6 +24,8 @@ inline const theme::Palette& pal() { return activeTheme().pal; }
 void loadTheme(store::FileSystem* fs, const char* id);
 // Prévia (Aparência > Tema): troca só a ThemeSpec ativa por um embutido, sem SD nem imagens. endPreview volta.
 void beginPreview(const theme::ThemeSpec& t);
+// Tema embutido i com o theme.txt do cartão por cima (nome e cores na lista e na prévia da Aparência).
+theme::ThemeSpec cardTheme(size_t i);
 void endPreview();
 
 // Imagem do tema disponível (verificada no loadTheme).

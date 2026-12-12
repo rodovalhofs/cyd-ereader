@@ -17,6 +17,8 @@ All notable changes to the cyd-ereader firmware are documented here. The format 
 
 ### Changed
 
+- **Configurações > Aparência** shows each theme with the `nome`, colors and styles of its `theme.txt` on the
+  card, in the list and in the preview (before, only after **Aplicar**).
 - Automatic brightness no longer flickers (issue #35). It works on the light level in log scale (the
   light sensor follows a power law), reads the sensor 4 times per second with a fast and a slow average,
   waits for the light to really change (4 s to brighten, 8 s to darken) and glides to the new level
