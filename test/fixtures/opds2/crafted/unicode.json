@@ -1,0 +1,12 @@
+﻿{"metadata": {"title": "Cat\u00e1logo \"Unicode\" \ud83d\udcda"},
+ "publications": [
+  {"metadata": {"title": "Mem\u00f3rias P\u00f3stumas de Br\u00e1s Cubas", "author": "Machado de Assis",
+                "description": "Linha 1\nLinha 2\t&amp; <b>negrito</b> &lt;3 \u2014 fim", "language": "pt"},
+   "links": [{"rel": "download", "href": "/m\u00e9moires.epub", "type": "application/epub+zip"}]},
+  {"metadata": {"\u0074itle": "中文书名 📚 ação", "author": ["Lǎo Zǐ"]},
+   "links": [{"rel": "download", "href": "/zh.txt", "type": "text/plain"}]},
+  {"metadata": {"title": "Surrogates: \ud83d alto solto, \udcda baixo solto, par \ud83d\udcda, alto antes de escape \ud83d\n."},
+   "links": [{"rel": "download", "href": "/s.txt", "type": "text/plain"}]},
+  {"metadata": {"title": "Bytes inválidos: � �( � fim"},
+   "links": [{"rel": "download", "href": "/b.txt", "type": "text/plain"}]}
+ ]}

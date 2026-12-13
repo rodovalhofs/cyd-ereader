@@ -288,6 +288,8 @@ constexpr const char* kCatTitle = "Catálogos";
 constexpr const char* kCatEmpty = "Nenhum catálogo. Edite /.cyd/catalogs.txt no cartão.";
 constexpr const char* kCatLoading = "Carregando...";
 constexpr const char* kCatEmptyFeed = "Nada nesta página do catálogo.";
+// OPDS 2: publicações só por empréstimo, PDF, áudio ou DRM não entram na lista.
+constexpr const char* kCatNoDownloadPage = "Nada para baixar aqui: os livros desta página não têm .epub nem .txt direto.";
 constexpr const char* kCatSearch = "Buscar";
 constexpr const char* kCatSearchFmt = "Buscar em %s";
 constexpr const char* kCatMore = "Mais";

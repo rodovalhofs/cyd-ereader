@@ -60,6 +60,7 @@ class FeedParser : private detail::XmlHandler {
   bool storeHref(const char* href, size_t n, Text& out);
   size_t arenaLimit() const;
 
+  friend class Opds2Parser;  // fala com este parser pelos eventos Atom (XmlHandler) e escreve na mesma Page
   Page& page_;
   detail::XmlScanner xml_;
   Status result_ = Status::Ok;
@@ -114,18 +115,31 @@ class FeedParser : private detail::XmlHandler {
   char length_[12] = {0};
 };
 
-// Liga o FeedParser ao HttpResponseParser: confere status e tipo, repassa o charset e o corpo.
+class Opds2Parser;
+
+enum class FeedFormat : uint8_t { Unknown, Atom, Opds2 };
+
+// Qual parser lê o corpo: Content-Type application/opds+json ou application/json -> Opds2; senão o
+// primeiro caractere que não é branco ('{' -> Opds2, outro -> Atom). Unknown: só brancos até aqui.
+FeedFormat detectFeedFormat(const char* contentType, const uint8_t* data, size_t n);
+
+// Liga o parser do feed ao HttpResponseParser: confere status e tipo, escolhe o parser (detectFeedFormat),
+// repassa o charset e o corpo. Sem opds2, OPDS 2 é recusado como conteúdo inesperado.
 class FeedSink : public net::HttpBodySink {
  public:
-  explicit FeedSink(FeedParser& parser) : parser_(parser) {}
+  explicit FeedSink(FeedParser& parser, Opds2Parser* opds2 = nullptr) : parser_(parser), opds2_(opds2) {}
   Status onHead(const net::HttpHead& head) override;  // 3xx -> End; != 200 -> Unsupported (HttpStatus)
   Status onBody(const uint8_t* data, size_t n) override;
   Status finish();  // chame depois do End do HttpResponseParser
   net::NetError error() const { return error_; }
 
  private:
+  Status useOpds2();
+
   FeedParser& parser_;
+  Opds2Parser* opds2_;
   net::NetError error_ = net::NetError::None;
+  FeedFormat format_ = FeedFormat::Unknown;
   bool done_ = false;
 };
 

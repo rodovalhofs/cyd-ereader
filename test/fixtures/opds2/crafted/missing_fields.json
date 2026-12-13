@@ -1,0 +1,17 @@
+{"navigation": [
+  {"href": "/sem-titulo", "type": "application/opds+json"},
+  {"title": "Sem href", "type": "application/opds+json"},
+  {"title": "HTML", "href": "/pagina.html", "type": "text/html"},
+  {"title": "Sem tipo", "href": "/sem-tipo"},
+  {}
+ ],
+ "publications": [
+  {"links": [{"rel": "download", "href": "/sem-metadata.epub", "type": "application/epub+zip"}]},
+  {"metadata": {}, "links": [{"rel": "download", "href": "/metadata-vazio.txt", "type": "text/plain"}]},
+  {"metadata": {"title": "Sem links"}},
+  {"metadata": {"title": "Links vazios"}, "links": []},
+  {"metadata": {"title": "Link sem href"}, "links": [{"rel": "download", "type": "application/epub+zip"}]},
+  {}
+ ],
+ "groups": [{}, {"metadata": {"title": "Grupo vazio"}}]
+}
