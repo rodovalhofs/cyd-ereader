@@ -106,7 +106,7 @@ void DiagnosticScreen::draw() {
     case Mode::PrecisionResult: {
       auto& g = ctx_.display.gfx();
       clearScreen(g);
-      drawHeader(g, str::kBtnPrecision);
+      drawHeader(g, str::kPrecisionTitle);
       useUiFont(g);
       char buf[48];
       snprintf(buf, sizeof buf, str::kPrecisionResultFmt, unsigned(hits_), unsigned(kPrecisionTargets));

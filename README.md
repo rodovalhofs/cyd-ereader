@@ -43,12 +43,12 @@ every book.
 - **Settings on the device**: reading, appearance, brightness, sounds and vibration, power timings and system
   information.
 - **Battery friendly.** The screen dims and the device sleeps automatically; a touch wakes it up on the
-  same page. **Power off** puts it to sleep until you press BOOT or RST.
+  same page. **Power off** (in the library menu) puts it to sleep until you press BOOT or RST.
 - **Wi-Fi set up on the device** (0.7.0): pick your network from a list with signal strength, type the
   password on an on-screen keyboard with accents and symbols, and up to three networks are remembered. The
   Wi-Fi features live in a separate firmware on the same board (see [The Network app](#the-network-app));
   leaving them brings you back where you were.
-- **OPDS catalogs** (0.7.0): browse Project Gutenberg (Portuguese and full catalog), books in Spanish and French, or your own catalogs
+- **OPDS catalogs** (0.7.0): browse Project Gutenberg (Portuguese and full catalog), books in Spanish and French (two catalogs), or your own catalogs
   (calibre, for example) listed in `/.cyd/catalogs.txt`, search, see the summary and size, and download a
   book straight to `/books/Downloads` with a progress bar. HTTPS is always verified. See
   [docs/opds.md](docs/opds.md).
@@ -104,7 +104,7 @@ Or install by hand:
 
 > You can also send books to the device from your browser: over USB at
 > https://rodovalhofs.github.io/cyd-ereader/send.html (firmware 0.3.0 or newer, Chrome or Edge), or over
-> Wi-Fi with **Menu > Receber livros por Wi-Fi** (firmware 0.7.0 or newer, any browser).
+> Wi-Fi with **Menu > Livros por Wi-Fi > Receber livros por Wi-Fi** (firmware 0.7.0 or newer, any browser).
 
 ## The Network app
 
@@ -113,8 +113,9 @@ Since 0.7.0 the board carries two firmwares side by side: the **Reader** (librar
 of the reader leaves all of its memory for books, and gives the Wi-Fi and HTTPS code the whole memory when it
 runs.
 
-- **Menu > Catálogos** or **Menu > Receber livros por Wi-Fi** restarts the board into the Network app, which
-  opens the chosen screen. The switch takes a few seconds and shows "Abrindo a Rede...".
+- **Menu > Livros por Wi-Fi** restarts the board into the Network app, which connects to a saved network and
+  opens the Wi-Fi panel with **Catálogos**, **Receber livros por Wi-Fi** and **Trocar rede**. The switch takes
+  a few seconds and shows "Abrindo a Rede...".
 - **Sair** (or **Concluir**, or **Ler agora** after a download) restarts back into the Reader: the same
   collection, the open book at the same page, or the book you just downloaded.
 - Any reset, power loss, crash or sleep in the Network app comes back to the Reader. If the Network app is

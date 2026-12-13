@@ -531,6 +531,20 @@ void test_opensearch_description_picks_opds_atom_template() {
   TEST_ASSERT_EQUAL(Status::NotFound, none.finish());
 }
 
+// Como o da Biblioteca Anarquista: a 1ª <Url> é text/html e a Atom traz um xmlns:atom antes do template.
+void test_opensearch_skips_html_url_listed_first() {
+  const std::string doc = fixture("crafted/osd_html_first.xml");
+  for (size_t step : {size_t(1), size_t(7), doc.size()}) {
+    OpenSearchParser osd;
+    for (size_t i = 0; i < doc.size(); i += step) {
+      const Status st = osd.feed(u8(doc) + i, doc.size() - i < step ? doc.size() - i : step);
+      TEST_ASSERT_TRUE(st == Status::Ok || st == Status::End);
+    }
+    TEST_ASSERT_EQUAL(Status::Ok, osd.finish());
+    TEST_ASSERT_EQUAL_STRING("https://biblioteca.example.org/opds/search?query={searchTerms}", osd.urlTemplate());
+  }
+}
+
 void test_expand_search_template() {
   char out[160];
   TEST_ASSERT_EQUAL(Status::Ok, expandSearchTemplate("https://www.gutenberg.org/ebooks/search.opds/?query=l.pt%20{searchTerms}",
@@ -572,6 +586,7 @@ int main(int, char**) {
   RUN_TEST(test_truncation_respects_utf8_boundaries);
   RUN_TEST(test_link_ranking_variants);
   RUN_TEST(test_opensearch_description_picks_opds_atom_template);
+  RUN_TEST(test_opensearch_skips_html_url_listed_first);
   RUN_TEST(test_expand_search_template);
   return UNITY_END();
 }

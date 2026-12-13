@@ -2,7 +2,8 @@
 // pacote de CAs embutido; nunca sem verificação). Resolve o nome antes (erro de DNS separado do de conexão) e
 // separa a falha de TCP da do handshake. Mede o heap antes e durante o handshake (o pico do TLS, ~40-50 KB).
 // A conexão bloqueia sem consultar o toque: prazo curto (kConnectMs) para o TCP e para o handshake; o
-// Cancelar é atendido entre o DNS e a conexão e logo depois dela (net::fetch).
+// Cancelar é atendido entre o DNS e a conexão e logo depois dela (net::fetch). Um toque curto no meio do
+// bloqueio não se perde: a vigia do NetMode (timer) o guarda até esses pontos.
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
@@ -47,6 +48,7 @@ class NetTransport : public Transport {
  private:
   NetworkClient* active();
   void stopMonitor();  // fecha a medição do mínimo de heap (minDuring)
+  bool certDatesOk(const char* host);  // datas do certificado do servidor, só com a hora do NTP
 
   NetworkClient* tcp_ = nullptr;
   NetworkClientSecure* tls_ = nullptr;

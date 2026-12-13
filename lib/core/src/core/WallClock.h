@@ -19,6 +19,26 @@ constexpr int64_t kMinValidEpoch = 1735689600;
 
 inline bool timeIsValid(int64_t epochSeconds) { return epochSeconds >= kMinValidEpoch; }
 
+// Data UTC de um certificado X.509, nos campos do mbedtls_x509_time (ano com 4 dígitos, mês 1..12).
+struct CertTime {
+  int year, mon, day, hour, min, sec;
+};
+
+// Segundos desde 1970 (UTC) no calendário gregoriano (days_from_civil, de H. Hinnant).
+constexpr int64_t epochOf(const CertTime& t) {
+  const int64_t y = t.year - (t.mon <= 2 ? 1 : 0);
+  const int64_t era = (y >= 0 ? y : y - 399) / 400;
+  const int64_t yoe = y - era * 400;
+  const int64_t doy = (153 * (t.mon + (t.mon > 2 ? -3 : 9)) + 2) / 5 + t.day - 1;
+  const int64_t days = era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468;
+  return days * 86400 + t.hour * 3600 + t.min * 60 + t.sec;
+}
+
+// O certificado vale em nowUtc (from <= agora <= to)? Só tem sentido com a hora vinda do NTP.
+inline bool certValidAt(const CertTime& from, const CertTime& to, int64_t nowUtc) {
+  return epochOf(from) <= nowUtc && nowUtc <= epochOf(to);
+}
+
 // "HH:MM" (24 h) em out (cap >= 6). false (out = "") se hora/minuto estiverem fora da faixa.
 inline bool formatClock(int hour, int minute, char* out, size_t cap) {
   if (cap == 0) return false;

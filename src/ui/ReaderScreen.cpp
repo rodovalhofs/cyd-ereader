@@ -62,12 +62,11 @@ constexpr Rect kBtnMark{8, kRow3, 108, 40};        // Marcar | Desmarcar (fase 5
 constexpr Rect kBtnBookmarks{124, kRow3, 108, 40};  // Marcadores
 constexpr Rect kBtnToc{8, kRow4, 108, 40};          // Sumário (só EPUB)
 constexpr Rect kBtnLibrary{124, kRow4, 108, 40};
-constexpr Rect kBtnSettings{8, kRow5, 69, 40};      // Ajustes | Dormir | Desligar
-constexpr Rect kBtnSleep{85, kRow5, 70, 40};
-constexpr Rect kBtnPowerOff{163, kRow5, 69, 40};
+constexpr Rect kBtnSettings{8, kRow5, 108, 40};  // Ajustes | Dormir ("Desligar" fica só no menu da biblioteca)
+constexpr Rect kBtnSleep{124, kRow5, 108, 40};
 // O menu abre sob o dedo: um toque duplo (ou repique) no terço central cairia no botão recém-desenhado.
 constexpr uint32_t kMenuSettleMs = 300;
-// Botões lado a lado com uma fonte só ("Marcadores" e "Desligar" não cabem na normal em alguns temas).
+// Botões lado a lado com uma fonte só ("Marcadores" não cabe na normal em alguns temas).
 bool markRowSmall(lgfx::LovyanGFX& g) {
   static const char* const k[3] = {str::kMenuMark, str::kMenuUnmark, str::kMenuBookmarks};
   return groupNeedsSmallFont(g, kBtnMark, k, 3);
@@ -972,11 +971,8 @@ void ReaderScreen::drawMenu() {
   drawButtonOn(g, kBtnBookmarks, str::kMenuBookmarks, p.panel, true, false, markRowSmall(g));
   drawButtonOn(g, kBtnToc, str::kMenuToc, p.panel, kind_ == Kind::Epub);
   drawButtonOn(g, kBtnLibrary, str::kMenuLibraryShort, p.panel);
-  static const char* const kRow5Labels[3] = {str::kMenuSettings, str::kMenuSleep, str::kMenuPowerOff};
-  const bool small = groupNeedsSmallFont(g, kBtnSettings, kRow5Labels, 3);
-  drawButtonOn(g, kBtnSettings, kRow5Labels[0], p.panel, true, false, small);
-  drawButtonOn(g, kBtnSleep, kRow5Labels[1], p.panel, true, false, small);
-  drawButtonOn(g, kBtnPowerOff, kRow5Labels[2], p.panel, true, false, small);
+  drawButtonOn(g, kBtnSettings, str::kMenuSettings, p.panel);
+  drawButtonOn(g, kBtnSleep, str::kMenuSleep, p.panel);
   useUiFont(g);
 }
 
@@ -1065,10 +1061,6 @@ Nav ReaderScreen::menuTap(int16_t x, int16_t y) {
   if (kBtnSleep.contains(x, y)) {
     menuOpen_ = false;
     return Nav::Sleep;
-  }
-  if (kBtnPowerOff.contains(x, y)) {
-    menuOpen_ = false;
-    return Nav::PowerOff;
   }
   return Nav::None;
 }
