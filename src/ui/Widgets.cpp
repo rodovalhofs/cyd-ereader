@@ -317,7 +317,10 @@ void drawBackdrop(lgfx::LovyanGFX& g, const Rect& r) {
 
 // As frestas entre os cards (2 a 4 px) e as margens mostravam lascas do decorado (prédios da Aero Noite,
 // anéis do Metro): sob as linhas ocupadas, só a cor de fundo.
+// A imagem de fundo do cartão (theme fundo.*) fica inteira: costuma ser textura (o crochê do tema local), que nas
+// frestas parece intencional; quem a escolhe é o usuário.
 void drawListBackdrop(lgfx::LovyanGFX& g, const Rect& r, int16_t usedH) {
+  if (hasThemeImage(theme::ImageSlot::Background)) usedH = 0;
   if (usedH > r.h) usedH = r.h;
   if (usedH > 0) g.fillRect(r.x, r.y, r.w, usedH, pal().bg);
   if (usedH < r.h) drawBackdrop(g, Rect{r.x, int16_t(r.y + usedH), r.w, int16_t(r.h - usedH)});
