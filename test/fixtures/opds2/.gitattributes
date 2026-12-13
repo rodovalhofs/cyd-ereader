@@ -1,0 +1,3 @@
+# Fixtures sao dados de teste byte a byte (ha bytes UTF-8 invalidos de proposito): sem normalizacao.
+* -text -diff -merge
+*.md text eol=lf diff

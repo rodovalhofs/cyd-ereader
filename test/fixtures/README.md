@@ -6,7 +6,8 @@ placa (cópia para o microSD). Tamanho total: cerca de 0,55 MB.
 ## Origem e licença
 
 **Todos os arquivos desta pasta foram produzidos pelo próprio projeto** e são distribuídos sob a licença
-do repositório (**GPL-3.0**, arquivo `LICENSE` na raiz):
+do repositório (**GPL-3.0**, arquivo `LICENSE` na raiz), exceto as amostras de catálogo baixadas em
+`opds2/real/` (origem e ressalvas em `opds2/README.md`):
 
 | Conteúdo | Origem | Licença |
 |---|---|---|
@@ -15,7 +16,7 @@ do repositório (**GPL-3.0**, arquivo `LICENSE` na raiz):
 | Imagens (capas PNG e JPEG) | Geradas por script (gradiente/xadrez), sem foto nem arte de terceiros | GPL-3.0 |
 | EPUBs válidos e malformados | Gerados por `tools/fixtures/gen_epub_corpus.py` | GPL-3.0 |
 
-Não há nenhum arquivo baixado da internet, nem do Project Gutenberg.
+Fora `opds2/real/`, não há nenhum arquivo baixado da internet; nada vem do Project Gutenberg.
 
 ### Por que não há trechos do Project Gutenberg
 

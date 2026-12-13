@@ -1,0 +1,58 @@
+{
+  "metadata": {"title": "Regras de aquisição"},
+  "links": [
+    {"rel": ["last", "next"], "href": "/regras?p=2", "type": "application/opds+json"},
+    {"rel": "search", "href": "/busca?lang=pt{&query,page}", "type": "application/opds+json", "templated": true}
+  ],
+  "publications": [
+    {"metadata": {"title": "open-access EPUB"}, "links": [
+      {"rel": "http://opds-spec.org/acquisition/open-access", "href": "/1.epub", "type": "application/epub+zip", "size": 1234}]},
+    {"metadata": {"title": "acquisition TXT"}, "links": [
+      {"rel": "http://opds-spec.org/acquisition", "href": "/2.txt", "type": "text/plain; charset=utf-8"}]},
+    {"metadata": {"title": "rel curto acquisition"}, "links": [
+      {"rel": "acquisition", "href": "/3.epub", "type": "Application/EPUB+zip"}]},
+    {"metadata": {"title": "variantes do Gutenberg"}, "links": [
+      {"rel": "download", "href": "/4.epub3.images", "type": "application/epub+zip", "size": 900},
+      {"rel": "download", "href": "/4.epub.noimages", "type": "application/epub+zip", "size": 500},
+      {"rel": "download", "href": "/4.epub.images", "type": "application/epub+zip", "size": 800},
+      {"rel": "download", "href": "/4.txt", "type": "text/plain", "size": 300}]},
+    {"metadata": {"title": "rel em lista"}, "links": [
+      {"rel": ["self", "http://opds-spec.org/acquisition/open-access"], "href": "/5.epub", "type": "application/epub+zip"}]},
+    {"metadata": {"title": "indirect para o mesmo EPUB"}, "links": [
+      {"rel": "http://opds-spec.org/acquisition/open-access", "href": "/6.epub", "type": "application/epub+zip",
+       "properties": {"availability": "available", "indirectAcquisition": [{"type": "application/epub+zip", "title": "standard_ebooks"}]}}]},
+    {"links": [{"rel": "download", "href": "/7.epub", "type": "application/epub+zip"}],
+     "metadata": {"title": "links antes do metadata"}},
+    {"metadata": {"title": "borrow"}, "links": [
+      {"rel": "http://opds-spec.org/acquisition/borrow", "href": "/b1.epub", "type": "application/epub+zip"}]},
+    {"metadata": {"title": "borrow curto"}, "links": [
+      {"rel": "borrow", "href": "/b2.epub", "type": "application/epub+zip"}]},
+    {"metadata": {"title": "sample"}, "links": [
+      {"rel": "http://opds-spec.org/acquisition/sample", "href": "/b3.epub", "type": "application/epub+zip"}]},
+    {"metadata": {"title": "preview"}, "links": [
+      {"rel": "preview", "href": "/b4.epub", "type": "application/epub+zip"}]},
+    {"metadata": {"title": "buy"}, "links": [
+      {"rel": "buy", "href": "/b5.epub", "type": "application/epub+zip", "properties": {"price": {"currency": "BRL", "value": 9.9}}}]},
+    {"metadata": {"title": "subscribe"}, "links": [
+      {"rel": "subscribe", "href": "/b6.epub", "type": "application/epub+zip"}]},
+    {"metadata": {"title": "PDF"}, "links": [
+      {"rel": "http://opds-spec.org/acquisition/open-access", "href": "/b7.pdf", "type": "application/pdf"}]},
+    {"metadata": {"title": "áudio"}, "links": [
+      {"rel": "http://opds-spec.org/acquisition/open-access", "href": "/b8", "type": "application/audiobook+json"}]},
+    {"metadata": {"title": "DRM Adobe"}, "links": [
+      {"rel": "http://opds-spec.org/acquisition/open-access", "href": "/b9.epub", "type": "application/epub+zip",
+       "properties": {"indirectAcquisition": [{"type": "application/vnd.adobe.adept+xml", "child": [{"type": "application/epub+zip"}]}]}}]},
+    {"metadata": {"title": "DRM LCP no filho"}, "links": [
+      {"rel": "download", "href": "/b10.epub", "type": "application/epub+zip",
+       "properties": {"indirectAcquisition": [{"type": "application/epub+zip", "child": [{"type": "application/vnd.readium.lcp.license.v1.0+json"}]}]}}]},
+    {"metadata": {"title": "sem tipo"}, "links": [
+      {"rel": "download", "href": "/b11.epub"}]},
+    {"metadata": {"title": "alternate"}, "links": [
+      {"rel": "alternate", "href": "/b12.epub", "type": "application/epub+zip"}]},
+    {"metadata": {"title": "href longo demais"}, "links": [
+      {"rel": "download", "href": "/0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789.epub", "type": "application/epub+zip"}]},
+    {"metadata": {"title": "sem links"}},
+    {"metadata": {"title": "indirect como string"}, "links": [
+      {"rel": "download", "href": "/b13.epub", "type": "application/epub+zip", "properties": {"indirectAcquisition": "application/x-mobipocket-ebook"}}]}
+  ]
+}

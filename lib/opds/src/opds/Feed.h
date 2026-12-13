@@ -66,6 +66,9 @@ struct Page {
   SearchKind searchKind = SearchKind::None;
   uint8_t count = 0;
   uint16_t dropped = 0;     // entradas descartadas (passou de kMaxEntries ou a arena acabou)
+  // Publicações OPDS 2 puladas por não ter EPUB/TXT direto (borrow, PDF, áudio, DRM...). Com a página
+  // cheia (kMaxEntries), todas as seguintes vão para dropped.
+  uint16_t noDownload = 0;
   bool arenaFull = false;
   Entry entries[kMaxEntries];
 

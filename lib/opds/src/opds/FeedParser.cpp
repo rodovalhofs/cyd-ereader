@@ -2,6 +2,8 @@
 
 #include <cstring>
 
+#include "opds/Opds2Parser.h"
+
 namespace cyd::opds {
 namespace {
 
@@ -364,7 +366,8 @@ void FeedParser::endLink() {
       cur_.acq = a;
       return;
     }
-    if (is(mt, "application/atom+xml") && isNavRel(rel_) && cur_.navHref.empty()) storeHref(h, hn, cur_.navHref);
+    const bool feedType = is(mt, "application/atom+xml") || is(mt, "application/opds+json");  // OPDS 1 ou 2
+    if (feedType && isNavRel(rel_) && cur_.navHref.empty()) storeHref(h, hn, cur_.navHref);
     return;
   }
   if (depth_ != 2) return;
@@ -566,6 +569,7 @@ void Page::clear() {
   searchKind = SearchKind::None;
   count = 0;
   dropped = 0;
+  noDownload = 0;
   arenaFull = false;
   for (Entry& e : entries) e = Entry{};
   arena[0] = '\0';
@@ -591,26 +595,47 @@ int Page::bestBook() const {
 
 // -------------------------------------------------------------------------------- FeedSink
 
+FeedFormat detectFeedFormat(const char* contentType, const uint8_t* data, size_t n) {
+  if (is(contentType, "application/opds+json") || is(contentType, "application/json")) return FeedFormat::Opds2;
+  for (size_t i = 0; i < n; ++i)
+    if (!isWs(static_cast<char>(data[i]))) return data[i] == '{' ? FeedFormat::Opds2 : FeedFormat::Atom;
+  return FeedFormat::Unknown;
+}
+
+Status FeedSink::useOpds2() {
+  if (!opds2_) {
+    error_ = net::NetError::UnexpectedContent;
+    return Status::Unsupported;
+  }
+  opds2_->reset();
+  return Status::Ok;
+}
+
 Status FeedSink::onHead(const net::HttpHead& head) {
   if (net::isRedirectStatus(head.status)) return Status::End;
   if (head.status != 200) {
     error_ = net::NetError::HttpStatus;
     return Status::Unsupported;
   }
-  if (is(head.contentType, "text/html") || is(head.contentType, "application/json") ||
-      is(head.contentType, "application/opds+json")) {
+  format_ = detectFeedFormat(head.contentType, nullptr, 0);
+  if (is(head.contentType, "text/html") || (format_ == FeedFormat::Opds2 && !opds2_)) {
     error_ = net::NetError::UnexpectedContent;
     return Status::Unsupported;
   }
   parser_.reset();
   parser_.setCharset(head.charset);
   done_ = false;
-  return Status::Ok;
+  return format_ == FeedFormat::Opds2 ? useOpds2() : Status::Ok;
 }
 
 Status FeedSink::onBody(const uint8_t* data, size_t n) {
   if (done_) return Status::Ok;  // raiz já fechou: o resto é ignorado
-  const Status st = parser_.feed(data, n);
+  if (format_ == FeedFormat::Unknown) {
+    format_ = detectFeedFormat("", data, n);
+    if (format_ == FeedFormat::Unknown) return Status::Ok;  // só brancos: os dois parsers os ignoram
+    if (format_ == FeedFormat::Opds2 && useOpds2() != Status::Ok) return Status::Unsupported;
+  }
+  const Status st = format_ == FeedFormat::Opds2 ? opds2_->feed(data, n) : parser_.feed(data, n);
   if (st == Status::End) {
     done_ = true;
     return Status::Ok;
@@ -621,7 +646,7 @@ Status FeedSink::onBody(const uint8_t* data, size_t n) {
 }
 
 Status FeedSink::finish() {
-  const Status st = parser_.finish();
+  const Status st = format_ == FeedFormat::Opds2 ? opds2_->finish() : parser_.finish();
   if (st != Status::Ok && error_ == net::NetError::None) error_ = st == Status::Truncated ? net::NetError::Incomplete : net::NetError::Protocol;
   return st;
 }
