@@ -147,10 +147,12 @@ int16_t buttonRadius(const Rect& r) {
   return rad > r.h / 2 ? int16_t(r.h / 2) : rad;
 }
 
-// Largura útil do rótulo: margem de meio raio nos cantos redondos; 4 px até raio 8 ("Menu" cabe em 55 px).
+// Largura útil do rótulo: 4 px até raio 8 ("Menu" cabe em 55 px). Nos cantos redondos, 4 px além da curva
+// na altura do topo da linha de texto: o meio raio fixo cortava "Escuro" (Cores) nos temas gel.
 int16_t labelRoom(const Rect& r) {
   const int16_t rad = buttonRadius(r);
-  return int16_t(r.w - 2 * (rad / 2 > 6 ? rad / 2 : rad > 8 ? 6 : 4));
+  const int16_t top = int16_t(r.h / 2 - uiLineHeight() / 2);
+  return int16_t(r.w - 2 * (rad > 8 ? cornerInset(top < 0 ? 0 : top, r.h, rad) + 4 : 4));
 }
 
 // Copia s em buf cortada com "..." para caber em maxW (na fonte atual de d). Devolve buf.
@@ -311,6 +313,14 @@ void drawBackdrop(lgfx::LovyanGFX& g, const Rect& r) {
     g.pushImageDMA(r.x, y, r.w, 1, reinterpret_cast<const lgfx::rgb565_t*>(line));
   }
   g.endWrite();
+}
+
+// As frestas entre os cards (2 a 4 px) e as margens mostravam lascas do decorado (prédios da Aero Noite,
+// anéis do Metro): sob as linhas ocupadas, só a cor de fundo.
+void drawListBackdrop(lgfx::LovyanGFX& g, const Rect& r, int16_t usedH) {
+  if (usedH > r.h) usedH = r.h;
+  if (usedH > 0) g.fillRect(r.x, r.y, r.w, usedH, pal().bg);
+  if (usedH < r.h) drawBackdrop(g, Rect{r.x, int16_t(r.y + usedH), r.w, int16_t(r.h - usedH)});
 }
 
 void drawTitleBar(lgfx::LovyanGFX& g, const Rect& r, const char* title, const char* right) {

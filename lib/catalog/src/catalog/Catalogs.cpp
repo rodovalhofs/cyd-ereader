@@ -24,7 +24,8 @@ size_t utf8Prefix(const char* s, size_t n, size_t max) {
   return k;
 }
 
-// Arquivo padrão até a 1.0.0-rc.1: se o cartão ainda tiver ele intacto, é trocado pelo atual.
+// Arquivos padrão antigos: se o cartão ainda tiver um deles intacto, é trocado pelo atual.
+// Até a 1.0.0-rc.1:
 const char kPrevDefaultText[] =
     "# Catálogos OPDS do cyd-ereader (docs/opds.md).\n"
     "# Uma linha por catálogo:  Nome | URL do feed | modelo de busca (opcional, com {searchTerms})\n"
@@ -36,20 +37,28 @@ const char kPrevDefaultText[] =
     "# Exemplo de calibre no PC da rede local (troque o IP e tire o #):\n"
     "# Calibre | http://192.168.0.10:8080/opds\n";
 
-const char kDefaultText[] =
-    "# Catálogos OPDS do cyd-ereader (docs/opds.md).\n"
-    "# Uma linha por catálogo:  Nome | URL do feed | modelo de busca (opcional, com {searchTerms})\n"
-    "# Linhas começando com # são comentários. Apague este arquivo para voltar aos padrões.\n"
-    "Gutenberg português | https://www.gutenberg.org/ebooks/search.opds/?query=l.pt | "
-    "https://www.gutenberg.org/ebooks/search.opds/?query=l.pt%20{searchTerms}\n"
-    "Gutenberg completo | https://www.gutenberg.org/ebooks.opds/ | "
-    "https://www.gutenberg.org/ebooks/search.opds/?query={searchTerms}\n"
-    "Livros em espanhol | https://www.textos.info/catalogo.atom | "
-    "https://www.textos.info/busqueda.atom?query={searchTerms}\n"
-    "Livros em francês | https://www.ebooksgratuits.com/opds/ | "
-    "https://www.ebooksgratuits.com/opds/feed.php?mode=search&query={searchTerms}\n"
-    "# Exemplo de calibre no PC da rede local (troque o IP e tire o #):\n"
-    "# Calibre | http://192.168.0.10:8080/opds\n";
+#define CYD_CATALOGS_HEAD                                                                         \
+  "# Catálogos OPDS do cyd-ereader (docs/opds.md).\n"                                             \
+  "# Uma linha por catálogo:  Nome | URL do feed | modelo de busca (opcional, com {searchTerms})\n" \
+  "# Linhas começando com # são comentários. Apague este arquivo para voltar aos padrões.\n"      \
+  "Gutenberg português | https://www.gutenberg.org/ebooks/search.opds/?query=l.pt | "              \
+  "https://www.gutenberg.org/ebooks/search.opds/?query=l.pt%20{searchTerms}\n"                    \
+  "Gutenberg completo | https://www.gutenberg.org/ebooks.opds/ | "                                \
+  "https://www.gutenberg.org/ebooks/search.opds/?query={searchTerms}\n"                           \
+  "Livros em espanhol | https://www.textos.info/catalogo.atom | "                                 \
+  "https://www.textos.info/busqueda.atom?query={searchTerms}\n"                                   \
+  "Livros em francês | https://www.ebooksgratuits.com/opds/ | "                                   \
+  "https://www.ebooksgratuits.com/opds/feed.php?mode=search&query={searchTerms}\n"
+#define CYD_CATALOGS_TAIL                                                 \
+  "# Exemplo de calibre no PC da rede local (troque o IP e tire o #):\n" \
+  "# Calibre | http://192.168.0.10:8080/opds\n"
+
+// 1.0.0 (sem o Ebooks-BNR):
+const char kV100DefaultText[] = CYD_CATALOGS_HEAD CYD_CATALOGS_TAIL;
+
+const char kDefaultText[] = CYD_CATALOGS_HEAD
+    "Ebooks-BNR | https://www.ebooks-bnr.com/opds/index.php | "
+    "https://www.ebooks-bnr.com/opds/index.php?page=9&query={searchTerms}\n" CYD_CATALOGS_TAIL;
 
 // Uma linha (sem o \n). Linhas sem "|" são ignoradas em silêncio; com "|" e inválidas contam em skipped.
 void parseLine(const char* line, size_t n, CatalogList& out) {
@@ -192,16 +201,25 @@ Status loadCatalogs(store::FileSystem& fs, CatalogList& out) {
 
 const char* defaultCatalogsText() { return kDefaultText; }
 
-// true se o arquivo do cartão é o padrão antigo sem nenhuma edição.
+// true se o arquivo do cartão é um padrão antigo sem nenhuma edição.
 static bool isPrevDefault(store::FileSystem& fs) {
   auto f = fs.open(kCatalogsPath, store::OpenMode::Read);
   if (!f) return false;
-  static_assert(sizeof kPrevDefaultText <= kMaxLine * 2, "buffer na pilha");
-  char buf[sizeof kPrevDefaultText + 1];
+  static_assert(sizeof kPrevDefaultText <= sizeof kV100DefaultText, "o buffer mede o maior padrão antigo");
+  static_assert(sizeof kV100DefaultText <= kMaxLine * 2, "buffer na pilha");
+  char buf[sizeof kV100DefaultText + 1];
   size_t got = 0;
   for (int32_t r; got < sizeof buf && (r = f->read(reinterpret_cast<uint8_t*>(buf) + got, sizeof buf - got)) > 0;)
     got += static_cast<size_t>(r);
-  return got == sizeof kPrevDefaultText - 1 && std::memcmp(buf, kPrevDefaultText, got) == 0;
+  struct Old {
+    const char* text;
+    size_t len;
+  };
+  static constexpr Old kOld[] = {{kPrevDefaultText, sizeof kPrevDefaultText - 1},
+                                 {kV100DefaultText, sizeof kV100DefaultText - 1}};
+  for (const Old& o : kOld)
+    if (got == o.len && std::memcmp(buf, o.text, got) == 0) return true;
+  return false;
 }
 
 Status writeDefaultCatalogs(store::FileSystem& fs) {

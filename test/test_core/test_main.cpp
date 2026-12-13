@@ -31,9 +31,26 @@ static void test_format_clock() {
   TEST_ASSERT_EQUAL_STRING("", small);
 }
 
+// Validade do certificado (só conferida com a hora do NTP): datas UTC do X.509 contra o epoch.
+static void test_cert_dates() {
+  TEST_ASSERT_EQUAL_INT64(0, epochOf(CertTime{1970, 1, 1, 0, 0, 0}));
+  TEST_ASSERT_EQUAL_INT64(kMinValidEpoch, epochOf(CertTime{2025, 1, 1, 0, 0, 0}));
+  TEST_ASSERT_EQUAL_INT64(951868800LL, epochOf(CertTime{2000, 3, 1, 0, 0, 0}));   // depois de 29/02/2000
+  TEST_ASSERT_EQUAL_INT64(1709251199LL, epochOf(CertTime{2024, 2, 29, 23, 59, 59}));
+  TEST_ASSERT_EQUAL_INT64(4102444800LL, epochOf(CertTime{2100, 1, 1, 0, 0, 0}));  // 2100 não é bissexto
+  const CertTime from{2026, 10, 1, 12, 0, 0}, to{2026, 12, 30, 11, 59, 59};
+  const int64_t a = epochOf(from), b = epochOf(to);
+  TEST_ASSERT_TRUE(certValidAt(from, to, a));
+  TEST_ASSERT_TRUE(certValidAt(from, to, b));
+  TEST_ASSERT_TRUE(certValidAt(from, to, 1797163200LL));  // 13/12/2026 12:00 UTC
+  TEST_ASSERT_FALSE(certValidAt(from, to, a - 1));        // ainda não vale
+  TEST_ASSERT_FALSE(certValidAt(from, to, b + 1));        // vencido
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_time_valid_threshold_is_2025);
   RUN_TEST(test_format_clock);
+  RUN_TEST(test_cert_dates);
   return UNITY_END();
 }
