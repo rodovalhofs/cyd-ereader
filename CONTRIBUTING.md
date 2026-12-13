@@ -22,6 +22,10 @@ pio device monitor -b 115200    # serial monitor
 pio test -e native              # unit tests on your computer
 ```
 
+The first ESP32 build recompiles the Arduino-ESP32 framework with the settings in `custom_sdkconfig`
+(TCP window, TLS buffers) and takes several minutes; later builds reuse it. On Windows, run it from
+PowerShell or cmd: ESP-IDF refuses MSYS/Git Bash shells.
+
 The `native` environment needs a host GCC. On Windows, install [MSYS2](https://www.msys2.org/) and put
 `C:\msys64\mingw64\bin` on your PATH (`tools/test-native.ps1` and `tools/test-native.sh` do this for you).
 
