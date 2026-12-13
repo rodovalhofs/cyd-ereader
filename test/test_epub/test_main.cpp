@@ -251,6 +251,42 @@ void test_images_become_placeholder_blocks() {
   TEST_ASSERT_EQUAL_STRING("[IMG][imagem]\n[P]x", convert(page("<svg><image href=\"c.jpg\"/><title>NAO</title></svg><p>x</p>")).c_str());
 }
 
+// Issue #45: cada <img> com src resolvível vira uma ImageRef (início do bloco no fluxo, chave do caminho
+// resolvido relativo ao capítulo) e a <figcaption> logo depois da imagem é a legenda dela. O fluxo não muda.
+void test_image_refs_resolve_src_and_figcaption() {
+  const std::string xhtml = page(
+      "<p>a</p><figure><img src=\"../imagens/f%C3%A9.png#x\" alt=\"x\"/>\n<figcaption>Legenda <i>um</i></figcaption>"
+      "</figure><p>b <img src=\"http://x/y.png\"/> c</p><div><img src=\"z.gif\"/></div><p>texto</p>"
+      "<figcaption>solta</figcaption><img src=\"../../../fora.png\"/><figure><img src=\"w.jpg\"/><figcaption>"
+      "<img src=\"w.jpg\"/>dentro</figcaption></figure>");
+  const std::string plain = convertRaw(xhtml);
+  ImageRef refs[8] = {};
+  char path[kMaxPath];
+  ChapterConverter& c = W().ws.converter;
+  c.setImages(refs, 8, "OEBPS/texto/", path);
+  const std::string raw = convertRaw(xhtml);
+  c.setImages(nullptr, 0, nullptr, nullptr);
+  TEST_ASSERT_TRUE(plain == raw);  // mesmos bytes: posições salvas continuam valendo
+  TEST_ASSERT_EQUAL_UINT16(4, c.imageCount());  // http: e fora da raiz não entram
+  const size_t img = raw.find("[imagem: x]");
+  TEST_ASSERT_EQUAL_UINT32(img, refs[0].start);
+  const size_t um = raw.find("um");
+  TEST_ASSERT_EQUAL_UINT32(um + 2, refs[0].capEnd);
+  TEST_ASSERT_EQUAL_UINT8(kMarkBlock, static_cast<uint8_t>(raw[um + 2]));  // o bloco seguinte começa ali
+  const char* fe = "OEBPS/imagens/f\xC3\xA9.png";
+  TEST_ASSERT_EQUAL_UINT32(pathHash(fe, std::strlen(fe)), refs[0].key);
+  const char* z = "OEBPS/texto/z.gif";
+  TEST_ASSERT_EQUAL_UINT32(pathHash(z, std::strlen(z)), refs[1].key);
+  TEST_ASSERT_EQUAL_UINT32(0, refs[1].capEnd);  // texto entre a imagem e a figcaption: não é legenda
+  TEST_ASSERT_EQUAL_UINT32(0, refs[2].capEnd);  // outra imagem dentro da legenda: fica texto comum
+  TEST_ASSERT_EQUAL_UINT32(refs[2].key, refs[3].key);
+  // Limite: o que passa de cap fica só no texto "[imagem]".
+  c.setImages(refs, 1, "OEBPS/texto/", path);
+  convertRaw(xhtml);
+  c.setImages(nullptr, 0, nullptr, nullptr);
+  TEST_ASSERT_EQUAL_UINT16(1, c.imageCount());
+}
+
 void test_soft_hyphen_and_nbsp_preserved() {
   TEST_ASSERT_EQUAL_STRING("[P]para\xC2\xADle\xC2\xADle", convert(page("<p>para&shy;le\xC2\xADle</p>")).c_str());
 }
@@ -595,7 +631,7 @@ std::vector<Case> loadManifest() {
 
 void test_corpus_outcomes_match_manifest() {
   auto cases = loadManifest();
-  TEST_ASSERT_EQUAL(60, cases.size());
+  TEST_ASSERT_EQUAL(61, cases.size());
   int abrir = 0, degradado = 0, rejeitar = 0;
   size_t peakFlow = 0;
   for (auto& c : cases) {
@@ -638,7 +674,7 @@ void test_corpus_outcomes_match_manifest() {
            failedChapters, degradedFlags);
   }
   printf("ABRIR %d / DEGRADADO %d / REJEITAR %d; maior fluxo %u bytes\n", abrir, degradado, rejeitar, static_cast<unsigned>(peakFlow));
-  TEST_ASSERT_EQUAL(27, abrir);
+  TEST_ASSERT_EQUAL(28, abrir);
   TEST_ASSERT_EQUAL(20, degradado);
   TEST_ASSERT_EQUAL(13, rejeitar);
 }
@@ -665,6 +701,7 @@ int main() {
   RUN_TEST(test_br_hr_lists_quote);
   RUN_TEST(test_entities_unknown_tags_script_style_table);
   RUN_TEST(test_images_become_placeholder_blocks);
+  RUN_TEST(test_image_refs_resolve_src_and_figcaption);
   RUN_TEST(test_soft_hyphen_and_nbsp_preserved);
   RUN_TEST(test_unclosed_paragraphs_and_truncated_tag);
   RUN_TEST(test_text_outside_blocks_and_mixed_content);

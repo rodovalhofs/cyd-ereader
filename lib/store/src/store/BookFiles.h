@@ -29,6 +29,8 @@ Status saveProgress(FileSystem& fs, BookId id, const BookProgress& p);  // via w
 //   /.cyd/books/<id>/flow/<versão>            flowDirPath
 //   /.cyd/books/<id>/flow/<versão>/chNNNN.flw chapterFlowPath (NNNN = índice no spine, 4+ dígitos)
 //   /.cyd/books/<id>/flow/<versão>/chNNNN.anc chapterAnchorPath (âncoras do sumário no capítulo)
+//   /.cyd/books/<id>/flow/<versão>/chNNNN.img chapterImagesPath (ilustrações do capítulo, issue #45)
+//   /.cyd/books/<id>/img/<chave>.bin          bookImagePath (ilustração extraída do ZIP; chave = hash do caminho)
 //   /.cyd/books/<id>/cover.jpg                bookCoverPath (capa JPEG baseline, para a página da capa)
 constexpr size_t kBookPathMax = 72;
 void bookDirPath(BookId id, char out[kBookPathMax]);
@@ -37,6 +39,9 @@ void bookThumbPath(BookId id, char out[kBookPathMax]);
 void flowDirPath(BookId id, uint32_t flowVersion, char out[kBookPathMax]);
 void chapterFlowPath(BookId id, uint32_t flowVersion, uint16_t chapter, char out[kBookPathMax]);
 void chapterAnchorPath(BookId id, uint32_t flowVersion, uint16_t chapter, char out[kBookPathMax]);
+void chapterImagesPath(BookId id, uint32_t flowVersion, uint16_t chapter, char out[kBookPathMax]);
+void bookImageDirPath(BookId id, char out[kBookPathMax]);
+void bookImagePath(BookId id, uint32_t key, char out[kBookPathMax]);
 void bookCoverPath(BookId id, char out[kBookPathMax]);
 // "<path>.tmp" (cap >= strlen(path) + 5).
 void tempPathOf(const char* path, char* out, size_t cap);

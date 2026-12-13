@@ -83,7 +83,7 @@ class App {
   // Teste remoto (docs/teste-hardware.md §15): tap injeta um toque que passa pelo mesmo caminho do toque
   // real (TapGate -> política de energia -> tela); shot redesenha a tela em faixas e a transmite; put grava
   // um arquivo no cartão com o protocolo em blocos e ACK do OTA.
-  void injectTap(int16_t x, int16_t y);
+  void injectTap(int16_t x, int16_t y, uint32_t holdMs = 0);
   void runShot();
   void drawForCapture(uint8_t band);
   void runPut(const diag::Command& c);
@@ -156,6 +156,10 @@ class App {
   reader::TapGate tapGate_;
   bool swallow_ = false;  // toque que só acordou a tela (RF-48) ou parou a virada automática
   int16_t lastX_ = 0, lastY_ = 0;
+  // Tocar e segurar (issue #45): na leitura, kHoldMs com o dedo parado sobre uma ilustração = tela cheia.
+  static constexpr uint32_t kHoldMs = 600;
+  uint32_t pressMs_ = 0;
+  bool holdTried_ = false;
   // Toque injetado pelo comando "tap": dedo "apoiado" até downUntilMs, depois solto (o TapGate confirma).
   struct InjectedTap {
     bool down = false;     // simulando o dedo na tela

@@ -88,7 +88,9 @@ uint32_t usToMs(uint32_t us) { return (us + 500) / 1000; }
 }  // namespace
 
 ReaderScreen::ReaderScreen(UiContext& ctx)
-    : ctx_(ctx), renderer_(ctx.display, ctx.readingFont), epub_(ctx.sd), toc_(ctx, epub_), marks_(ctx) {}
+    : ctx_(ctx), renderer_(ctx.display, ctx.readingFont), epub_(ctx.sd), toc_(ctx, epub_), marks_(ctx) {
+  renderer_.setOverlay(&ReaderScreen::onPageOverlay, this);
+}
 
 void ReaderScreen::buildParams() {
   const store::Settings& s = ctx_.settings;
@@ -102,6 +104,22 @@ void ReaderScreen::buildParams() {
   params_.indentPx = s.indentPx;
   params_.paragraphGapPx = 0;
   params_.justify = s.justify;
+  if (illus_.any() && src_) illus_.fit(params_, *src_, ctx_.display.gfx());  // caixas dependem dos Params
+}
+
+void ReaderScreen::loadIllustrations() {
+  illus_.load(epub_);
+  if (illus_.any()) illus_.fit(params_, epub_.flow(), ctx_.display.gfx());
+  params_.images = illus_.any() ? &illus_ : nullptr;
+}
+
+void ReaderScreen::onPageOverlay(void* self, const layout::Page& page, uint16_t maxY) {
+  static_cast<ReaderScreen*>(self)->drawIllustrations(page, maxY);
+}
+
+void ReaderScreen::drawIllustrations(const layout::Page& page, uint16_t maxY) {
+  if (!params_.images || !src_) return;
+  illus_.draw(ctx_.display.gfx(), ctx_.sd, epub_.id(), *src_, page, params_, maxY, readingColors(ctx_.settings));
 }
 
 uint32_t ReaderScreen::offset() const { return session_ ? session_->position().offset : 0; }
@@ -354,6 +372,7 @@ Status ReaderScreen::openEpub(const char* path, bool useOffset, reader::Position
   openTimes_.indexUs = epub_.indexUs();
   const epub::BookInfo& info = epub_.info();
   hyph_ = hyphen::LiangHyphenator(hyphen::patternsForLanguage(info.language));  // sem padrões: idioma não suportado
+  epub_.setIllustrations(ctx_.settings.illustrations);
   buildParams();
   noteLayout();
 
@@ -399,6 +418,8 @@ Status ReaderScreen::enterChapter(int ch, int dir, bool atEnd, flow::Offset off,
     if (st == Status::Ok) {
       session_.reset();  // a sessão referencia o fluxo do capítulo que vai ser fechado
       src_ = nullptr;
+      illus_.clear();
+      params_.images = nullptr;
 #if !CYD_PERF_LEGACY
       s_pageText.invalidate();  // outro capítulo: os mesmos deslocamentos são outro texto
 #endif
@@ -406,12 +427,14 @@ Status ReaderScreen::enterChapter(int ch, int dir, bool atEnd, flow::Offset off,
       if (st == Status::IoError) return st;
       if (st == Status::Ok) {
         empty = epub_.chapterEmpty();
+        if (!empty) loadIllustrations();
         // Item só com imagem: no começo do livro é a capa (desenhada inteira no lugar do texto); fora dele, ou
-        // sem cover.jpg, é pulado como um capítulo vazio — nunca "[imagem]" sozinho na página.
+        // sem cover.jpg, é a ilustração (se desenhável) ou é pulado como um capítulo vazio — nunca "[imagem]"
+        // sozinho na página.
         bool cover = false;
         if (!empty && epub_.chapterImageOnly()) {
           cover = ch < 2 && epub_.hasCoverImage();
-          if (!cover) empty = true;
+          if (!cover && !illus_.any()) empty = true;
         }
         if (!empty) {
           src_ = &epub_.flow();
@@ -607,6 +630,9 @@ void ReaderScreen::close() {
   ctx_.nvs.clearBootGuard();
   session_.reset();
   src_ = nullptr;
+  illus_.clear();
+  params_.images = nullptr;
+  fullImage_ = -1;
   flow_.reset();
   file_.reset();
   epub_.close();  // para a tarefa de preparação (nada dela sobrevive ao livro) e libera a memória
@@ -698,14 +724,20 @@ void ReaderScreen::drawCaptureBand(uint8_t k) {
     if (menuOpen_) drawMenu();
     return;
   }
+  if (fullImage_ >= 0) {  // ilustração em tela cheia: idem
+    illus_.drawFull(ctx_.display.gfx(), ctx_.sd, epub_.id(), fullImage_, readingColors(ctx_.settings));
+    return;
+  }
   renderer_.setColors(readingColors(ctx_.settings));
   // A faixa da página vai para o sprite da faixa 0 (o mesmo buffer da captura); o menu, desenhado por
   // gfx() (sprite virtual da captura), cai por cima, recortado na mesma faixa.
   renderer_.drawBand(page, text, *src_, params_, k, ctx_.display.bandSprite(0));
+  drawIllustrations(page, 0xFFFF);  // por gfx(), recortadas na faixa, como o menu
   if (menuOpen_) drawMenu();
 }
 
 void ReaderScreen::closeOverlays() {
+  fullImage_ = -1;
   menuOpen_ = false;
   tocOpen_ = false;
   marksOpen_ = false;
@@ -760,8 +792,19 @@ Status ReaderScreen::benchTurn(bool forward, TurnTimes& out) {
   return st;
 }
 
+bool ReaderScreen::onHold(int16_t x, int16_t y) {
+  if (!session_ || !params_.images || menuOpen_ || tocOpen_ || marksOpen_ || coverPage_ || fullImage_ >= 0)
+    return false;
+  const int k = illus_.hit(session_->page(), params_, x, y);
+  if (k < 0) return false;
+  fullImage_ = int16_t(k);
+  illus_.drawFull(ctx_.display.gfx(), ctx_.sd, epub_.id(), k, readingColors(ctx_.settings));
+  return true;
+}
+
 Nav ReaderScreen::onTap(int16_t x, int16_t y, uint32_t tapMs) {
   if (!session_) return Nav::Library;
+  if (fullImage_ >= 0) return redraw() == Status::Ok ? Nav::None : Nav::CardError;  // qualquer toque volta
   if (menuOpen_ && uint32_t(tapMs - menuOpenedMs_) < kMenuSettleMs) return Nav::None;
   const bool inMenu = tocOpen_ || marksOpen_ || menuOpen_;
   if (inMenu && ctx_.feedback) ctx_.feedback->cue(feedback::Cue::Tap);  // na página, quem avisa é a virada
@@ -863,6 +906,23 @@ Status ReaderScreen::applySettings() {
   const bool same = layoutSig_.px == s.fontPx && layoutSig_.margin == s.marginPx &&
                     layoutSig_.spacing == s.lineSpacingPct && layoutSig_.indent == s.indentPx &&
                     layoutSig_.justify == s.justify && strcmp(layoutSig_.font, ctx_.readingFont.path()) == 0;
+  if (kind_ == Kind::Epub && s.illustrations != epub_.illustrations()) {
+    // Ilustrações ligadas/desligadas: reabre o capítulo na mesma posição (o fluxo e os deslocamentos são os
+    // mesmos). Ligadas, o capítulo pode ser reconvertido para extrair as imagens: nada aberto nele antes.
+    const reader::Position p = curPos();
+    epub_.setIllustrations(s.illustrations);
+    closeOverlays();
+    session_.reset();
+    src_ = nullptr;
+    illus_.clear();
+    params_.images = nullptr;
+    epub_.closeChapter();
+    buildParams();
+    noteLayout();
+    Status st = enterChapter(p.chapter, +1, false, p.offset, nullptr);
+    if (st == Status::End) st = enterChapter(p.chapter, -1, true, 0, nullptr);  // era só a ilustração, agora vazio
+    return showJump(st);
+  }
   return same ? redraw() : relayout();
 }
 
@@ -1085,7 +1145,8 @@ void ReaderScreen::tick(uint32_t nowMs, bool idle) {
     saveProgressNow();
     return;  // uma tarefa de cartão por laço
   }
-  if (noticeUntilMs_ && idle && int32_t(nowMs - noticeUntilMs_) >= 0 && !menuOpen_ && !tocOpen_ && !marksOpen_) {
+  if (noticeUntilMs_ && idle && int32_t(nowMs - noticeUntilMs_) >= 0 && !menuOpen_ && !tocOpen_ && !marksOpen_ &&
+      fullImage_ < 0) {
     noticeUntilMs_ = 0;  // apaga o aviso: redesenha só a faixa de cima
     const layout::PageText* text = nullptr;
 #if !CYD_PERF_LEGACY

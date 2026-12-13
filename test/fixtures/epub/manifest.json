@@ -618,6 +618,17 @@
       "sha256": "e345e83d066da5543d62e8487d5ecc45ce6ca2a73662811f8ad6200d7934823e"
     },
     {
+      "arquivo": "v25_ilustracoes_no_texto.epub",
+      "categoria": "ABRIR",
+      "testa": "Ilustrações no texto (issue #45), capítulo em subpasta com src relativo (../imagens/): JPEG largo com <figcaption>, JPEG pequeno no meio do parágrafo, JPEG mais alto que a página, PNG com <figcaption>, GIF, SVG, imagem ausente do ZIP, JPEG que declara 20000x20000 e JPEG truncado; a mesma imagem duas vezes.",
+      "esperado": "Abre; com Ilustrações: sim, JPEG e PNG aparecem na largura do texto (a pequena no máximo 2x; a alta reduzida até caber) com a legenda embaixo; GIF, SVG, ausente e gigante ficam \"[imagem: …]\"; a truncada vira um quadro com a legenda; nada trava. Com Ilustrações: não, igual à versão 1.0.0.",
+      "ideal": "",
+      "mensagem": "",
+      "texto_proibido": "",
+      "bytes": 25845,
+      "sha256": "457a7171c383f15e0e65511f08b651d3f3ed543025f13d9e9a0b11b10459baf3"
+    },
+    {
       "arquivo": "d16_nav_quebrado.epub",
       "categoria": "DEGRADADO",
       "testa": "EPUB 3 cujo nav.xhtml tem XML quebrado e links para arquivos inexistentes (sem NCX).",

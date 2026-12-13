@@ -25,7 +25,6 @@ constexpr size_t kMaxLanguage = 16;
 constexpr size_t kMaxTocTitle = 96;
 constexpr uint16_t kMaxSpine = 1024;  // itens além disso: ignorados (kWarnSpineTruncated)
 constexpr uint16_t kMaxToc = 2048;
-constexpr size_t kMaxPath = 256;      // caminho dentro do ZIP (zip::kMaxName)
 
 enum class Problem : uint8_t {
   None,
@@ -99,12 +98,29 @@ struct AnchorScratch {
   uint16_t n = 0;
 };
 
+// Ilustrações do capítulo em conversão (issue #45; só durante buildChapter com ilustrações).
+constexpr uint16_t kMaxImages = 64;  // por capítulo; as demais ficam no texto "[imagem: alt]"
+struct ImageScratch {
+  ImageRef refs[kMaxImages];
+  zip::Entry entry[kMaxImages];
+  uint16_t w[kMaxImages], h[kMaxImages], ms[kMaxImages];
+  uint8_t fmt[kMaxImages];  // ImageFormat (BookCache.h)
+  uint8_t found[kMaxImages / 8];
+  char dir[kMaxPath];   // diretório do capítulo no ZIP (base dos src)
+  char path[kMaxPath];  // rascunho do resolveHref
+};
+
 struct Workspace {
   inflate::Inflater inflater;
   zip::Archive zip;
   xml::Tokenizer xml;
   ChapterConverter converter;
-  IndexScratch index;  // não divide memória com o conversor (union com objeto polimórfico = risco por ~1 KB)
+  // Indexar e converter com ilustrações nunca acontecem juntos. Não divide memória com o conversor (union com
+  // objeto polimórfico = risco por ~1 KB). O inicializador de `index` é o que permite o zip::Entry na union.
+  union {
+    IndexScratch index{};
+    ImageScratch images;
+  };
   AnchorScratch anchors;
 };
 
@@ -133,8 +149,10 @@ struct ChapterResult {
   uint32_t flowBytes;  // tamanho do arquivo de fluxo
 };
 // Converte um capítulo. flowOut: aberto para escrita na posição 0 (o chamador grava em .tmp e renomeia).
+// images: anota as ilustrações em ws.images.refs (src relativo a ws.images.dir); imageCount() no conversor.
 ChapterResult convertChapter(store::File& epub, const SpineItem& item, store::File& flowOut, Workspace& ws,
-                             const inflate::Window& win, const zip::Limits& lim = zip::Limits());
+                             const inflate::Window& win, const zip::Limits& lim = zip::Limits(),
+                             bool images = false);
 
 // Entrega os bytes da imagem de capa ao sink (decodificar JPEG/PNG é do chamador). NotFound sem capa;
 // Corrupt/Unsupported/IoError conforme o zip. Limite: 2 MB.

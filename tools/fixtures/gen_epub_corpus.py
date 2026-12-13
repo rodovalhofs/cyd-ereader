@@ -1133,6 +1133,44 @@ def _():
     return b.zip()
 
 
+@case("v25_ilustracoes_no_texto.epub", ABRIR,
+      "Ilustrações no texto (issue #45), capítulo em subpasta com src relativo (../imagens/): JPEG largo com "
+      "<figcaption>, JPEG pequeno no meio do parágrafo, JPEG mais alto que a página, PNG com <figcaption>, GIF, "
+      "SVG, imagem ausente do ZIP, JPEG que declara 20000x20000 e JPEG truncado; a mesma imagem duas vezes.",
+      "Abre; com Ilustrações: sim, JPEG e PNG aparecem na largura do texto (a pequena no máximo 2x; a alta "
+      "reduzida até caber) com a legenda embaixo; GIF, SVG, ausente e gigante ficam \"[imagem: …]\"; a truncada "
+      "vira um quadro com a legenda; nada trava. Com Ilustrações: não, igual à versão 1.0.0.")
+def _():
+    gif = (b"GIF89a\x01\x00\x01\x00\x80\x00\x00\xff\xff\xff\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00"
+           b"\x00\x02\x02D\x01\x00;")
+    svg = b'<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><circle cx="20" cy="20" r="18"/></svg>'
+    imgs = [("farol.jpg", "image/jpeg", make_jpeg(160, 96)), ("gaivota.jpg", "image/jpeg", make_jpeg(32, 24)),
+            ("torre.jpg", "image/jpeg", make_jpeg(64, 400)), ("mapa.png", "image/png", make_png(120, 80)),
+            ("anim.gif", "image/gif", gif), ("figura.svg", "image/svg+xml", svg),
+            ("enorme.jpg", "image/jpeg", make_jpeg(16, 16, declared_w=20000, declared_h=20000)),
+            ("quebrada.jpg", "image/jpeg", make_jpeg(64, 64)[:200])]
+    extra = [(Item(f"img{k}", f"imagens/{n}", m), d) for k, (n, m, d) in enumerate(imgs)]
+    b = Book(version=3, chapters=2, chapter_names=["texto/ilustrado.xhtml", "texto/fim.xhtml"], extra_items=extra)
+    p = [esc(x) for x in PARAGRAPHS]
+    body = "\n".join([
+        "<h1>Capítulo 1</h1>", f"<p>{p[0]}</p>",
+        '<figure><img src="../imagens/farol.jpg" alt="O farol"/>'
+        "<figcaption>O farol da ilha do Mel, desenhado à mão.</figcaption></figure>",
+        f'<p>Uma gaivota <img src="../imagens/gaivota.jpg" alt="gaivota"/> pousou no parapeito. {p[1]}</p>',
+        f"<p>{p[2]}</p>", '<div><img src="../imagens/torre.jpg" alt="A torre, mais alta que a página"/></div>',
+        f"<p>{p[3]}</p>",
+        '<figure><img src="../imagens/mapa.png" alt="mapa"/><figcaption>Mapa da ilha (PNG).</figcaption></figure>',
+        '<p><img src="../imagens/anim.gif" alt="GIF animado"/></p>',
+        '<p><img src="../imagens/figura.svg" alt="Figura SVG"/></p>',
+        '<p><img src="../imagens/nao-existe.jpg" alt="Imagem que falta no ZIP"/></p>',
+        '<p><img src="../imagens/enorme.jpg" alt="JPEG de 20000 px"/></p>',
+        '<p><img src="../imagens/quebrada.jpg" alt="JPEG truncado"/></p>',
+        f"<p>{p[4]}</p>", '<p><img src="../imagens/gaivota.jpg" alt="a mesma gaivota"/></p>', f"<p>{p[5]}</p>",
+    ])
+    b.put(f"{b.prefix}texto/ilustrado.xhtml", xhtml("Capítulo 1", body).encode())
+    return b.zip()
+
+
 @case("d16_nav_quebrado.epub", DEGRADADO,
       "EPUB 3 cujo nav.xhtml tem XML quebrado e links para arquivos inexistentes (sem NCX).",
       "Abre; sumário cai para a lista de itens do spine (RF-17).")

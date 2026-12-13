@@ -122,8 +122,15 @@ static void test_tap_command() {
   TEST_ASSERT_FALSE(parseCommand("tap 240 10", c));  // fora da tela
   TEST_ASSERT_FALSE(parseCommand("tap 10 320", c));
   TEST_ASSERT_FALSE(parseCommand("tap 10", c));
-  TEST_ASSERT_FALSE(parseCommand("tap 10 20 30", c));
+  TEST_ASSERT_FALSE(parseCommand("tap 10 20 30 40", c));
   TEST_ASSERT_FALSE(parseCommand("tap -1 20", c));
+  // Tempo com o dedo na tela (tocar e segurar): opcional, 1..5000 ms; sem ele, toque curto.
+  TEST_ASSERT_TRUE(parseCommand("tap 120 300", c));
+  TEST_ASSERT_EQUAL_UINT32(0, c.holdMs);
+  TEST_ASSERT_TRUE(parseCommand("tap 10 20 800", c));
+  TEST_ASSERT_EQUAL_UINT32(800, c.holdMs);
+  TEST_ASSERT_FALSE(parseCommand("tap 10 20 0", c));
+  TEST_ASSERT_FALSE(parseCommand("tap 10 20 5001", c));
 }
 
 static void test_shot_ldr_and_font_commands() {

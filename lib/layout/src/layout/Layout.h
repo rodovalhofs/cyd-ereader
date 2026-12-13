@@ -6,12 +6,33 @@
 #include "layout/Hyphenator.h"
 
 namespace cyd::layout {
+// Ilustração no texto (issue #45): o bloco de imagem desenhável vira UMA linha da altura da imagem + legenda.
+struct ImageBox {
+  uint16_t w, h;        // tamanho desenhado da unidade (h já inclui a legenda)
+  flow::Offset capEnd;  // fim da <figcaption> absorvida pela unidade (marcador do bloco seguinte) ou 0
+};
+class ImageSizer {
+ public:
+  virtual ~ImageSizer() = default;
+  // Unidade cujo bloco de imagem tem o 1º caractere em `start`; false = fica o texto "[imagem: alt]".
+  virtual bool boxAt(flow::Offset start, ImageBox& out) const = 0;
+  // Início de bloco dentro de uma legenda absorvida -> início da imagem dona; fora delas, o próprio.
+  virtual flow::Offset ownerOf(flow::Offset blockStart) const = 0;
+};
+// Tamanho desenhado: a largura do texto (maxW), sem passar de 2x o natural, proporção mantida; se fica mais
+// alta que maxH, reduz até caber. {0, 0} se não há o que desenhar.
+struct ImageFit {
+  uint16_t w, h;
+};
+ImageFit fitImage(uint16_t natW, uint16_t natH, uint16_t maxW, uint16_t maxH);
+
 struct Params {
   uint16_t width, height;  // área da página em px (240x320 em retrato)
   uint16_t marginL, marginR, marginT, marginB;  // sem rodapé (0.4.0: o percentual fica no menu de leitura)
   uint8_t lineSpacingPct;  // 100 = lineHeight da fonte
   uint16_t indentPx, paragraphGapPx;
   bool justify;
+  const ImageSizer* images = nullptr;  // ilustrações ligadas e capítulo com imagens desenháveis
 };
 // Contrato da linha (para o PageRenderer):
 // - `start` = deslocamento do 1º item desenhável da linha (normalizado: espaços do começo e linhas em
@@ -31,6 +52,8 @@ struct Params {
 // - `y` = topo da linha (a linha ocupa [y, y + lineHeight)); linhas seguintes andam
 //   lineHeight*lineSpacingPct/100, mais gapBefore(...) antes de uma linha que abre bloco (nunca na 1ª da
 //   página). Uma linha cabe se y + lineHeight <= height - marginB (a 1ª sempre entra).
+// - Ilustração (height > 0): a linha é o bloco de imagem inteiro (e a legenda absorvida); ocupa [y, y + height),
+//   a seguinte anda height em vez do avanço de texto; `width` = largura desenhada; nada de glifos.
 struct Line {
   flow::Offset start, end;
   uint16_t y, width;
@@ -38,6 +61,7 @@ struct Line {
   bool firstOfBlock, lastOfBlock, hyphenated;
   flow::BlockKind block = flow::BlockKind::Paragraph;  // tipo do bloco (do 1º item da linha)
   bool continuation = false;  // linha que abre um bloco de continuação (sem recuo nem espaço antes)
+  uint16_t height = 0;        // > 0: ilustração (issue #45)
 };
 
 // Área horizontal de uma linha conforme o tipo do bloco (fase 2c): citação com recuo dos dois lados, item de

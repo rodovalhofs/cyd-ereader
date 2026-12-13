@@ -30,7 +30,8 @@ every book.
 - **EPUB 2 and 3** (without DRM): headings, quotes, lists, bold and italic, a table of contents to jump
   between chapters, and progress for the whole book. The first time you open a book it is prepared once
   (a few seconds, with a progress bar); after that it opens instantly. The library shows the title, author
-  and cover of EPUBs you have opened.
+  and cover of EPUBs you have opened. Illustrations (JPEG and PNG, since 1.1.0) are shown in the text at the
+  width of the page, with their caption; touch and hold one to see it full screen.
 - **TXT in UTF-8 and Windows-1252**, detected automatically.
 - **Portuguese hyphenation** (Liang patterns from hyph-pt) for EPUBs in Portuguese and for TXT files.
 - **Comfortable typography.** Literata for reading in five sizes (13 to 22 px) and Noto Sans for menus,

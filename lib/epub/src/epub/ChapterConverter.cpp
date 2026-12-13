@@ -8,7 +8,7 @@ namespace cyd::epub {
 namespace {
 enum Tag : uint8_t {
   kOther, kP, kBlock, kH1, kH2, kH3, kH4, kH5, kH6, kQuote, kLi, kUl, kOl, kTr, kTd, kPre,
-  kBold, kItalic, kSkip, kSvg,
+  kBold, kItalic, kSkip, kSvg, kFigcap,
   // vazios (não entram na pilha)
   kBr, kHr, kImg, kVoid,
 };
@@ -19,7 +19,7 @@ struct TagName {
 constexpr TagName kTags[] = {
     {"p", kP},         {"div", kBlock},     {"section", kBlock},  {"article", kBlock},   {"aside", kBlock},
     {"header", kBlock}, {"footer", kBlock}, {"nav", kBlock},      {"main", kBlock},      {"figure", kBlock},
-    {"figcaption", kBlock}, {"address", kBlock}, {"center", kBlock}, {"dl", kBlock},     {"dt", kBlock},
+    {"figcaption", kFigcap}, {"address", kBlock}, {"center", kBlock}, {"dl", kBlock},     {"dt", kBlock},
     {"dd", kBlock},    {"caption", kBlock}, {"table", kBlock},    {"thead", kBlock},     {"tbody", kBlock},
     {"tfoot", kBlock}, {"form", kBlock},    {"fieldset", kBlock}, {"legend", kBlock},    {"details", kBlock},
     {"summary", kBlock}, {"hgroup", kBlock}, {"body", kBlock},    {"html", kBlock},      {"h1", kH1},
@@ -48,7 +48,7 @@ Tag classify(const char* name) {
 }
 bool isBlockTag(Tag t) {
   return t == kP || t == kBlock || (t >= kH1 && t <= kH6) || t == kQuote || t == kLi || t == kUl || t == kOl ||
-         t == kTr || t == kPre || t == kSvg;
+         t == kTr || t == kPre || t == kSvg || t == kFigcap;
 }
 uint8_t tagStyle(Tag t) { return t == kBold ? kStyleBold : t == kItalic ? kStyleItalic : 0; }
 
@@ -123,6 +123,9 @@ bool ChapterConverter::begin(store::File& out, xml::Tokenizer& xml, uint32_t sou
   headLen_ = 0;
   textChars_ = 0;
   prevHeading_ = blockCont_ = sawImage_ = false;
+  imgN_ = 0;
+  imgOpen_ = false;
+  capDepth_ = 0;
   FlowHeader h;
   h.version = kFlowVersion;
   h.sourceCrc = sourceCrc;
@@ -210,6 +213,8 @@ Status ChapterConverter::finish(uint16_t extraFlags) {
   flags_ |= extraFlags;
   breakBlock();
   flushOut();
+  if (capDepth_) imgs_[imgN_ - 1].capEnd = static_cast<uint32_t>(kFlowHeaderSize + body_);  // sem </figcaption>
+  capDepth_ = 0;
   if (textChars_ == 0 && sawImage_) flags_ |= kFlagImageOnly;
   if (anchorsPending_) {  // âncora depois do último texto: sem destino (o salto vai ao início do capítulo)
     for (uint16_t i = 0; i < anchorN_; ++i)
@@ -301,6 +306,8 @@ void ChapterConverter::openBlock(bool continuation) {
 
 void ChapterConverter::placeholder(BlockType t, const char* alt, size_t altLen) {
   const bool wasOpen = blockOpen_;
+  imgOpen_ = false;
+  capDepth_ = 0;  // imagem ou régua dentro da legenda: ela fica como texto comum
   breakBlock();
   putByte(kMarkBlock);
   putByte(static_cast<uint8_t>(0x40 | static_cast<uint8_t>(t)));
@@ -387,6 +394,10 @@ void ChapterConverter::popTo(int idx) {
     if (f.tag == kSkip || f.tag == kSvg) --skip_;
     else if (isBlockTag(static_cast<Tag>(f.tag))) block = true;
     if (f.tag == kLi) listPrefix_ = false;
+    if (capDepth_ && depth_ + 1u == capDepth_) {  // fim da legenda: o que vier depois é o bloco seguinte
+      imgs_[imgN_ - 1].capEnd = static_cast<uint32_t>(kFlowHeaderSize + body_);
+      capDepth_ = 0;
+    }
   }
   if (block && !skip_) breakBlock();
   recache();
@@ -416,6 +427,13 @@ void ChapterConverter::resolveAnchors(uint32_t at) {
   }
 }
 
+void ChapterConverter::noteImage(const xml::Attr* src, uint32_t start) {
+  if (!imgs_ || !src || src->truncated || imgN_ >= imgCap_ || !resolveHref(imgDir_, src->value, imgPath_)) return;
+  imgs_[imgN_++] = ImageRef{start, 0, pathHash(imgPath_, std::strlen(imgPath_))};
+  imgOpen_ = true;
+  imgText_ = textChars_;
+}
+
 // ----------------------------------------------- eventos XML ---------------------------------------------
 void ChapterConverter::startElement(const char* name, const xml::Attr* attrs, size_t count) {
   flushCarry();
@@ -429,7 +447,9 @@ void ChapterConverter::startElement(const char* name, const xml::Attr* attrs, si
       placeholder(BlockType::Rule, nullptr, 0);
     } else if (t == kImg) {
       const xml::Attr* alt = findAttr(attrs, count, "alt");
+      const uint32_t start = static_cast<uint32_t>(kFlowHeaderSize + body_ + 2);  // depois do 0x1E K
       placeholder(BlockType::Image, alt ? alt->value : "", alt ? alt->valueLen : 0);
+      noteImage(findAttr(attrs, count, "src"), start);
     }
     return;
   }
@@ -450,6 +470,9 @@ void ChapterConverter::startElement(const char* name, const xml::Attr* attrs, si
         }
         if (stack_[i].tag == kUl) break;
       }
+    } else if (t == kFigcap && imgOpen_ && textChars_ == imgText_ && depth_ < kMaxDepth) {
+      capDepth_ = static_cast<uint8_t>(depth_ + 1);  // legenda logo depois da imagem
+      imgOpen_ = false;
     } else if (t == kTd && blockOpen_) {
       pendingSpace_ = true;
     } else if (t == kSvg) {

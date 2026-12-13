@@ -31,7 +31,8 @@ cada livro.
 - **EPUB 2 e 3** (sem DRM): títulos, citações, listas, negrito e itálico, sumário para saltar entre
   capítulos e progresso do livro inteiro. Na primeira abertura o livro é preparado uma vez (alguns
   segundos, com barra de progresso); depois abre na hora. A biblioteca mostra o título, o autor e a capa
-  dos EPUBs já abertos.
+  dos EPUBs já abertos. As ilustrações (JPEG e PNG, desde a 1.1.0) aparecem no texto na largura da página,
+  com a legenda; segure o dedo numa delas para vê-la em tela cheia.
 - **TXT em UTF-8 e Windows-1252**, com detecção automática.
 - **Hifenização em português** (padrões de Liang do hyph-pt) nos EPUBs em português e nos TXT.
 - **Tipografia confortável.** Literata na leitura em cinco tamanhos (13 a 22 px) e Noto Sans nos menus,

@@ -120,7 +120,7 @@ Status buildPageText(flow::FlowSource& f, const font::FontMetrics& fm, const Par
       cur = LineCursor(fm, p, page.lines[li]);
     }
     if (li == page.count) break;
-    if (it.kind != flow::ItemKind::Char || it.offset < page.lines[li].start) continue;
+    if (it.kind != flow::ItemKind::Char || it.offset < page.lines[li].start || page.lines[li].height) continue;
     uint16_t g;
     int32_t gx;
     uint8_t sty;
@@ -164,7 +164,7 @@ Status drawBand(const Page& page, const PageText* text, flow::FlowSource& f, con
   const bool cached = text && text->matches(page);
   for (uint8_t i = 0; i < page.count; ++i) {
     const Line& line = page.lines[i];
-    if (!crosses(line, lh, y0, bandH)) continue;
+    if (line.height || !crosses(line, lh, y0, bandH)) continue;  // ilustração: desenhada por quem tem a imagem
     if (cached && text->lines[i].complete) {
       const LineText& lt = text->lines[i];
       const int16_t y = int16_t(int32_t(line.y) - y0);

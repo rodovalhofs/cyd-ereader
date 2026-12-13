@@ -49,6 +49,8 @@ struct InflateWindow {
   ~InflateWindow() { release(); }
 };
 
+uint32_t clockMs() { return millis(); }
+
 // ---- tarefa de preparação de capítulo (núcleo 0) ---------------------------------------------------------
 class ChapterWorker {
  public:
@@ -64,11 +66,12 @@ class ChapterWorker {
     return busy() && jobId_ == id && jobChapter_ == ch;
   }
   // Agenda um capítulo (só com a tarefa ociosa).
-  bool submit(hal::SdFileSystem& sd, store::BookId id, const char* path, uint16_t ch) {
+  bool submit(hal::SdFileSystem& sd, store::BookId id, const char* path, uint16_t ch, bool images) {
     if (busy() || !ensureStarted()) return false;
     sd_ = &sd;
     jobId_ = id;
     jobChapter_ = ch;
+    jobImages_ = images;
     strlcpy(path_, path, sizeof path_);
     cancel_.store(false);
     state_.store(kPending);
@@ -113,7 +116,7 @@ class ChapterWorker {
     epub::Workspace* ws = workspace();
     epub::SpineItem item;
     if (!ws || epub::spineItemOf(*sd_, jobId_, jobChapter_, item) != Status::Ok) return;
-    if (epub::chapterReady(*sd_, jobId_, jobChapter_, item)) return;
+    if (epub::chapterReady(*sd_, jobId_, jobChapter_, item, jobImages_)) return;
     std::unique_ptr<store::File> f = sd_->open(path_, store::OpenMode::Read);
     if (!f) return;
     InflateWindow win;
@@ -124,7 +127,8 @@ class ChapterWorker {
     }
     lastYieldMs_ = millis();
     epub::HookedFile hf(*f, &ChapterWorker::hook, this);
-    const epub::ChapterResult r = epub::buildChapter(*sd_, jobId_, hf, jobChapter_, item, *ws, win.w);
+    const epub::ChapterResult r =
+        epub::buildChapter(*sd_, jobId_, hf, jobChapter_, item, *ws, win.w, jobImages_, &clockMs);
     rep_ = Report{jobChapter_, r.status, millis() - t0, uint32_t(uxTaskGetStackHighWaterMark(nullptr)), false};
     report_.store(true);
   }
@@ -155,6 +159,7 @@ class ChapterWorker {
   hal::SdFileSystem* sd_ = nullptr;
   store::BookId jobId_ = 0;
   uint16_t jobChapter_ = 0;
+  bool jobImages_ = false;
   uint32_t lastYieldMs_ = 0;
   char path_[EpubBook::kPathMax] = {0};
 };
@@ -349,7 +354,7 @@ Status EpubBook::prepare(uint16_t i, epub::ChapterIssue& issue, ProgressFn fn, v
   epub::SpineItem item;
   Status st = epub::spineItemOf(sd_, id_, i, item);
   if (st != Status::Ok) return st == Status::IoError ? st : Status::Corrupt;
-  if (epub::chapterReady(sd_, id_, i, item)) return Status::Ok;
+  if (epub::chapterReady(sd_, id_, i, item, images_)) return Status::Ok;
 
   const uint32_t t0 = micros();
   epub::Workspace* ws = workspace();
@@ -361,12 +366,16 @@ Status EpubBook::prepare(uint16_t i, epub::ChapterIssue& issue, ProgressFn fn, v
   if (fn) fn(ctx, str::kPreparingChapter, 0);
   FgProgress prog{fn, ctx, item.entry.localOffset, item.entry.compressedSize, millis(), 0};
   epub::HookedFile hf(*f, &fgHook, &prog);
-  const epub::ChapterResult r = epub::buildChapter(sd_, id_, hf, i, item, *ws, win.w);
+  const epub::ChapterResult r = epub::buildChapter(sd_, id_, hf, i, item, *ws, win.w, images_, &clockMs);
   if (convUs) *convUs = micros() - t0;
   issue = r.issue;
   if (r.status != Status::Ok) log_w("capitulo %u indisponivel: status=%u motivo=%u", unsigned(i), unsigned(r.status),
                                    unsigned(r.issue));
   return r.status;
+}
+
+Status EpubBook::chapterImages(epub::ChapterImage* out, uint16_t cap, uint16_t& n) {
+  return epub::loadImages(sd_, id_, cur_, out, cap, n);
 }
 
 Status EpubBook::switchTo(uint16_t i) {
@@ -406,12 +415,12 @@ void EpubBook::prefetchTick() {
   if (!open_ || !flow_ || s_worker.busy()) return;
   if (!nextQueued_) {
     nextQueued_ = true;
-    if (cur_ + 1 < info_.spineCount) s_worker.submit(sd_, id_, path_, uint16_t(cur_ + 1));
+    if (cur_ + 1 < info_.spineCount) s_worker.submit(sd_, id_, path_, uint16_t(cur_ + 1), images_);
     return;
   }
   if (!prevQueued_) {
     prevQueued_ = true;
-    if (cur_ > 0) s_worker.submit(sd_, id_, path_, uint16_t(cur_ - 1));
+    if (cur_ > 0) s_worker.submit(sd_, id_, path_, uint16_t(cur_ - 1), images_);
   }
 }
 

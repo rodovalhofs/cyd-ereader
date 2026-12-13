@@ -60,7 +60,12 @@ constexpr int16_t kMarginY = kTop + 106;
 constexpr int16_t kSpacingY = kTop + 150;
 constexpr int16_t kJustifyY = kTop + 194;
 Rect colorRect(uint8_t i) { return Rect{int16_t(8 + i * 57), kColorsY, 53, 40}; }
-constexpr Rect kJustifyToggle{176, kJustifyY + 6, 52, 28};
+// Justificar e Ilustrações dividem a última linha (uma 6ª linha de 40 px não cabe acima do rodapé): cada uma
+// com rótulo na fonte pequena e chave menor; o toque na metade esquerda/direita troca a respectiva.
+constexpr Rect kJustifyToggle{66, kJustifyY + 7, 42, 26};
+constexpr Rect kIllusToggle{186, kJustifyY + 7, 42, 26};
+constexpr int16_t kIllusLabelX = 118;
+constexpr int16_t kHalfX = 113;
 // Margens e entrelinha: 3 níveis cada (fase 5, store/LayoutLevels.h); mudar repagina pela âncora ao voltar.
 
 // Aparência: 7 temas em 2 colunas, prévia embaixo.
@@ -452,8 +457,15 @@ void SettingsScreen::drawReadingRow(int16_t y) {
     stepperRow(g, str::kLblSpacing, str::kSpacingNames[store::nearestLevel(kSpacingLevels, s.lineSpacingPct)], y,
                s.lineSpacingPct > kSpacingLevels[0], s.lineSpacingPct < kSpacingLevels[kLayoutLevels - 1]);
   } else {
-    label(g, str::kLblJustify, kJustifyY, 40, 150);
+    g.fillRect(0, kJustifyY, kScreenW, 40, pal().bg);
+    useUiFont(g, pal().fg, pal().bg);
+    g.setFont(uiFontSmall());
+    g.setTextDatum(lgfx::textdatum_t::middle_left);
+    g.drawString(str::kLblJustify, 12, kJustifyY + 20);
+    g.drawString(str::kLblIllustrations, kIllusLabelX, kJustifyY + 20);
+    g.setTextDatum(lgfx::textdatum_t::top_left);
     drawToggle(g, kJustifyToggle, s.justify, pal().bg);
+    drawToggle(g, kIllusToggle, s.illustrations, pal().bg);
   }
   useUiFont(g);
 }
@@ -487,7 +499,8 @@ Nav SettingsScreen::tapReading(int16_t x, int16_t y) {
     s.lineSpacingPct =
         store::stepLevel(store::kSpacingLevels, s.lineSpacingPct, plusRect(kSpacingY).contains(x, y) ? +1 : -1);
   } else if (y >= kJustifyY && y < kJustifyY + 40) {
-    s.justify = !s.justify;
+    if (x < kHalfX) s.justify = !s.justify;
+    else s.illustrations = !s.illustrations;
   } else {
     return Nav::None;
   }

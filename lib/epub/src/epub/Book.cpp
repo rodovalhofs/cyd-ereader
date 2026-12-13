@@ -120,6 +120,8 @@ int hexVal(char c) {
   return -1;
 }
 
+}  // namespace
+
 // Resolve href (relativo a baseDir, que termina em '/' ou é vazio) para um caminho no ZIP: tira #fragmento e
 // ?consulta, decodifica %XX, normaliza "." e "..". false: esquema (http:, data:...), escapa da raiz, vazio, longo
 // demais ou nome inseguro.
@@ -180,6 +182,9 @@ void dirOf(const char* path, char out[kMaxPath]) {
   std::memcpy(out, path, n);
   out[n] = '\0';
 }
+uint32_t pathHash(const char* s, size_t n) { return fnv1a(s, n); }
+
+namespace {
 
 // Acumula texto num buffer: espaços colapsados, sem espaço nas pontas, corte numa fronteira de code point.
 struct TextAcc {
@@ -810,13 +815,15 @@ Status BookIndex::forEachToc(bool (*visit)(const TocEntry&, void*), void* ctx) {
 
 // --------------------------------------------------------------------------------------------------------
 ChapterResult convertChapter(store::File& epub, const SpineItem& item, store::File& flowOut, Workspace& ws,
-                             const inflate::Window& win, const zip::Limits& lim) {
+                             const inflate::Window& win, const zip::Limits& lim, bool images) {
   const zip::Entry& e = item.entry;
   if (!item.present) return {Status::NotFound, ChapterIssue::Missing, 0, 0};
   if (e.encrypted()) return {Status::Unsupported, ChapterIssue::Encrypted, 0, 0};
   if (e.method != 0 && e.method != 8) return {Status::Unsupported, ChapterIssue::UnsupportedMethod, 0, 0};
   if (e.uncompressedSize > lim.maxOutput) return {Status::Unsupported, ChapterIssue::TooLarge, 0, 0};
   ws.converter.setAnchors(ws.anchors.want, ws.anchors.off, ws.anchors.n);
+  if (images) ws.converter.setImages(ws.images.refs, kMaxImages, ws.images.dir, ws.images.path);
+  else ws.converter.setImages(nullptr, 0, nullptr, nullptr);
   if (!ws.converter.begin(flowOut, ws.xml, e.crc32)) return {Status::IoError, ChapterIssue::Io, 0, 0};
   const zip::ExtractResult r = zip::extract(epub, e, ws.inflater, win, ws.converter, lim);
   uint16_t extra = 0;

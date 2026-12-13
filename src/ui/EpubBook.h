@@ -19,6 +19,7 @@
 
 #include "core/Status.h"
 #include "epub/Book.h"
+#include "epub/BookCache.h"
 #include "epub/EpubFlow.h"
 #include "store/BookId.h"
 #include "store/FileSystem.h"
@@ -62,6 +63,10 @@ class EpubBook {
   // Troca o capítulo corrente pelo i (preparado). Falha (IoError/Corrupt): nenhum capítulo fica aberto.
   Status switchTo(uint16_t i);
   bool hasChapter() const { return flow_.has_value(); }
+  void closeChapter() {  // antes de reconverter o capítulo aberto (o .flw é trocado no cartão)
+    flow_.reset();
+    file_.reset();
+  }
   // O capítulo corrente só tem imagem (ex.: a página da capa; kFlagImageOnly).
   bool chapterImageOnly() const;
   bool hasCoverImage();  // cover.jpg no cache (capa JPEG baseline, gerada com a miniatura)
@@ -87,6 +92,13 @@ class EpubBook {
   // Sumário (RF-17): entradas do NCX/nav; com tocCount == 0 o chamador lista o spine.
   Status forEachToc(bool (*visit)(const epub::TocEntry&, void*), void* ctx);
 
+  // Ilustrações no texto (issue #45; leitura.ilustracoes): ligadas, preparar um capítulo também extrai as
+  // imagens dele (cache de 1.0.0 sem chNNNN.img é reconvertido uma vez; o fluxo é o mesmo).
+  void setIllustrations(bool on) { images_ = on; }
+  bool illustrations() const { return images_; }
+  // Tabela de ilustrações do capítulo corrente (até cap). NotFound sem chNNNN.img.
+  Status chapterImages(epub::ChapterImage* out, uint16_t cap, uint16_t& n);
+
  private:
   void stopWorker(bool cancel);
 
@@ -103,6 +115,7 @@ class EpubBook {
   std::optional<epub::EpubFlow> flow_;
   uint16_t cur_ = 0;
   bool nextQueued_ = false, prevQueued_ = false;
+  bool images_ = true;
 };
 
 }  // namespace cyd::ui

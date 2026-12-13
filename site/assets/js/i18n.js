@@ -61,7 +61,7 @@ const PT = {
   "home.turnCap": "Toque no terço direito da tela para virar a página, no esquerdo para voltar.",
   "home.epubTitle": "EPUB 2 e 3, sem DRM",
   "home.epub": "Títulos, citações, listas, negrito e itálico, um sumário que salta para o capítulo e o progresso contado sobre o livro inteiro. Na primeira vez que você abre um livro, o aparelho o prepara no cartão, o que leva pouco mais de um segundo; depois disso, abre direto. Os EPUBs já abertos aparecem com capa na biblioteca.",
-  "home.epubLimits": "O que ele não faz: imagens no meio do texto aparecem como “[imagem]”, e livros com DRM não abrem. PDF e MOBI não estão nos planos da 1.0.",
+  "home.epubLimits": "As ilustrações (JPEG e PNG) aparecem no texto com a legenda; segure o dedo numa delas para vê-la em tela cheia. O que ele não faz: imagens GIF e SVG aparecem como “[imagem]”, e livros com DRM não abrem. PDF e MOBI não estão nos planos.",
   "home.epubShots": "Telas do EPUB",
   "home.altLib": "Uma coleção na biblioteca com Dom Casmurro, a capa, o título e o autor",
   "home.altToc": "O sumário de Dom Casmurro, com o capítulo atual marcado",
@@ -264,7 +264,7 @@ const PT = {
   "guide.netRecvT": "Receber livros",
   "guide.netRecv": "A tela mostra um endereço e um QR code. Abra no celular ou no computador da mesma rede, arraste arquivos <code>.txt</code> ou <code>.epub</code> para a página e escolha ou crie uma coleção. <span class=\"cyd-btn\" translate=\"no\" lang=\"pt-BR\">Concluir</span> desliga o Wi-Fi e volta ao Leitor.",
   "guide.layoutTitle": "Margens e entrelinha",
-  "guide.layout": "<span class=\"cyd-btn\" translate=\"no\" lang=\"pt-BR\">Ajustes</span> › <span class=\"cyd-btn\" translate=\"no\" lang=\"pt-BR\">Leitura</span> tem o tamanho da fonte, as cores de leitura, <span class=\"cyd-btn\" translate=\"no\" lang=\"pt-BR\">Margens</span> e <span class=\"cyd-btn\" translate=\"no\" lang=\"pt-BR\">Entrelinha</span> com três níveis cada, e <span class=\"cyd-btn\" translate=\"no\" lang=\"pt-BR\">Justificar</span>. Mudar não tira você da página.",
+  "guide.layout": "<span class=\"cyd-btn\" translate=\"no\" lang=\"pt-BR\">Ajustes</span> › <span class=\"cyd-btn\" translate=\"no\" lang=\"pt-BR\">Leitura</span> tem o tamanho da fonte, as cores de leitura, <span class=\"cyd-btn\" translate=\"no\" lang=\"pt-BR\">Margens</span> e <span class=\"cyd-btn\" translate=\"no\" lang=\"pt-BR\">Entrelinha</span> com três níveis cada, <span class=\"cyd-btn\" translate=\"no\" lang=\"pt-BR\">Justificar</span> e <span class=\"cyd-btn\" translate=\"no\" lang=\"pt-BR\">Ilustrações</span> (desligue para ver só o texto). Mudar não tira você da página.",
   "guide.setAlt": "Os ajustes de Leitura: Tamanho 17 px, Cores, Margens Larga, Entrelinha Maior e a chave Justificar",
   // 404
   "nf.title": "Página não encontrada — cyd-ereader",

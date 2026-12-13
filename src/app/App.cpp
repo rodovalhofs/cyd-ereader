@@ -613,8 +613,14 @@ void App::pollTouch(uint32_t nowMs) {
   }
   switch (tapGate_.sample(pressed, valid, nowMs)) {
     case reader::TapGate::Event::None:
+      if (tapGate_.down() && !holdTried_ && !swallow_ && screen_ == Screen::Reader && nowMs - pressMs_ >= kHoldMs) {
+        holdTried_ = true;
+        if (reader_.onHold(lastX_, lastY_)) swallow_ = true;  // a soltura não vira a página
+      }
       return;
     case reader::TapGate::Event::Press: {
+      pressMs_ = nowMs;
+      holdTried_ = false;
       const power::PowerState before = powerState_;
       powerState_ = policy_.onActivity(nowMs);
       if (policy_.consumeWakeTouch()) swallow_ = true;  // o toque só acende a tela (RF-48)

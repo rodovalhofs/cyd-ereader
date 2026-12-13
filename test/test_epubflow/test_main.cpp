@@ -74,6 +74,7 @@ struct Body {
     b += s;
     return *this;
   }
+  Offset at() const { return Offset(cyd::epub::kFlowHeaderSize + b.size()); }  // deslocamento do próximo byte
   std::string file() const {
     cyd::epub::FlowHeader h;
     h.version = cyd::epub::kFlowVersion;
@@ -189,10 +190,10 @@ struct Book {
     TEST_ASSERT_NOT_NULL(epub.get());
     res = cyd::epub::ensureIndex(fs, kId, *epub, W().ws, W().win(), info, created);
   }
-  cyd::epub::ChapterResult build(uint16_t ch) {
+  cyd::epub::ChapterResult build(uint16_t ch, bool images = false, uint32_t (*clockMs)() = nullptr) {
     cyd::epub::SpineItem it;
     ASSERT_OK(cyd::epub::spineItemOf(fs, kId, ch, it));
-    return cyd::epub::buildChapter(fs, kId, *epub, ch, it, W().ws, W().win());
+    return cyd::epub::buildChapter(fs, kId, *epub, ch, it, W().ws, W().win(), images, clockMs);
   }
   std::string flw(uint16_t ch) {
     char path[cyd::store::kBookPathMax];
@@ -482,6 +483,10 @@ void test_cache_paths() {
   TEST_ASSERT_EQUAL_STRING("/.cyd/books/0123456789abcdef/flow/1/ch1023.flw", p);
   cyd::store::bookThumbPath(kId, p);
   TEST_ASSERT_EQUAL_STRING("/.cyd/books/0123456789abcdef/thumb.565", p);
+  cyd::store::chapterImagesPath(kId, 1, 7, p);
+  TEST_ASSERT_EQUAL_STRING("/.cyd/books/0123456789abcdef/flow/1/ch0007.img", p);
+  cyd::store::bookImagePath(kId, 0x00AB12CDu, p);
+  TEST_ASSERT_EQUAL_STRING("/.cyd/books/0123456789abcdef/img/00ab12cd.bin", p);
 }
 
 void test_index_and_chapter_cache_use_tmp_and_rename() {
@@ -649,7 +654,7 @@ void test_corpus_layout_roundtrip() {
   const Params p = screen();
   cyd::hyphen::LiangHyphenator pt(cyd::hyphen::patternsForLanguage("pt"));
   auto cases = loadManifest();
-  TEST_ASSERT_EQUAL(60, cases.size());
+  TEST_ASSERT_EQUAL(61, cases.size());
   size_t chapters = 0, pages = 0;
   for (const Case& c : cases) {
     if (c.category == "REJEITAR") continue;
@@ -951,6 +956,339 @@ void test_image_only_chapter_is_flagged() {
   }
 }
 
+// ---- ilustrações no texto (issue #45) ------------------------------------------------------------------
+// Regra de tamanho: largura do texto, nunca mais que 2x o natural, proporção mantida; mais alta que a página:
+// reduz até caber.
+void test_fit_image_rule() {
+  ImageFit f = fitImage(400, 200, 220, 300);  // larga: ocupa a largura do texto
+  TEST_ASSERT_EQUAL_UINT16(220, f.w);
+  TEST_ASSERT_EQUAL_UINT16(110, f.h);
+  f = fitImage(50, 30, 220, 300);  // pequena: no máximo 2x
+  TEST_ASSERT_EQUAL_UINT16(100, f.w);
+  TEST_ASSERT_EQUAL_UINT16(60, f.h);
+  f = fitImage(100, 1000, 220, 300);  // alta: cabe na altura, proporção mantida
+  TEST_ASSERT_EQUAL_UINT16(300, f.h);
+  TEST_ASSERT_EQUAL_UINT16(30, f.w);
+  f = fitImage(4000, 1, 220, 300);  // fina demais: nunca 0 px
+  TEST_ASSERT_EQUAL_UINT16(220, f.w);
+  TEST_ASSERT_EQUAL_UINT16(1, f.h);
+  f = fitImage(0, 10, 220, 300);
+  TEST_ASSERT_EQUAL_UINT16(0, f.w);
+  f = fitImage(10, 10, 220, 0);  // a legenda não deixa espaço
+  TEST_ASSERT_EQUAL_UINT16(0, f.h);
+}
+
+namespace {
+struct FakeSizer : ImageSizer {
+  struct Unit {
+    Offset start;
+    ImageBox box;
+  };
+  std::vector<Unit> units;
+  bool boxAt(Offset start, ImageBox& out) const override {
+    for (const Unit& u : units)
+      if (u.start == start) {
+        out = u.box;
+        return true;
+      }
+    return false;
+  }
+  Offset ownerOf(Offset b) const override {
+    for (const Unit& u : units)
+      if (b > u.start && b < u.box.capEnd) return u.start;
+    return b;
+  }
+};
+struct CountSink : GlyphSink {
+  int n = 0;
+  void glyph(uint16_t, int16_t, int16_t, uint8_t) override { ++n; }
+};
+}  // namespace
+
+// O bloco de imagem vira UMA linha da altura da imagem (+ legenda absorvida); imagem que não cabe no que sobra
+// vai inteira para a página seguinte; ida, volta, histórico e abrir numa posição concordam.
+void test_image_units_paginate() {
+  Body b;
+  b.B(P).T("aaaa").B(P).T("bbbb").B(P).T("cccc");
+  b.B(IMG);
+  const Offset img1 = b.at();
+  b.T("[imagem: um]").B(P);
+  const Offset cap = b.at();
+  b.T("legenda");
+  const Offset capEnd = b.at();
+  b.B(P);
+  const Offset d = b.at();
+  b.T("dddd").B(P).T("eeee").B(P).T("ffff").B(P).T("gggg").B(P).T("hhhh").B(IMG);
+  const Offset img2 = b.at();
+  b.T("[imagem]").B(P).T("iiii").B(IMG);
+  const Offset img3 = b.at();
+  b.T("[imagem: alta]").B(P).T("jjjj").B(IMG).T("[imagem: x]");
+  Flow fl(b.file());
+  ASSERT_OK(fl.flow->open());
+  cyd::font::FixedMetrics mono(10, 20, 15);
+  Params p{};
+  p.width = 220;
+  p.height = 200;
+  p.marginL = p.marginR = 10;
+  p.lineSpacingPct = 100;
+  p.justify = false;
+
+  // Sem unidades (ilustrações desligadas ou nenhuma imagem desenhável): a paginação é a de sempre.
+  FakeSizer none;
+  std::vector<Offset> plain, withNone;
+  for (const ImageSizer* s : {static_cast<const ImageSizer*>(nullptr), static_cast<const ImageSizer*>(&none)}) {
+    p.images = s;
+    Offset cur = 0;
+    for (Page pg{}; pageForward(*fl.flow, mono, p, gNoHyph, cur, pg) == Status::Ok && !pg.atEnd; cur = pg.end)
+      (s ? withNone : plain).push_back(pg.end);
+  }
+  TEST_ASSERT_TRUE(plain == withNone);
+
+  FakeSizer sz;
+  sz.units = {{img1, {120, 100, capEnd}}, {img2, {200, 150, 0}}, {img3, {50, 200, 0}}};
+  p.images = &sz;
+  Page pg{};
+  ASSERT_OK(pageForward(*fl.flow, mono, p, gNoHyph, 0, pg));
+  TEST_ASSERT_EQUAL_UINT8(5, pg.count);  // aaaa bbbb cccc [imagem+legenda] dddd
+  const Line& u = pg.lines[3];
+  TEST_ASSERT_EQUAL(int(BlockKind::Image), int(u.block));
+  TEST_ASSERT_EQUAL_UINT32(img1, u.start);
+  TEST_ASSERT_EQUAL_UINT32(d, u.end);  // a legenda é parte da unidade
+  TEST_ASSERT_EQUAL_UINT16(100, u.height);
+  TEST_ASSERT_EQUAL_UINT16(120, u.width);
+  TEST_ASSERT_TRUE(u.firstOfBlock && u.lastOfBlock);
+  TEST_ASSERT_EQUAL_UINT16(60 + 10, u.y);             // meia linha antes da imagem
+  TEST_ASSERT_EQUAL_UINT16(70 + 100 + 10, pg.lines[4].y);  // e meia linha depois
+  // Glifos: só o texto; a imagem e a legenda absorvida não viram letras.
+  static PageText pt;
+  ASSERT_OK(buildPageText(*fl.flow, mono, p, pg, pt));
+  TEST_ASSERT_EQUAL_UINT16(0, pt.lines[3].count);
+  CountSink cached, direct;
+  ASSERT_OK(drawBand(pg, &pt, *fl.flow, mono, p, 0, 200, cached));
+  ASSERT_OK(drawBand(pg, nullptr, *fl.flow, mono, p, 0, 200, direct));
+  TEST_ASSERT_EQUAL(16, cached.n);
+  TEST_ASSERT_EQUAL(16, direct.n);
+
+  // Página 2: eeee..hhhh; a imagem 2 (150 px) não cabe no que sobra e vai inteira para a página 3.
+  Page p2{};
+  ASSERT_OK(pageForward(*fl.flow, mono, p, gNoHyph, pg.end, p2));
+  TEST_ASSERT_EQUAL_UINT8(4, p2.count);
+  TEST_ASSERT_EQUAL_UINT32(img2, p2.end);
+  Page p3{};
+  ASSERT_OK(pageForward(*fl.flow, mono, p, gNoHyph, p2.end, p3));
+  TEST_ASSERT_EQUAL_UINT32(img2, p3.lines[0].start);
+  TEST_ASSERT_EQUAL_UINT16(0, p3.lines[0].y);
+  TEST_ASSERT_EQUAL_UINT32(img3, p3.end);
+  Page p4{};  // da altura da página: sozinha
+  ASSERT_OK(pageForward(*fl.flow, mono, p, gNoHyph, p3.end, p4));
+  TEST_ASSERT_EQUAL_UINT8(1, p4.count);
+  TEST_ASSERT_EQUAL_UINT16(200, p4.lines[0].height);
+  Page p5{};  // sem unidade (o sizer não a conhece): o texto "[imagem: x]" de hoje
+  ASSERT_OK(pageForward(*fl.flow, mono, p, gNoHyph, p4.end, p5));
+  TEST_ASSERT_EQUAL_UINT8(2, p5.count);
+  TEST_ASSERT_EQUAL_UINT16(0, p5.lines[1].height);
+  TEST_ASSERT_EQUAL_STRING("[imagem: x]", lineUtf8(*fl.flow, p5.lines[1]).c_str());
+
+  // Voltar a partir de cada página, histórico do leitor e abrir numa posição dentro da unidade.
+  checkForwardBackExact(*fl.flow, mono, p, gNoHyph, 100);
+  checkSessionRoundTrip(*fl.flow, mono, p, gNoHyph, 20);
+  Offset ls = 0;
+  ASSERT_OK(lineStartContaining(*fl.flow, mono, p, gNoHyph, cap + 3, ls));  // posição salva na legenda
+  TEST_ASSERT_EQUAL_UINT32(img1, ls);
+  ASSERT_OK(lineStartContaining(*fl.flow, mono, p, gNoHyph, img1 + 4, ls));
+  TEST_ASSERT_EQUAL_UINT32(img1, ls);
+  Page back{};
+  ASSERT_OK(pageBackward(*fl.flow, mono, p, gNoHyph, d, back));  // termina logo depois da unidade
+  TEST_ASSERT_EQUAL_UINT32(pg.start, back.start);
+  TEST_ASSERT_EQUAL_UINT32(img1, back.lines[back.count - 1].start);
+}
+
+// Legenda (issue #45): a <figcaption> absorvida vence o alt; sem ela (ou vazia), o alt; "[imagem]" sem nada.
+void test_image_caption_text() {
+  Body b;
+  b.B(P).T("antes").B(IMG);
+  const Offset a = b.at();
+  b.T("[imagem: O farol]").B(P).T("Legenda  ").S(2).T("um").B(P, true).T("dois");
+  const Offset aEnd = b.at();
+  b.B(IMG);
+  const Offset c = b.at();
+  b.T("[imagem]").B(P);
+  const Offset cEnd = b.at();
+  b.B(IMG);
+  const Offset e = b.at();
+  b.T("[imagem: s\xC3\xB3 alt]").B(P).T("depois");
+  Flow fl(b.file());
+  ASSERT_OK(fl.flow->open());
+  char out[64];
+  TEST_ASSERT_EQUAL_size_t(15, cyd::epub::imageCaption(*fl.flow, a, aEnd, out, sizeof out));
+  TEST_ASSERT_EQUAL_STRING("Legenda um dois", out);
+  cyd::epub::imageCaption(*fl.flow, a, 0, out, sizeof out);
+  TEST_ASSERT_EQUAL_STRING("O farol", out);
+  TEST_ASSERT_EQUAL_size_t(0, cyd::epub::imageCaption(*fl.flow, c, cEnd, out, sizeof out));  // vazia, sem alt
+  TEST_ASSERT_EQUAL_STRING("", out);
+  cyd::epub::imageCaption(*fl.flow, e, 0, out, sizeof out);
+  TEST_ASSERT_EQUAL_STRING("s\xC3\xB3 alt", out);
+  cyd::epub::imageCaption(*fl.flow, a, aEnd, out, 11);  // corta sem quebrar caractere nem deixar espaço no fim
+  TEST_ASSERT_EQUAL_STRING("Legenda um", out);
+  cyd::epub::imageCaption(*fl.flow, e, 0, out, 5);
+  TEST_ASSERT_EQUAL_STRING("s\xC3\xB3", out);
+}
+
+// Cabeçalho das ilustrações (issue #45): JPEG baseline e PNG (assinatura + IHDR); o resto é recusado cedo.
+void test_image_probe_headers() {
+  using cyd::epub::ImageFormat;
+  using cyd::epub::ImageProbe;
+  const auto png = [](uint32_t w, uint32_t h) {
+    std::string s("\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR", 16);
+    for (uint32_t v : {w, h})
+      for (int k = 3; k >= 0; --k) s += char((v >> (8 * k)) & 0xFF);
+    return s + std::string("\x08\x02\0\0\0CRC!\0\0\0\0IEND", 17);
+  };
+  struct Collect : cyd::inflate::Sink {
+    std::string s;
+    bool write(const uint8_t* d, size_t n) override {
+      s.append(reinterpret_cast<const char*>(d), n);
+      return true;
+    }
+  };
+  const auto feed = [](ImageProbe& p, const std::string& s, size_t chunk) {
+    bool ok = true;
+    for (size_t i = 0; ok && i < s.size(); i += chunk)
+      ok = p.write(reinterpret_cast<const uint8_t*>(s.data() + i), std::min(chunk, s.size() - i));
+    return ok;
+  };
+  for (size_t chunk : {size_t(1), size_t(7), size_t(4096)}) {
+    Collect col;
+    ImageProbe p(&col);
+    const std::string ok = png(300, 200);
+    TEST_ASSERT_TRUE(feed(p, ok, chunk));
+    TEST_ASSERT_TRUE(p.done() && p.usable());
+    TEST_ASSERT_EQUAL(int(ImageFormat::Png), int(p.format()));
+    TEST_ASSERT_EQUAL_UINT16(300, p.width());
+    TEST_ASSERT_EQUAL_UINT16(200, p.height());
+    TEST_ASSERT_TRUE(col.s == ok);  // repassa tudo ao próximo
+  }
+  {
+    ImageProbe p(nullptr);  // IHDR de 30000 px: recusado antes de decodificar
+    TEST_ASSERT_FALSE(feed(p, png(30000, 30000), 4096));
+    TEST_ASSERT_FALSE(p.usable());
+  }
+  {
+    std::string bad = png(10, 10);
+    bad[3] = 'X';  // assinatura corrompida
+    ImageProbe p(nullptr);
+    TEST_ASSERT_FALSE(feed(p, bad, 4096));
+    TEST_ASSERT_FALSE(p.usable());
+  }
+  {
+    ImageProbe p(nullptr);  // PNG truncado no cabeçalho
+    TEST_ASSERT_TRUE(feed(p, png(10, 10).substr(0, 10), 4096));
+    TEST_ASSERT_FALSE(p.done() || p.usable());
+  }
+  {
+    ImageProbe p(nullptr);  // GIF (e SVG, texto...): placeholder
+    TEST_ASSERT_FALSE(feed(p, "GIF89a\x01\0\x01\0", 4096));
+    TEST_ASSERT_FALSE(p.usable());
+  }
+  {
+    const std::string jpg("\xFF\xD8\xFF\xC0\x00\x11\x08\x00\x60\x00\xA0\x03", 12);
+    ImageProbe p(nullptr);
+    TEST_ASSERT_TRUE(feed(p, jpg, 1));
+    TEST_ASSERT_TRUE(p.usable());
+    TEST_ASSERT_EQUAL(int(ImageFormat::Jpeg), int(p.format()));
+    TEST_ASSERT_EQUAL_UINT16(160, p.width());
+    TEST_ASSERT_EQUAL_UINT16(96, p.height());
+    std::string prog = jpg;
+    prog[3] = '\xC2';  // progressivo: a LovyanGFX não decodifica
+    ImageProbe q(nullptr);
+    TEST_ASSERT_FALSE(feed(q, prog, 4096));
+    TEST_ASSERT_FALSE(q.usable());
+  }
+}
+
+namespace {
+uint32_t gFakeMs = 0;
+uint32_t fakeClock() { return gFakeMs += 7; }
+bool listNoTmp(const cyd::store::DirEntry& e, void* ctx) {
+  const std::string n(e.name);
+  if (n.size() > 4 && n.compare(n.size() - 4, 4, ".tmp") == 0) *static_cast<bool*>(ctx) = false;
+  return true;
+}
+}  // namespace
+
+// Conversão com ilustrações: chNNNN.img (ordem do fluxo, legenda, formato e tamanho natural), imagens
+// desenháveis extraídas uma vez para img/<chave>.bin; o fluxo é o mesmo com e sem ilustrações.
+void test_build_chapter_extracts_illustrations() {
+  using cyd::epub::ImageFormat;
+  Book bk("v25_ilustracoes_no_texto.epub");
+  ASSERT_OK(bk.res.status);
+  cyd::epub::SpineItem it;
+  ASSERT_OK(cyd::epub::spineItemOf(bk.fs, kId, 0, it));
+  ASSERT_OK(bk.build(0).status);
+  const std::string plain = bk.flw(0);
+  TEST_ASSERT_TRUE(cyd::epub::chapterReady(bk.fs, kId, 0, it));
+  TEST_ASSERT_FALSE(cyd::epub::chapterReady(bk.fs, kId, 0, it, true));  // cache da 1.0.0: falta o .img
+
+  ASSERT_OK(bk.build(0, true, fakeClock).status);
+  TEST_ASSERT_TRUE(plain == bk.flw(0));
+  TEST_ASSERT_TRUE(cyd::epub::chapterReady(bk.fs, kId, 0, it, true));
+  cyd::epub::ChapterImage im[16];
+  uint16_t n = 0;
+  ASSERT_OK(cyd::epub::loadImages(bk.fs, kId, 0, im, 16, n));
+  TEST_ASSERT_EQUAL_UINT16(10, n);
+  struct Want {
+    ImageFormat f;
+    uint16_t w, h;
+    bool cap;
+  } const want[] = {{ImageFormat::Jpeg, 160, 96, true}, {ImageFormat::Jpeg, 32, 24, false},
+                    {ImageFormat::Jpeg, 64, 400, false}, {ImageFormat::Png, 120, 80, true},
+                    {ImageFormat::None, 0, 0, false},    {ImageFormat::None, 0, 0, false},  // GIF, SVG
+                    {ImageFormat::None, 0, 0, false},    {ImageFormat::None, 0, 0, false},  // ausente, gigante
+                    {ImageFormat::Jpeg, 64, 64, false},  {ImageFormat::Jpeg, 32, 24, false}};
+  for (uint16_t i = 0; i < n; ++i) {
+    char msg[32];
+    std::snprintf(msg, sizeof msg, "imagem %u", unsigned(i));
+    TEST_ASSERT_EQUAL_MESSAGE(int(want[i].f), int(im[i].fmt), msg);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(want[i].w, im[i].w, msg);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(want[i].h, im[i].h, msg);
+    TEST_ASSERT_EQUAL_MESSAGE(want[i].cap, im[i].capEnd != 0, msg);
+    TEST_ASSERT_TRUE_MESSAGE(plain.compare(im[i].start, 7, "[imagem") == 0, msg);
+    if (i) TEST_ASSERT_TRUE(im[i].start > im[i - 1].start);
+    char path[cyd::store::kBookPathMax];
+    cyd::store::bookImagePath(kId, im[i].key, path);
+    TEST_ASSERT_EQUAL_MESSAGE(want[i].f != ImageFormat::None, bk.fs.exists(path), msg);
+  }
+  TEST_ASSERT_EQUAL_UINT32(im[1].key, im[9].key);  // a mesma imagem duas vezes: um arquivo só
+  TEST_ASSERT_TRUE(im[0].extMs > 0);
+  TEST_ASSERT_EQUAL_UINT16(0, im[9].extMs);
+  bool clean = true;
+  char dir[cyd::store::kBookPathMax];
+  cyd::store::bookDirPath(kId, dir);
+  ASSERT_OK(bk.fs.list((std::string(dir) + "/img").c_str(), listNoTmp, &clean));
+  TEST_ASSERT_TRUE(clean);
+
+  // Reconverter com o cache de imagens presente: nada é extraído de novo, os tamanhos são os mesmos.
+  ASSERT_OK(bk.build(0, true, fakeClock).status);
+  cyd::epub::ChapterImage again[16];
+  uint16_t n2 = 0;
+  ASSERT_OK(cyd::epub::loadImages(bk.fs, kId, 0, again, 16, n2));
+  TEST_ASSERT_EQUAL_UINT16(n, n2);
+  for (uint16_t i = 0; i < n; ++i) {
+    TEST_ASSERT_EQUAL_UINT16(0, again[i].extMs);
+    TEST_ASSERT_EQUAL_UINT16(im[i].w, again[i].w);
+    TEST_ASSERT_EQUAL(int(im[i].fmt), int(again[i].fmt));
+  }
+  // Ilustrações desligadas: o .img antigo sai (ligar de novo reconverte, com o fluxo de sempre).
+  ASSERT_OK(bk.build(0).status);
+  TEST_ASSERT_FALSE(cyd::epub::chapterReady(bk.fs, kId, 0, it, true));
+  // Capítulo sem imagens: .img vazio, pronto.
+  ASSERT_OK(bk.build(1, true).status);
+  ASSERT_OK(cyd::epub::spineItemOf(bk.fs, kId, 1, it));
+  TEST_ASSERT_TRUE(cyd::epub::chapterReady(bk.fs, kId, 1, it, true));
+  ASSERT_OK(cyd::epub::loadImages(bk.fs, kId, 1, im, 16, n));
+  TEST_ASSERT_EQUAL_UINT16(0, n);
+}
+
 // O EPUB real que falhou na placa (Dom Casmurro, Gutenberg #55752) — fora do repositório: só roda se existir.
 void test_toc_on_real_dom_casmurro_if_present() {
   const char* path = "P:/Projetos/cyd-downloads/epub-real/dom-casmurro.epub";
@@ -1013,6 +1351,11 @@ int main(int, char**) {
   RUN_TEST(test_turn_reads_bounded);
   RUN_TEST(test_toc_anchor_starts_page_at_chapter_title);
   RUN_TEST(test_image_only_chapter_is_flagged);
+  RUN_TEST(test_fit_image_rule);
+  RUN_TEST(test_image_units_paginate);
+  RUN_TEST(test_image_caption_text);
+  RUN_TEST(test_image_probe_headers);
+  RUN_TEST(test_build_chapter_extracts_illustrations);
   RUN_TEST(test_toc_on_real_dom_casmurro_if_present);
   return UNITY_END();
 }
