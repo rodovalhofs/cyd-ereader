@@ -55,12 +55,15 @@ direta em EPUB ou TXT; se a página só tem empréstimo, PDF ou áudio, a tela d
 Biblioteca Anarquista | https://pt.anarchistlibraries.net/opds | https://pt.anarchistlibraries.net/opds/search?query={searchTerms}
 Anarquista (espanhol) | https://es.anarchistlibraries.net/opds | https://es.anarchistlibraries.net/opds/search?query={searchTerms}
 Unglue.it | https://unglue.it/api/opds/
+Gutenberg OPDS 2 (teste) | https://opds-test.pglaf.org/opds/ | https://opds-test.pglaf.org/opds/search?query={searchTerms}
 Calibre | http://<ip-do-pc>:8080/opds
 ```
 
 - **Biblioteca Anarquista** (em português e em espanhol): funciona, com busca e EPUB. O documento OpenSearch
   dela lista primeiro uma busca em HTML; o aparelho escolhe a Atom/OPDS (com o modelo na linha, nem precisa).
 - **Unglue.it** (livros de acesso aberto, em inglês): funciona, sem busca, mas é lento: de 3 a 11 s por página.
+- **Gutenberg OPDS 2 (teste)**: servidor OPDS 2 (JSON) do Project Gutenberg, ainda marcado como teste; funciona,
+  com busca e EPUB. Por ser de teste, não entra no padrão.
 - **calibre no PC** (Content server): funciona por HTTP na rede local (o único caso em que HTTP faz sentido).
 
 **Não funcionam** (05/12/2026):
