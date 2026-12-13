@@ -23,7 +23,6 @@ class UrlStack {
   }
   uint8_t size() const { return count_; }
   bool empty() const { return count_ == 0; }
-  uint32_t dropped() const { return dropped_; }
 
  private:
   uint8_t slot(uint8_t i) const { return uint8_t((head_ + i) % kDepth); }
@@ -31,7 +30,6 @@ class UrlStack {
   uint8_t pages_[kDepth] = {0};
   uint8_t head_ = 0;   // posição da mais antiga
   uint8_t count_ = 0;
-  uint32_t dropped_ = 0;
 };
 
 }  // namespace cyd::netmode

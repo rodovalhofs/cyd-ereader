@@ -9,6 +9,13 @@ namespace {
 
 bool cancelled(const FetchOptions& o) { return o.cancel && o.cancel(o.ctx); }
 
+FetchResult& markCancelled(FetchResult& r) {
+  r.status = Status::Empty;
+  r.cancelled = true;
+  r.net = NetError::Cancelled;
+  return r;
+}
+
 }  // namespace
 
 FetchResult fetch(Transport& t, char* url, size_t cap, HttpResponseParser& parser, HttpBodySink& sink, uint8_t* buf,
@@ -31,13 +38,12 @@ FetchResult fetch(Transport& t, char* url, size_t cap, HttpResponseParser& parse
     }
     std::memcpy(host, u.host, u.hostLen);
     host[u.hostLen] = '\0';
-    if (cancelled(opts)) {
-      r.status = Status::Empty;
-      r.cancelled = true;
-      r.net = NetError::Cancelled;
-      return r;
-    }
+    if (cancelled(opts)) return markCancelled(r);
     const TransportError ce = t.connect(host, u.port, u.scheme == Scheme::Https);
+    if (cancelled(opts)) {  // o Cancelar tocado durante a conexão vale assim que ela volta
+      t.close();
+      return markCancelled(r);
+    }
     if (ce != TransportError::None) {
       r.status = Status::IoError;
       r.transport = ce;
@@ -61,17 +67,18 @@ FetchResult fetch(Transport& t, char* url, size_t cap, HttpResponseParser& parse
     for (;;) {
       if (cancelled(opts)) {
         t.close();
-        r.status = Status::Empty;
-        r.cancelled = true;
-        r.net = NetError::Cancelled;
         r.httpStatus = parser.head().status;
         r.bodyBytes = parser.bodyBytes();
-        return r;
+        return markCancelled(r);
       }
       const int32_t n = t.read(buf, bufCap);
       if (n > 0) {
         st = parser.feed(buf, size_t(n), sink);
         if (st != Status::Ok) break;
+        if (opts.maxBody && parser.bodyBytes() >= opts.maxBody) {
+          st = Status::End;
+          break;
+        }
       } else if (n == 0) {
         st = parser.finish(sink);
         break;
