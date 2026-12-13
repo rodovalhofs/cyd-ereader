@@ -63,15 +63,13 @@ jobs:
           key: pio-esp32-${{ hashFiles('platformio.ini') }}
       - name: Instalar PlatformIO
         run: pip install "platformio==${PLATFORMIO_VERSION}"
+      # Uma chamada só: com o pioarduino, cada "pio run -e X" separado apaga .pio/build dos outros ambientes,
+      # e a checagem da RTC e o upload perderiam os ELFs e binários do Leitor e da Rede.
       - name: Build de todos os ambientes de firmware
         run: |
           set -e
-          envs=$(grep -oP '^\[env:\K[^\]]+' platformio.ini | grep -v '^native$')
-          for e in $envs; do
-            echo "::group::pio run -e $e"
-            pio run -e "$e"
-            echo "::endgroup::"
-          done
+          args=$(grep -oP '^\[env:\K[^\]]+' platformio.ini | grep -v '^native$' | sed 's/^/-e /' | tr '\n' ' ')
+          pio run $args
       # O noinit atravessa a troca de app e o sono da Rede acorda no Leitor: a RTC dos dois tem de bater (#45).
       - name: RTC igual no Leitor e na Rede
         run: bash tools/rtc-layout.sh
