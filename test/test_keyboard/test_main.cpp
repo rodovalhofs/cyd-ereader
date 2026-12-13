@@ -151,6 +151,12 @@ void test_max_length_and_reset() {
   k.reset("\xC3\xA1\xC3\xA1", 3);  // inicial maior que o limite: corta sem partir
   TEST_ASSERT_EQUAL_STRING("\xC3\xA1", k.text());
   TEST_ASSERT_TRUE(k.page() == Page::Letters);
+  // Senha digitada e apagada pela metade: o reset não deixa resto nenhum no buffer.
+  Keyboard s;
+  for (int i = 0; i < 8; ++i) s.tap(12, 140);
+  for (int i = 0; i < 4; ++i) TEST_ASSERT_EQUAL(Action::Deleted, s.tap(222, 220));
+  s.reset("");
+  for (size_t i = 0; i <= kMaxText; ++i) TEST_ASSERT_EQUAL_CHAR(0, s.text()[i]);
 }
 
 void test_ok_cancel_and_pages() {
