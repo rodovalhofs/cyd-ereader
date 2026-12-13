@@ -9,10 +9,6 @@
 
 [English](README.md) | **Português**
 
-> [!WARNING]
-> **Em desenvolvimento (antes da 1.0).** A leitura de TXT e de EPUB já funciona. O Wi-Fi (catálogos OPDS e
-> envio de livros pelo celular ou computador) é novo na 0.7.0: veja o [roteiro](#roteiro).
-
 O cyd-ereader transforma uma placa ESP32 barata com tela sensível ao toque de 2,8" num aparelho só para
 leitura. A biblioteca fica no microSD, as páginas viram na hora e o aparelho lembra onde você parou em
 cada livro.
@@ -88,7 +84,7 @@ Ou instale à mão:
 
    ```sh
    pip install esptool
-   esptool --chip esp32 --port COM5 write-flash 0x0 cyd-ereader-1.0.0.bin
+   esptool --chip esp32 --port COM5 write-flash 0x0 cyd-ereader-1.1.0.bin
    ```
 
    No Linux e no macOS a porta é algo como `/dev/ttyUSB0`. Se não conectar, segure **BOOT**, toque em
@@ -149,9 +145,10 @@ sempre restaura os dois.
 - [x] **0.6.0**: marcadores, ordenação da biblioteca e "Continuar lendo", margens e entrelinha
 - [x] **0.7.0**: Wi-Fi, catálogos OPDS (Project Gutenberg e outros), envio de livros pelo celular ou
   computador via Wi-Fi, num firmware Rede separado
-- [ ] **1.0.0**: instalador pelo navegador, guia de uso, binários prontos para gravar
+- [x] **1.0.0**: instalador pelo navegador, guia de uso, binários prontos para gravar
+- [x] **1.1.0**: ilustrações nos EPUBs, catálogos OPDS 2, um botão só para "Livros por Wi-Fi"
 
-Fora da 1.0: DRM, PDF, MOBI, imagens dentro do texto, OPDS 2.0 e catálogos com login.
+Fora dos planos: DRM, PDF, MOBI e catálogos com login.
 
 ## Compilar a partir do código
 

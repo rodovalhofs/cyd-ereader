@@ -9,10 +9,6 @@
 
 **English** | [Português](README.pt-BR.md)
 
-> [!WARNING]
-> **Work in progress (pre-1.0).** TXT and EPUB reading is usable today. Wi-Fi (OPDS catalogs and sending
-> books from your phone or computer) is new in 0.7.0: see the [roadmap](#roadmap).
-
 cyd-ereader turns a cheap ESP32 board with a 2.8" touchscreen into a dedicated reading device. Your
 library lives on the microSD card, pages turn instantly, and the device remembers where you stopped in
 every book.
@@ -87,7 +83,7 @@ Or install by hand:
 
    ```sh
    pip install esptool
-   esptool --chip esp32 --port COM5 write-flash 0x0 cyd-ereader-1.0.0.bin
+   esptool --chip esp32 --port COM5 write-flash 0x0 cyd-ereader-1.1.0.bin
    ```
 
    On Linux and macOS the port looks like `/dev/ttyUSB0`. If the tool cannot connect, hold **BOOT**, tap
@@ -149,9 +145,10 @@ also works and always restores both.
 - [x] **0.6.0**: bookmarks, library sorting and "Continue reading", margins and line spacing
 - [x] **0.7.0**: Wi-Fi, OPDS catalogs (Project Gutenberg and others), send books from your phone or
   computer over Wi-Fi, in a separate Network app
-- [ ] **1.0.0**: browser installer, user guide, ready-to-flash binaries
+- [x] **1.0.0**: browser installer, user guide, ready-to-flash binaries
+- [x] **1.1.0**: illustrations in EPUBs, OPDS 2 catalogs, one "Livros por Wi-Fi" button
 
-Not planned for 1.0: DRM, PDF, MOBI, images inside the text, OPDS 2.0 and catalogs with login.
+Not planned: DRM, PDF, MOBI and catalogs with login.
 
 ## Building from source
 
