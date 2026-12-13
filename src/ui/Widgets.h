@@ -32,6 +32,8 @@ void initWidgets(hal::CydDisplay& d);
 
 void useUiFont(lgfx::LovyanGFX& g, uint16_t fg, uint16_t bg);
 inline void useUiFont(lgfx::LovyanGFX& g) { useUiFont(g, pal().fg, pal().bg); }
+// Preto ou branco, o que se lê sobre `bg` (rótulo de botão escolhido, tecla acesa).
+uint16_t contrastOn(uint16_t bg);
 void clearScreen(lgfx::LovyanGFX& g);  // cor de fundo do tema
 // Fundo decorado (biblioteca, configurações): imagem "fundo" do tema, se houver, senão o fundo desenhado
 // por código (theme::Backdrop) ou a cor de fundo. Só na área r.
@@ -40,10 +42,13 @@ void drawHeader(lgfx::LovyanGFX& g, const char* title, const char* right = nullp
 // Barra de título no estilo do tema em qualquer retângulo (janelas, prévia).
 void drawTitleBar(lgfx::LovyanGFX& g, const Rect& r, const char* title, const char* right = nullptr);
 // drawButton deixa os cantos arredondados transparentes; drawButtonOn pinta-os com `under`.
-// selected = item escolhido (destaque).
-void drawButton(lgfx::LovyanGFX& g, const Rect& r, const char* label, bool enabled = true, bool selected = false);
+// selected = item escolhido (destaque). small = fonte pequena já (grupo em que algum rótulo não cabe).
+void drawButton(lgfx::LovyanGFX& g, const Rect& r, const char* label, bool enabled = true, bool selected = false,
+                bool small = false);
 void drawButtonOn(lgfx::LovyanGFX& g, const Rect& r, const char* label, uint16_t under, bool enabled = true,
-                  bool selected = false);
+                  bool selected = false, bool small = false);
+// Botões lado a lado com uma fonte só: true se algum dos rótulos não cabe na normal num botão como r.
+bool groupNeedsSmallFont(lgfx::LovyanGFX& g, const Rect& r, const char* const labels[], uint8_t n);
 // Rodapé com até 4 botões iguais. Devolve os retângulos em out.
 void footerRects(uint8_t n, Rect out[]);
 // Janela (menu, diálogo): painel com barra de título; devolve o retângulo útil (abaixo da barra).

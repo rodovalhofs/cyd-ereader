@@ -45,7 +45,7 @@ class Rows {
  public:
   explicit Rows(lgfx::LovyanGFX& g) : g_(g), y_(kHeaderH + 6), lh_(int16_t(uiLineHeight() + 3)) {}
   void section(const char* title) {
-    g_.setTextColor(pal().accent, pal().bg);
+    g_.setTextColor(accentText(), pal().bg);
     g_.drawString(title, 6, y_);
     g_.setTextColor(pal().fg, pal().bg);
     y_ += lh_;
@@ -56,12 +56,14 @@ class Rows {
     va_start(ap, fmt);
     vsnprintf(v, sizeof v, fmt, ap);
     va_end(ap);
-    g_.setTextColor(pal().muted, pal().bg);
-    g_.drawString(label, 10, y_);
     g_.setTextColor(pal().fg, pal().bg);
     g_.setTextDatum(lgfx::textdatum_t::top_right);
     g_.drawString(v, 234, y_);
     g_.setTextDatum(lgfx::textdatum_t::top_left);
+    // Valor longo ("ram 17 px 45 KB", heap): o rótulo é cortado antes dele, nunca por baixo.
+    const int16_t room = int16_t(234 - g_.textWidth(v) - 8 - 10);
+    g_.setTextColor(pal().muted, pal().bg);
+    if (room > 0) drawClipped(g_, label, 10, y_, room);
     y_ += lh_;
   }
   // Cabem mais n linhas antes de `limit`?
@@ -88,8 +90,9 @@ void statsRow(Rows& r, const char* label, const diag::TimingStats& s) {
 
 }  // namespace
 
-void DiagnosticScreen::enter(bool bookOpen, uint8_t page) {
+void DiagnosticScreen::enter(bool bookOpen, uint8_t page, bool fromSettings) {
   bookOpen_ = bookOpen;
+  fromSettings_ = fromSettings;
   page_ = page < kPages ? page : 0;
   mode_ = Mode::Pages;
   draw();
@@ -167,8 +170,10 @@ void DiagnosticScreen::drawPage() {
       r.row(str::kLblCapacity, "%lu MB", (unsigned long)(sd.cardBytes() / (1024 * 1024)));
       r.row(str::kLblFree, "%lu MB", (unsigned long)((sd.totalBytes() - sd.usedBytes()) / (1024 * 1024)));
       r.row(str::kLblFreq, "%lu MHz", (unsigned long)(sd.freqHz() / 1000000));
-      drawButton(g, kActionLeft, str::kBtnRecalibrate);
-      drawButton(g, kActionRight, str::kBtnPrecision);
+      static const char* const kPair[2] = {str::kBtnRecalibrate, str::kBtnPrecision};
+      const bool small = groupNeedsSmallFont(g, kActionLeft, kPair, 2);  // uma fonte só nos dois
+      drawButton(g, kActionLeft, kPair[0], true, false, small);
+      drawButton(g, kActionRight, kPair[1], true, false, small);
       break;
     }
     case 3: {
@@ -312,7 +317,10 @@ Nav DiagnosticScreen::onTap(int16_t x, int16_t y) {
 
   Rect b[kBtnCount];
   footerRects(kBtnCount, b);
-  if (b[kBtnBack].contains(x, y)) return bookOpen_ ? Nav::Reader : Nav::Library;
+  if (b[kBtnBack].contains(x, y)) {
+    if (fromSettings_) return Nav::Settings;  // Configurações > Sistema > Diagnóstico: volta para lá
+    return bookOpen_ ? Nav::Reader : Nav::Library;
+  }
   if (b[kBtnPrev].contains(x, y)) {
     if (page_ > 0) {
       --page_;

@@ -75,7 +75,7 @@ void BookEndScreen::draw() {
   // 100%: rótulo à direita e a barra cheia na base do cartão.
   char pct[8];
   snprintf(pct, sizeof pct, str::kPercentFmt, 100u);
-  useUiFont(g, p.accent, p.panel);
+  useUiFont(g, accentText(), p.panel);
   g.setTextDatum(lgfx::textdatum_t::top_right);
   g.drawString(pct, kCard.x + kCard.w - 8, kBarY - lh - 2);
   g.setTextDatum(lgfx::textdatum_t::top_left);

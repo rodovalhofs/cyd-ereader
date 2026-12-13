@@ -19,11 +19,10 @@ void arrowUp(lgfx::LovyanGFX& g, int16_t cx, int16_t cy, uint16_t c, bool filled
   }
 }
 
-void arrowBack(lgfx::LovyanGFX& g, int16_t cx, int16_t cy, uint16_t c) {
-  // Apagar: seta para a esquerda com um "x".
+void arrowBack(lgfx::LovyanGFX& g, int16_t cx, int16_t cy, uint16_t c, uint16_t bg) {
+  // Apagar: seta para a esquerda com um "x" vazado (na cor da tecla).
   g.fillTriangle(cx - 10, cy, cx - 3, cy - 7, cx - 3, cy + 7, c);
   g.fillRect(cx - 3, cy - 7, 13, 15, c);
-  const uint16_t bg = pal().button;
   g.drawLine(cx, cy - 3, cx + 6, cy + 3, bg);
   g.drawLine(cx, cy + 3, cx + 6, cy - 3, bg);
 }
@@ -44,19 +43,21 @@ void drawKeyboard(lgfx::LovyanGFX& g, const kbd::Keyboard& kb) {
     const bool fn = k.kind != kbd::KeyKind::Char && k.kind != kbd::KeyKind::Space;
     const bool lit = k.kind == kbd::KeyKind::Shift && kb.shift() != kbd::ShiftState::Off;
     const uint16_t fill = lit ? p.selection : (fn ? p.rowAlt : p.button);
+    // Teclas de função ficam no fundo dos cartões (rowAlt): rótulo na cor do texto, não na do botão.
+    const uint16_t ink = lit ? contrastOn(fill) : (fn ? p.fg : p.buttonFg);
     g.fillRoundRect(r.x, r.y, r.w, r.h, 4, fill);
     g.drawRoundRect(r.x, r.y, r.w, r.h, 4, p.buttonBorder);
     const int16_t cx = int16_t(r.x + r.w / 2), cy = int16_t(r.y + r.h / 2);
     if (k.kind == kbd::KeyKind::Shift) {
-      arrowUp(g, cx, cy, p.buttonFg, kb.shift() == kbd::ShiftState::Lock);
+      arrowUp(g, cx, cy, ink, kb.shift() == kbd::ShiftState::Lock);
       continue;
     }
     if (k.kind == kbd::KeyKind::Backspace) {
-      arrowBack(g, cx, cy, p.buttonFg);
+      arrowBack(g, cx, cy, ink, fill);
       continue;
     }
     const char* label = k.kind == kbd::KeyKind::Space ? "espaço" : kb.label(k, buf, sizeof buf);
-    useUiFont(g, p.buttonFg, fill);
+    useUiFont(g, ink, fill);
     if (fn || k.kind == kbd::KeyKind::Space) g.setFont(uiFontSmall());
     g.setTextDatum(lgfx::textdatum_t::middle_center);
     g.drawString(label, cx, cy);
@@ -90,7 +91,7 @@ void drawTextField(lgfx::LovyanGFX& g, int16_t x, int16_t y, int16_t w, int16_t 
   const int16_t ty = int16_t(y + (h - int16_t(uiLineHeight())) / 2);
   g.drawString(s, x + 6, ty);
   const int16_t cx = int16_t(x + 7 + g.textWidth(s));
-  g.drawFastVLine(cx, ty + 1, int16_t(uiLineHeight()) - 2, p.accent);
+  g.drawFastVLine(cx, ty + 1, int16_t(uiLineHeight()) - 2, accentText());
   useUiFont(g);
 }
 

@@ -76,6 +76,11 @@ constexpr uint16_t rgb565(uint32_t rgb) {
 bool parseColor(const char* s, uint16_t& out);
 // Mistura linear de duas cores RGB565 (t em 0..255: 0 = a, 255 = b).
 uint16_t mix565(uint16_t a, uint16_t b, uint8_t t);
+// Razão de contraste WCAG 2.x entre duas cores RGB565 (1 a 21; texto normal pede >= 4,5).
+float contrast565(uint16_t a, uint16_t b);
+// `c` como cor de TEXTO: escurecida (ou clareada, em tema escuro) só o necessário para 4,5:1 contra bg, panel
+// e rowAlt. Para o destaque usado em texto; o destaque em si continua nos preenchimentos.
+uint16_t legibleOn(uint16_t c, const Palette& p);
 
 // Aplica um theme.txt (chave=valor, ver docs/themes.md) sobre `io`. Chaves desconhecidas e valores inválidos
 // são ignorados (vale o que já estava). "base=<id>" (se vier, recomeça de um tema embutido) precisa ser a

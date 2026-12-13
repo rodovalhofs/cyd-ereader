@@ -54,7 +54,7 @@ constexpr int16_t kHintY = kTop + 190;
 
 // Leitura.
 constexpr int16_t kSizeY = kTop;
-constexpr int16_t kColorsLabelY = kTop + 44;
+constexpr int16_t kColorsLabelY = kTop + 40;
 constexpr int16_t kColorsY = kTop + 62;
 constexpr int16_t kMarginY = kTop + 106;
 constexpr int16_t kSpacingY = kTop + 150;
@@ -77,6 +77,9 @@ constexpr uint32_t kSleepSteps[] = {0, 300, 600, 900, 1800, 3600};
 // Sistema.
 constexpr Rect kBtnDiag{8, kTop, 224, 40};
 constexpr Rect kBtnRecal{8, kTop + 46, 224, 40};
+
+// Nomes da lista da Aparência (com o theme.txt do cartão), lidos uma vez ao entrar: um toque não relê os 7.
+char s_themeNames[8][theme::kNameMax];
 
 // Passo numa tabela crescente: o valor atual vira o vizinho mais próximo na direção pedida.
 template <class T, size_t N>
@@ -158,6 +161,8 @@ void SettingsScreen::go(Section s) {
   if (s == Section::Appearance) {
     const int i = theme::findBuiltin(ctx_.settings.theme);
     previewIdx_ = uint8_t(i < 0 ? 0 : i);
+    for (uint8_t k = 0; k < theme::builtinCount() && k < 8; ++k)
+      strlcpy(s_themeNames[k], cardTheme(k).name, sizeof s_themeNames[k]);
   }
   draw();
 }
@@ -245,26 +250,35 @@ void SettingsScreen::drawSensorLine() {
   shownLdr_ = ctx_.ldrAmbient;
 }
 
+// "Nível: N%" e o controle: o que o automático muda sozinho (tick redesenha só isto).
+void SettingsScreen::drawLevel() {
+  auto& g = ctx_.display.gfx();
+  const store::Settings& s = ctx_.settings;
+  char buf[32];
+  const uint8_t level = s.autoBrightness ? ctx_.autoPct : s.brightness;
+  shownPct_ = ctx_.autoPct;
+  snprintf(buf, sizeof buf, "%s: %u%%", s.autoBrightness ? str::kLblLevelHere : str::kLblLevel, unsigned(level));
+  g.fillRect(0, kTop, kScreenW, kBrightSlider.y - kTop, pal().bg);
+  useUiFont(g);
+  g.drawString(buf, 12, kTop);
+  drawSlider(g, kBrightSlider, level, pal().bg);
+}
+
 void SettingsScreen::drawBrightness() {
   auto& g = ctx_.display.gfx();
   const store::Settings& s = ctx_.settings;
   drawHeader(g, str::kSecBrightness);
   g.fillRect(0, kHeaderH, kScreenW, kScreenH - kHeaderH - kFooterH, pal().bg);
-  char buf[32];
-  const uint8_t level = s.autoBrightness ? ctx_.autoPct : s.brightness;
-  shownPct_ = ctx_.autoPct;
-  snprintf(buf, sizeof buf, "%s: %u%%", s.autoBrightness ? str::kLblLevelHere : str::kLblLevel, unsigned(level));
-  useUiFont(g);
-  g.drawString(buf, 12, kTop);
-  drawSlider(g, kBrightSlider, level, pal().bg);
+  drawLevel();
   useUiFont(g);
   drawWrapped(g, str::kLblAuto, 12, kAutoRow.y + 4, 156);
   drawToggle(g, kAutoToggle, s.autoBrightness, pal().bg);
   if (s.autoBrightness) {
     drawSensorLine();
     drawButton(g, kBtnResetAuto, str::kBtnResetAuto);
-    useUiFont(g, pal().muted, pal().bg);
-    drawWrapped(g, str::kHintAuto, 12, kHintY, 216);
+    g.setFont(uiFontSmall());  // 2 linhas acima do rodapé (na normal eram 3, a última sob o "Voltar")
+    g.setTextColor(pal().muted, pal().bg);
+    drawLines(g, str::kHintAuto, 12, kHintY, 216, 2, int16_t(g.fontHeight()));
   }
   static const char* const kFoot[1] = {str::kBack};
   Rect b[1];
@@ -299,7 +313,7 @@ Nav SettingsScreen::tapBrightness(int16_t x, int16_t y) {
 
 void SettingsScreen::tick() {
   if (section_ != Section::Brightness || !ctx_.settings.autoBrightness) return;
-  if (ctx_.autoPct != shownPct_) drawBrightness();  // a luz mudou e o automático escolheu outro brilho
+  if (ctx_.autoPct != shownPct_) drawLevel();  // a luz mudou e o automático escolheu outro brilho
   else if (ctx_.ldrAmbient != shownLdr_) drawSensorLine();
 }
 
@@ -327,25 +341,34 @@ void setBrightness(UiContext& ctx, uint8_t v) {
 
 void SettingsScreen::drawSound() {
   auto& g = ctx_.display.gfx();
-  const store::Settings& s = ctx_.settings;
   drawHeader(g, str::kSecSound);
   g.fillRect(0, kHeaderH, kScreenW, kScreenH - kHeaderH - kFooterH, pal().bg);
-  label(g, str::kLblSound, kSoundY, 40, 150);
-  drawToggle(g, toggleAt(kSoundY), s.soundOn, pal().bg);
-  char buf[8];
-  snprintf(buf, sizeof buf, str::kPctFmt, unsigned(s.soundVolume));
-  stepperRow(g, str::kLblVolume, buf, kVolumeY, s.soundVolume > kVolumeSteps[0],
-             s.soundVolume < kVolumeSteps[sizeof kVolumeSteps - 1]);
-  label(g, str::kLblVibe, kVibeY, 40, 150);
-  drawToggle(g, toggleAt(kVibeY), s.vibeOn, pal().bg);
-  const uint8_t st = s.vibeStrength >= 1 && s.vibeStrength <= 3 ? s.vibeStrength : 2;
-  stepperRow(g, str::kLblStrength, str::kStrengthNames[st - 1], kStrengthY, st > 1, st < 3);
-  const uint8_t pc = uint8_t(s.pageCue) & 3, tc = uint8_t(s.tapCue) & 3;
-  stepperRow(g, str::kLblPageCue, str::kReadingCueNames[pc], kPageCueY, pc > 0, pc < 3);
-  stepperRow(g, str::kLblTapCue, str::kReadingCueNames[tc], kTapCueY, tc > 0, tc < 3);
+  for (int16_t y = kSoundY; y <= kTapCueY; y = int16_t(y + 40)) drawSoundRow(y);
   static const char* const kFoot[2] = {str::kBack, str::kBtnTest};
   Rect b[2];
   footerFor(g, 2, kFoot, b);
+  useUiFont(g);
+}
+
+// Uma linha de Sons e vibração (o toque redesenha só a linha que mudou).
+void SettingsScreen::drawSoundRow(int16_t y) {
+  auto& g = ctx_.display.gfx();
+  const store::Settings& s = ctx_.settings;
+  if (y == kSoundY || y == kVibeY) {
+    label(g, y == kSoundY ? str::kLblSound : str::kLblVibe, y, 40, 150);
+    drawToggle(g, toggleAt(y), y == kSoundY ? s.soundOn : s.vibeOn, pal().bg);
+  } else if (y == kVolumeY) {
+    char buf[8];
+    snprintf(buf, sizeof buf, str::kPctFmt, unsigned(s.soundVolume));
+    stepperRow(g, str::kLblVolume, buf, y, s.soundVolume > kVolumeSteps[0],
+               s.soundVolume < kVolumeSteps[sizeof kVolumeSteps - 1]);
+  } else if (y == kStrengthY) {
+    const uint8_t st = s.vibeStrength >= 1 && s.vibeStrength <= 3 ? s.vibeStrength : 2;
+    stepperRow(g, str::kLblStrength, str::kStrengthNames[st - 1], y, st > 1, st < 3);
+  } else {
+    const uint8_t c = uint8_t(y == kPageCueY ? s.pageCue : s.tapCue) & 3;
+    stepperRow(g, y == kPageCueY ? str::kLblPageCue : str::kLblTapCue, str::kReadingCueNames[c], y, c > 0, c < 3);
+  }
   useUiFont(g);
 }
 
@@ -382,7 +405,7 @@ Nav SettingsScreen::tapSound(int16_t x, int16_t y) {
     return Nav::None;
   }
   dirty();
-  drawSound();
+  drawSoundRow(int16_t(kSoundY + (y - kSoundY) / 40 * 40));
   return Nav::None;
 }
 
@@ -390,30 +413,44 @@ Nav SettingsScreen::tapSound(int16_t x, int16_t y) {
 
 void SettingsScreen::drawReading() {
   auto& g = ctx_.display.gfx();
-  const store::Settings& s = ctx_.settings;
   drawHeader(g, str::kSecReading);
   g.fillRect(0, kHeaderH, kScreenW, kScreenH - kHeaderH - kFooterH, pal().bg);
-  char buf[16];
-  snprintf(buf, sizeof buf, str::kFontPxFmt, unsigned(s.fontPx));
-  stepperRow(g, str::kLblFontSize, buf, kSizeY, store::stepReadingSize(s.fontPx, -1) != s.fontPx,
-             store::stepReadingSize(s.fontPx, +1) != s.fontPx);
   useUiFont(g);
   g.drawString(str::kLblColors, 12, kColorsLabelY);
-  static const char* const kColors[4] = {str::kColorTheme, str::kColorLight, str::kColorSepia, str::kColorDark};
-  for (uint8_t i = 0; i < 4; ++i)
-    drawButton(g, colorRect(i), kColors[i], true, uint8_t(s.readingColors) == i);
-  using store::kLayoutLevels;
-  using store::kMarginLevels;
-  using store::kSpacingLevels;
-  stepperRow(g, str::kLblMargins, str::kMarginNames[store::nearestLevel(kMarginLevels, s.marginPx)], kMarginY,
-             s.marginPx > kMarginLevels[0], s.marginPx < kMarginLevels[kLayoutLevels - 1]);
-  stepperRow(g, str::kLblSpacing, str::kSpacingNames[store::nearestLevel(kSpacingLevels, s.lineSpacingPct)],
-             kSpacingY, s.lineSpacingPct > kSpacingLevels[0], s.lineSpacingPct < kSpacingLevels[kLayoutLevels - 1]);
-  label(g, str::kLblJustify, kJustifyY, 40, 150);
-  drawToggle(g, kJustifyToggle, s.justify, pal().bg);
+  for (int16_t y : {kSizeY, kColorsY, kMarginY, kSpacingY, kJustifyY}) drawReadingRow(y);
   static const char* const kFoot[1] = {str::kBack};
   Rect b[1];
   footerFor(g, 1, kFoot, b);
+  useUiFont(g);
+}
+
+// Uma linha da Leitura (o toque redesenha só a linha que mudou).
+void SettingsScreen::drawReadingRow(int16_t y) {
+  auto& g = ctx_.display.gfx();
+  const store::Settings& s = ctx_.settings;
+  using store::kLayoutLevels;
+  using store::kMarginLevels;
+  using store::kSpacingLevels;
+  if (y == kSizeY) {
+    char buf[16];
+    snprintf(buf, sizeof buf, str::kFontPxFmt, unsigned(s.fontPx));
+    stepperRow(g, str::kLblFontSize, buf, y, store::stepReadingSize(s.fontPx, -1) != s.fontPx,
+               store::stepReadingSize(s.fontPx, +1) != s.fontPx);
+  } else if (y == kColorsY) {
+    static const char* const kColors[4] = {str::kColorTheme, str::kColorLight, str::kColorSepia, str::kColorDark};
+    const bool small = groupNeedsSmallFont(g, colorRect(0), kColors, 4);  // "Escuro" não cabe: os 4 na pequena
+    for (uint8_t i = 0; i < 4; ++i)
+      drawButton(g, colorRect(i), kColors[i], true, uint8_t(s.readingColors) == i, small);
+  } else if (y == kMarginY) {
+    stepperRow(g, str::kLblMargins, str::kMarginNames[store::nearestLevel(kMarginLevels, s.marginPx)], y,
+               s.marginPx > kMarginLevels[0], s.marginPx < kMarginLevels[kLayoutLevels - 1]);
+  } else if (y == kSpacingY) {
+    stepperRow(g, str::kLblSpacing, str::kSpacingNames[store::nearestLevel(kSpacingLevels, s.lineSpacingPct)], y,
+               s.lineSpacingPct > kSpacingLevels[0], s.lineSpacingPct < kSpacingLevels[kLayoutLevels - 1]);
+  } else {
+    label(g, str::kLblJustify, kJustifyY, 40, 150);
+    drawToggle(g, kJustifyToggle, s.justify, pal().bg);
+  }
   useUiFont(g);
 }
 
@@ -451,7 +488,12 @@ Nav SettingsScreen::tapReading(int16_t x, int16_t y) {
     return Nav::None;
   }
   dirty();
-  drawReading();
+  const int16_t row = y < kColorsY    ? kSizeY
+                      : y < kMarginY  ? kColorsY
+                      : y < kSpacingY ? kMarginY
+                      : y < kJustifyY ? kSpacingY
+                                      : kJustifyY;
+  drawReadingRow(row);
   return Nav::None;
 }
 
@@ -480,7 +522,7 @@ void SettingsScreen::drawAppearance() {
   drawHeader(g, str::kSecAppearance);
   g.fillRect(0, kHeaderH, kScreenW, kScreenH - kHeaderH - kFooterH, pal().bg);
   for (uint8_t i = 0; i < theme::builtinCount() && i < 8; ++i)
-    drawButton(g, themeRect(i), cardTheme(i).name, true, i == previewIdx_);
+    drawButton(g, themeRect(i), s_themeNames[i], true, i == previewIdx_);
   drawPreview();
   static const char* const kFoot[2] = {str::kBack, str::kBtnApply};
   Rect b[2];
@@ -522,22 +564,33 @@ Nav SettingsScreen::tapAppearance(int16_t x, int16_t y) {
 
 void SettingsScreen::drawPower() {
   auto& g = ctx_.display.gfx();
-  const store::Settings& s = ctx_.settings;
   drawHeader(g, str::kSecPower);
   g.fillRect(0, kHeaderH, kScreenW, kScreenH - kHeaderH - kFooterH, pal().bg);
-  char buf[16];
-  formatDuration(s.dimAfterS, buf, sizeof buf);
-  wideStepper(g, str::kLblDimAfter, buf, kDimY, s.dimAfterS > 0, s.dimAfterS < kDimSteps[5]);
-  formatDuration(s.offAfterS, buf, sizeof buf);
-  wideStepper(g, str::kLblOffAfter, buf, kOffY, s.offAfterS > 0, s.offAfterS < kOffSteps[5]);
-  formatDuration(s.sleepAfterS, buf, sizeof buf);
-  wideStepper(g, str::kLblSleepAfter, buf, kSleepY, s.sleepAfterS > 0, s.sleepAfterS < kSleepSteps[5]);
+  for (int16_t y : {kDimY, kOffY, kSleepY}) drawPowerRow(y);
   g.setFont(uiFontSmall());
   g.setTextColor(pal().muted, pal().bg);
   drawLines(g, str::kPowerHelp, 12, kPowerHelpY, 216, 3, int16_t(g.fontHeight()));
   static const char* const kFoot[1] = {str::kBack};
   Rect b[1];
   footerFor(g, 1, kFoot, b);
+  useUiFont(g);
+}
+
+// Um dos três tempos (o toque redesenha só ele).
+void SettingsScreen::drawPowerRow(int16_t y) {
+  auto& g = ctx_.display.gfx();
+  const store::Settings& s = ctx_.settings;
+  char buf[16];
+  if (y == kDimY) {
+    formatDuration(s.dimAfterS, buf, sizeof buf);
+    wideStepper(g, str::kLblDimAfter, buf, y, s.dimAfterS > 0, s.dimAfterS < kDimSteps[5]);
+  } else if (y == kOffY) {
+    formatDuration(s.offAfterS, buf, sizeof buf);
+    wideStepper(g, str::kLblOffAfter, buf, y, s.offAfterS > 0, s.offAfterS < kOffSteps[5]);
+  } else {
+    formatDuration(s.sleepAfterS, buf, sizeof buf);
+    wideStepper(g, str::kLblSleepAfter, buf, y, s.sleepAfterS > 0, s.sleepAfterS < kSleepSteps[5]);
+  }
   useUiFont(g);
 }
 
@@ -556,7 +609,7 @@ Nav SettingsScreen::tapPower(int16_t x, int16_t y) {
   else return Nav::None;
   dirty();
   ctx_.changes |= chg::kPower;
-  drawPower();
+  drawPowerRow(y < kOffY ? kDimY : y < kSleepY ? kOffY : kSleepY);
   return Nav::None;
 }
 

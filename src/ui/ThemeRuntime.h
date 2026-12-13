@@ -17,6 +17,9 @@ constexpr const char* kThemesDir = "/.cyd/themes";
 
 const theme::ThemeSpec& activeTheme();
 inline const theme::Palette& pal() { return activeTheme().pal; }
+// Destaque como cor de TEXTO (theme::legibleOn, calculado ao trocar o tema; vale para o theme.txt do cartão).
+// Preenchimentos (barras, faixas, chaves) continuam com pal().accent.
+uint16_t accentText();
 
 // Carrega o tema `id`: o embutido (desconhecido -> clássico), o /.cyd/themes/<id>/theme.txt se houver, e
 // verifica as imagens (formato, dimensões e tamanho; inválida = ignorada, log). fs pode ser nullptr (sem

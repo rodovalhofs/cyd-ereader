@@ -205,6 +205,7 @@ class ReaderScreen {
   store::BookId id_ = 0;
   char path_[kPathMax] = {0};
   bool menuOpen_ = false;
+  uint32_t menuOpenedMs_ = 0;  // toque que abriu o menu (os de logo depois são ignorados: kMenuSettleMs)
   char menuHead_[112] = {0};  // cabeçalho do menu: "14% · <entrada do sumário>" (TXT: "14% · <arquivo>")
   uint32_t lastShownMs_ = 0;  // última página desenhada (o pré-cálculo espera a página "parar")
   bool problem_ = false;  // problema=1 no progress.txt: preservado em cada gravação (RNF-08)

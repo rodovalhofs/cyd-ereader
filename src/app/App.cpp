@@ -458,7 +458,7 @@ void App::navigate(ui::Nav nav, uint32_t tapMs) {
       }
       return;
     case ui::Nav::Diagnostic:
-      diag_.enter(reader_.isOpen());
+      diag_.enter(reader_.isOpen(), 0, screen_ == Screen::Settings);
       screen_ = Screen::Diagnostic;
       return;
     case ui::Nav::Calibrate:
@@ -467,7 +467,7 @@ void App::navigate(ui::Nav nav, uint32_t tapMs) {
         settingsScreen_.draw();
         return;
       }
-      diag_.enter(reader_.isOpen(), 2);
+      diag_.enter(reader_.isOpen(), 2, diag_.fromSettings());
       screen_ = Screen::Diagnostic;
       return;
     case ui::Nav::Sleep:
@@ -475,6 +475,11 @@ void App::navigate(ui::Nav nav, uint32_t tapMs) {
     case ui::Nav::PowerOff:
       powerOff();
     case ui::Nav::Settings:
+      if (screen_ == Screen::Diagnostic) {  // "Voltar" do Diagnóstico aberto por Configurações > Sistema
+        settingsScreen_.draw();
+        screen_ = Screen::Settings;
+        return;
+      }
       library_.closeMenu();
       settingsScreen_.enter(screen_ == Screen::Reader && reader_.isOpen());
       screen_ = Screen::Settings;
