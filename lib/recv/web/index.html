@@ -55,22 +55,30 @@ const T={pt:{sub:"Enviar livros pelo Wi-Fi",col:"Coleção (pasta em /books)",ro
 drop:"Arraste arquivos <b>.txt</b> ou <b>.epub</b> aqui, ou toque para escolher",q:"Envios",dev:"No aparelho",empty:"Nenhum livro nesta coleção.",
 free:"Livre no cartão: ",done:"Quando terminar, toque em Concluir no aparelho: ele reinicia e os livros aparecem na biblioteca.",
 wait:"na fila",send:"enviando",ok:"enviado como ",same:"já está no aparelho",fmt:"só .txt ou .epub",big:"grande demais (máx. ",net:"falha de conexão",
+key:"Código mostrado na tela do aparelho:",
 e:{sem_espaco:"cartão cheio",escrita:"erro ao gravar no cartão (cheio?)",grande_demais:"grande demais",formato:"só .txt ou .epub",nome_invalido:"nome inválido",
 colecao_invalida:"coleção inválida (até 4 níveis)",caminho_longo:"nome ou coleção longos demais",nome_ocupado:"já existem 99 cópias com esse nome",
-incompleto:"envio interrompido",ocupado:"aparelho ocupado, tente de novo",host:"endereço não permitido"}},
+incompleto:"envio interrompido",ocupado:"aparelho ocupado, tente de novo",host:"endereço não permitido",
+codigo:"código errado: abra o endereço mostrado na tela do aparelho"}},
 en:{sub:"Send books over Wi-Fi",col:"Collection (folder in /books)",root:"(no collection: /books)",nw:"New collection…",ph:"Collection name",
 drop:"Drop <b>.txt</b> or <b>.epub</b> files here, or tap to choose",q:"Uploads",dev:"On the device",empty:"No books in this collection.",
 free:"Free on the card: ",done:"When you are done, tap Done on the device: it restarts and the books show up in the library.",
 wait:"queued",send:"sending",ok:"sent as ",same:"already on the device",fmt:".txt or .epub only",big:"too large (max. ",net:"connection failed",
+key:"Code shown on the device screen:",
 e:{sem_espaco:"card full",escrita:"error writing to the card (full?)",grande_demais:"too large",formato:".txt or .epub only",nome_invalido:"invalid name",
 colecao_invalida:"invalid collection (up to 4 levels)",caminho_longo:"name or collection too long",nome_ocupado:"99 copies with this name already exist",
-incompleto:"upload interrupted",ocupado:"device busy, try again",host:"address not allowed"}}};
+incompleto:"upload interrupted",ocupado:"device busy, try again",host:"address not allowed",
+codigo:"wrong code: open the address shown on the device screen"}}};
 const L=T[(navigator.language||"").toLowerCase().startsWith("pt")?"pt":"en"];
 const $=id=>document.getElementById(id);
 document.documentElement.lang=L===T.pt?"pt-BR":"en";
 $("sub").textContent=L.sub;$("lcol").textContent=L.col;$("tdrop").innerHTML=L.drop;$("tq").textContent=L.q;
 $("tdev").textContent=L.dev;$("done").textContent=L.done;$("new").placeholder=L.ph;
 let info={max:33554432,free:0,collections:[]},busy=false,queue=[],books=[];
+// Código de acesso da tela Receber (?k=1234 no endereço e no QR): vai em toda chamada à API.
+const K=new URLSearchParams(location.search).get("k")||prompt(L.key)||"";
+const api=(p,q)=>"/api/"+p+"?k="+encodeURIComponent(K.trim())+(q||"");
+const fail=e=>String(e.message)==="403"?L.e.codigo:L.net;
 const kb=n=>n<1048576?Math.max(1,Math.round(n/1024))+" KB":(n/1048576).toFixed(1).replace(".",L===T.pt?",":".")+" MB";
 // Mesma regra do site (fatname.js) e do aparelho (lib/recv/FatName): só para reconhecer o que já foi enviado.
 const seg=s=>{s=String(s).normalize("NFC").replace(/[\u0000-\u001f\u007f]/g," ").replace(/[\\/:*?"<>|]/g,"_").replace(/\s+/g," ").replace(/^[\s.]+/,"").replace(/[\s.]+$/,"");return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(s)?"_"+s:s};
@@ -79,7 +87,7 @@ const col=()=>$("col").value==="\u0001"?$("new").value.trim():$("col").value;
 function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
 async function getJson(u){const r=await fetch(u,{cache:"no-store"});if(!r.ok)throw new Error(r.status);return r.json()}
 async function loadInfo(){
-  info=await getJson("/api/info");
+  info=await getJson(api("info"));
   const s=$("col"),cur=s.value;s.textContent="";
   s.append(new Option(L.root,""));
   for(const c of info.collections)s.append(new Option(c,c));
@@ -90,10 +98,10 @@ async function loadInfo(){
 async function loadBooks(){
   const ul=$("books");ul.textContent="";books=[];
   if($("col").value==="\u0001"&&!col())return;
-  try{const j=await getJson("/api/list?col="+encodeURIComponent(col()));books=j.books;
+  try{const j=await getJson(api("list","&col="+encodeURIComponent(col())));books=j.books;
     if(!books.length)ul.append(el("li","hint",L.empty));
     for(const b of books){const li=el("li"),r=el("div","row");r.append(el("span","name",b.n),el("span","meta",kb(b.s)));li.append(r);ul.append(li)}
-  }catch(e){ul.append(el("li","err",L.net))}
+  }catch(e){ul.append(el("li","err",fail(e)))}
 }
 function add(files){
   for(const f of files){
@@ -108,7 +116,7 @@ function add(files){
 }
 function put(it){return new Promise(res=>{
   const x=new XMLHttpRequest();
-  x.open("PUT","/api/upload?col="+encodeURIComponent(it.col)+"&name="+encodeURIComponent(it.f.name.normalize("NFC")));
+  x.open("PUT",api("upload","&col="+encodeURIComponent(it.col)+"&name="+encodeURIComponent(it.f.name.normalize("NFC"))));
   x.setRequestHeader("Content-Type","application/octet-stream");
   x.upload.onprogress=e=>{if(e.lengthComputable){const p=Math.round(e.loaded*100/e.total);it.fill.style.width=p+"%";it.st.textContent=L.send+" "+p+"%"}};
   x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch(e){}
@@ -132,7 +140,7 @@ const d=$("drop");
 ["dragenter","dragover"].forEach(t=>d.addEventListener(t,e=>{e.preventDefault();d.classList.add("over")}));
 ["dragleave","drop"].forEach(t=>d.addEventListener(t,e=>{e.preventDefault();d.classList.remove("over")}));
 d.addEventListener("drop",e=>add(e.dataTransfer.files));
-loadInfo().then(loadBooks).catch(()=>{$("books").append(el("li","err",L.net))});
+loadInfo().then(loadBooks).catch(e=>{$("books").append(el("li","err",fail(e)))});
 </script>
 </body>
 </html>

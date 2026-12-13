@@ -33,6 +33,11 @@ Status parseUrl(const char* url, Url& out);
 // mesmo buffer de `base` ou `ref`.
 Status resolveUrl(const char* base, const char* ref, char* out, size_t cap);
 
+// Como resolveUrl, para seguir um link do feed: se `base` é https e o resultado é http, vira https no mesmo host
+// e na porta padrão (ADR-0009 §4, RNF-16: um catálogo seguro nunca leva a uma conexão sem TLS; o certificado
+// do host é conferido como sempre).
+Status resolveLink(const char* base, const char* ref, char* out, size_t cap);
+
 // Percent-encoding de um componente de query (RFC 3986 §2.3): só A-Z a-z 0-9 - . _ ~ passam; o resto,
 // inclusive os bytes UTF-8 de acentos, vira %HH (espaço = %20). Truncated se não couber (out = "").
 Status encodeQueryComponent(const char* text, char* out, size_t cap);

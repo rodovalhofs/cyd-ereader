@@ -38,6 +38,8 @@ download `.epub.noimages` responde 302 para `/cache/epub/<id>/pg<id>.epub`.
 | `entities_cdata.xml` | BOM, entidades (predefinidas, numéricas, `&nbsp;`, desconhecida, surrogate, `&#0;`), CDATA com `]]`, comentários e PI no meio do texto, aspas simples |
 | `doctype_laughs.xml` | DOCTYPE com "billion laughs": as entidades do DTD não são expandidas |
 | `latin1.xml` | `<?xml encoding="ISO-8859-1"?>` com bytes Latin-1 |
+| `latin1_entities.xml` | ISO-8859-1 com entidades numéricas e `&nbsp;` (no texto e no resumo em HTML escapado) ao lado de bytes Latin-1: a entidade já é UTF-8 e não passa pela conversão |
+| `long_summaries.xml` | 25 entradas com resumos de ~470 B (somados, bem mais que a arena de 6 KB) e o `next` depois delas: nenhuma entrada pode ser descartada por causa dos resumos |
 | `invalid_utf8.xml` | UTF-8 declarado com bytes inválidos (cada erro vira U+FFFD) |
 | `not_opds.html` | Página HTML (portal cativo): `Unsupported` |
 | `opds2.json` | OPDS 2 (JSON): recusado |

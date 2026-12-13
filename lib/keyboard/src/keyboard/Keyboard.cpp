@@ -135,7 +135,9 @@ void Keyboard::reset(const char* initial, size_t maxBytes) {
   page_ = Page::Letters;
   shift_ = ShiftState::Off;
   len_ = 0;
-  text_[0] = '\0';
+  // O texto pode ser uma senha: apaga o buffer inteiro (volatile: o compilador não elimina a escrita).
+  volatile char* v = text_;
+  for (size_t i = 0; i < sizeof text_; ++i) v[i] = 0;
   if (initial) {
     size_t n = std::strlen(initial);
     if (n > max_) {

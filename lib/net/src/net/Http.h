@@ -93,7 +93,6 @@ class HttpResponseParser {
   Status fail(Status st, NetError e);
   Status endOfHeaders(HttpBodySink& sink);
   void endOfHeaderLine();
-  bool beginLine();  // conta o teto de cabeçalhos
 
   HttpHead head_;
   St st_ = St::StatusLine;

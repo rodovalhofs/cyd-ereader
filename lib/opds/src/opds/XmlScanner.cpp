@@ -100,7 +100,9 @@ void XmlScanner::emitEntity(XmlHandler& h) {
     if (entityReturn_ == St::AttrValue) h.attrData(p, len);
     else h.text(p, len);
   };
-  if (n) {
+  if (n && entityReturn_ != St::AttrValue) {
+    h.entityText(buf, n);
+  } else if (n) {
     emit(buf, n);
   } else {  // desconhecida: passa como veio
     emit("&", 1);
