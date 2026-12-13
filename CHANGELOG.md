@@ -16,6 +16,11 @@ All notable changes to the cyd-ereader firmware are documented here. The format 
 
 ### Changed
 
+- Faster downloads in the Rede (issue #40): the TCP receive window grows from 5.7 KB to 16 KB, so a
+  distant server no longer caps the download at ~5.7 KB per round trip (Spanish catalog EPUB: 22 s → 12 s;
+  Gutenberg: ~210 → ~300 KB/s). The build moves to the pioarduino platform 55.03.312-1 (same Arduino-ESP32
+  3.3.12), which rebuilds the framework with these settings; the TLS output buffer drops to 4 KB to pay for
+  the larger window.
 - Shorter default catalog names, so they fit the list ("Gutenberg português", "Gutenberg completo").
 - In the Rede, the arrow buttons in 4-button footers are narrower, so "Voltar" and "Buscar" are no
   longer cut to "Volt…" and "Bus…".

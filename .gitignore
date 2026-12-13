@@ -1,4 +1,10 @@
 .pio/
+# Gerados pela recompilação do framework (pioarduino custom_sdkconfig)
+.dummy/
+managed_components/
+sdkconfig.*
+/CMakeLists.txt
+/dependencies.lock
 .vscode/*
 !.vscode/extensions.json
 .idea/
