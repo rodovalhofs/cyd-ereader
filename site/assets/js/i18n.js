@@ -36,7 +36,7 @@ const PT = {
   "home.wConnT": "Conectar",
   "home.wConn": "Lista de redes com barras de sinal e cadeado nas protegidas, teclado na tela, em que <span class=\"cyd-btn\" translate=\"no\" lang=\"pt-BR\">Mostrar</span> exibe a senha, e até 3 redes lembradas; <span class=\"cyd-btn\" translate=\"no\" lang=\"pt-BR\">Salvas</span> › <span class=\"cyd-btn\" translate=\"no\" lang=\"pt-BR\">Esquecer</span> apaga uma. Só redes de 2,4 GHz.",
   "home.wCatT": "Catálogos",
-  "home.wCat": "Project Gutenberg (em português e completo) e os catálogos que você listar em <code>/.cyd/catalogs.txt</code>. Navegue, busque, veja o resumo e o tamanho; <span class=\"cyd-btn\" translate=\"no\" lang=\"pt-BR\">Baixar</span> grava o livro em <code>/books/Downloads</code> e <span class=\"cyd-btn\" translate=\"no\" lang=\"pt-BR\">Ler agora</span> abre no Leitor.",
+  "home.wCat": "Project Gutenberg (em português e completo), livros em espanhol (textos.info) e em francês (Ebooks libres et gratuits), e os catálogos que você listar em <code>/.cyd/catalogs.txt</code>. Navegue, busque, veja o resumo e o tamanho; <span class=\"cyd-btn\" translate=\"no\" lang=\"pt-BR\">Baixar</span> grava o livro em <code>/books/Downloads</code> e <span class=\"cyd-btn\" translate=\"no\" lang=\"pt-BR\">Ler agora</span> abre no Leitor.",
   "home.wRecvT": "Receber livros por Wi-Fi",
   "home.wRecv": "A tela mostra um endereço e um QR code. No celular ou no computador da mesma rede, arraste arquivos <code>.txt</code> ou <code>.epub</code> para a página e escolha a coleção; <span class=\"cyd-btn\" translate=\"no\" lang=\"pt-BR\">Concluir</span> encerra.",
   "home.wPrivT": "Privacidade",

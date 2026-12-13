@@ -128,18 +128,20 @@ void test_parse_arena_never_overflows() {
 void test_defaults() {
   list.loadDefaults();
   TEST_ASSERT_TRUE(list.usingDefaults());
-  TEST_ASSERT_EQUAL_UINT8(2, list.count());
-  TEST_ASSERT_EQUAL_STRING("Gutenberg — português", list.at(0).name);
+  TEST_ASSERT_EQUAL_STRING("Gutenberg português", list.at(0).name);
   TEST_ASSERT_EQUAL_STRING("https://www.gutenberg.org/ebooks/search.opds/?query=l.pt", list.at(0).url);
   TEST_ASSERT_EQUAL_STRING("https://www.gutenberg.org/ebooks/search.opds/?query=l.pt%20{searchTerms}", list.at(0).search);
-  TEST_ASSERT_EQUAL_STRING("Gutenberg — tudo", list.at(1).name);
+  TEST_ASSERT_EQUAL_STRING("Gutenberg completo", list.at(1).name);
   TEST_ASSERT_EQUAL_STRING("https://www.gutenberg.org/ebooks.opds/", list.at(1).url);
   TEST_ASSERT_EQUAL_STRING("https://www.gutenberg.org/ebooks/search.opds/?query={searchTerms}", list.at(1).search);
+  TEST_ASSERT_EQUAL_UINT8(4, list.count());
+  TEST_ASSERT_EQUAL_STRING("Livros em francês", list.at(3).name);
+  TEST_ASSERT_EQUAL_STRING("https://www.ebooksgratuits.com/opds/feed.php?mode=search&query={searchTerms}", list.at(3).search);
   // O arquivo padrão descreve os mesmos catálogos (o exemplo do calibre vem comentado).
   CatalogList fromText;
   parseCatalogs(defaultCatalogsText(), std::strlen(defaultCatalogsText()), fromText);
-  TEST_ASSERT_EQUAL_UINT8(2, fromText.count());
-  for (uint8_t i = 0; i < 2; ++i) {
+  TEST_ASSERT_EQUAL_UINT8(4, fromText.count());
+  for (uint8_t i = 0; i < 4; ++i) {
     TEST_ASSERT_EQUAL_STRING(list.at(i).name, fromText.at(i).name);
     TEST_ASSERT_EQUAL_STRING(list.at(i).url, fromText.at(i).url);
     TEST_ASSERT_EQUAL_STRING(list.at(i).search, fromText.at(i).search);
@@ -151,7 +153,7 @@ void test_load_from_file_and_fallbacks() {
   MemFileSystem fs;
   TEST_ASSERT_EQUAL(Status::NotFound, loadCatalogs(fs, list));
   TEST_ASSERT_TRUE(list.usingDefaults());
-  TEST_ASSERT_EQUAL_UINT8(2, list.count());
+  TEST_ASSERT_EQUAL_UINT8(4, list.count());
 
   fs.put(kCatalogsPath, "# só comentários\n\n");
   TEST_ASSERT_EQUAL(Status::Empty, loadCatalogs(fs, list));
@@ -190,6 +192,27 @@ void test_write_default_file_once() {
   TEST_ASSERT_EQUAL(Status::End, writeDefaultCatalogs(fs));  // não sobrescreve o do usuário
   TEST_ASSERT_TRUE(fs.get(kCatalogsPath, got));
   TEST_ASSERT_EQUAL_STRING("Meu | https://meu.org/opds\n", got.c_str());
+}
+
+void test_write_default_upgrades_untouched_old_default() {
+  const std::string old =
+      "# Catálogos OPDS do cyd-ereader (docs/opds.md).\n"
+      "# Uma linha por catálogo:  Nome | URL do feed | modelo de busca (opcional, com {searchTerms})\n"
+      "# Linhas começando com # são comentários. Apague este arquivo para voltar aos padrões.\n"
+      "Gutenberg — português | https://www.gutenberg.org/ebooks/search.opds/?query=l.pt | "
+      "https://www.gutenberg.org/ebooks/search.opds/?query=l.pt%20{searchTerms}\n"
+      "Gutenberg — tudo | https://www.gutenberg.org/ebooks.opds/ | "
+      "https://www.gutenberg.org/ebooks/search.opds/?query={searchTerms}\n"
+      "# Exemplo de calibre no PC da rede local (troque o IP e tire o #):\n"
+      "# Calibre | http://192.168.0.10:8080/opds\n";
+  MemFileSystem fs;
+  fs.put(kCatalogsPath, old);
+  TEST_ASSERT_EQUAL(Status::Ok, writeDefaultCatalogs(fs));
+  std::string got;
+  TEST_ASSERT_TRUE(fs.get(kCatalogsPath, got));
+  TEST_ASSERT_EQUAL_STRING(defaultCatalogsText(), got.c_str());
+  fs.put(kCatalogsPath, old + "Meu | https://meu.org/opds\n");  // editado: fica como está
+  TEST_ASSERT_EQUAL(Status::End, writeDefaultCatalogs(fs));
 }
 
 // ---------------------------------------------------------------------------- nome do arquivo
@@ -275,6 +298,7 @@ int main(int, char**) {
   RUN_TEST(test_load_from_file_and_fallbacks);
   RUN_TEST(test_load_streams_big_files_and_long_lines);
   RUN_TEST(test_write_default_file_once);
+  RUN_TEST(test_write_default_upgrades_untouched_old_default);
   RUN_TEST(test_sanitize_component_fat_rules);
   RUN_TEST(test_download_path_basic_and_collection);
   RUN_TEST(test_download_path_collision_suffix);

@@ -6,6 +6,20 @@ All notable changes to the cyd-ereader firmware are documented here. The format 
 
 ## [Unreleased]
 
+### Added
+
+- Two more default OPDS catalogs: books in Spanish (textos.info) and in French (Ebooks libres et gratuits),
+  both with search. An untouched default `/.cyd/catalogs.txt` from 1.0.0-rc.1 or earlier is upgraded
+  automatically; an edited one is left alone.
+- The Rede logs the lowest free heap over the whole connection (`heap_min_tls` in `net get`, `heap_min`
+  in the download log), not only during the TLS handshake.
+
+### Changed
+
+- Shorter default catalog names, so they fit the list ("Gutenberg português", "Gutenberg completo").
+- In the Rede, the arrow buttons in 4-button footers are narrower, so "Voltar" and "Buscar" are no
+  longer cut to "Volt…" and "Bus…".
+
 ## [1.0.0-rc.1] — 12/12/2026
 
 ### Added

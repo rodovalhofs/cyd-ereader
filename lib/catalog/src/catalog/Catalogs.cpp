@@ -24,7 +24,8 @@ size_t utf8Prefix(const char* s, size_t n, size_t max) {
   return k;
 }
 
-const char kDefaultText[] =
+// Arquivo padrão até a 1.0.0-rc.1: se o cartão ainda tiver ele intacto, é trocado pelo atual.
+const char kPrevDefaultText[] =
     "# Catálogos OPDS do cyd-ereader (docs/opds.md).\n"
     "# Uma linha por catálogo:  Nome | URL do feed | modelo de busca (opcional, com {searchTerms})\n"
     "# Linhas começando com # são comentários. Apague este arquivo para voltar aos padrões.\n"
@@ -32,6 +33,21 @@ const char kDefaultText[] =
     "https://www.gutenberg.org/ebooks/search.opds/?query=l.pt%20{searchTerms}\n"
     "Gutenberg — tudo | https://www.gutenberg.org/ebooks.opds/ | "
     "https://www.gutenberg.org/ebooks/search.opds/?query={searchTerms}\n"
+    "# Exemplo de calibre no PC da rede local (troque o IP e tire o #):\n"
+    "# Calibre | http://192.168.0.10:8080/opds\n";
+
+const char kDefaultText[] =
+    "# Catálogos OPDS do cyd-ereader (docs/opds.md).\n"
+    "# Uma linha por catálogo:  Nome | URL do feed | modelo de busca (opcional, com {searchTerms})\n"
+    "# Linhas começando com # são comentários. Apague este arquivo para voltar aos padrões.\n"
+    "Gutenberg português | https://www.gutenberg.org/ebooks/search.opds/?query=l.pt | "
+    "https://www.gutenberg.org/ebooks/search.opds/?query=l.pt%20{searchTerms}\n"
+    "Gutenberg completo | https://www.gutenberg.org/ebooks.opds/ | "
+    "https://www.gutenberg.org/ebooks/search.opds/?query={searchTerms}\n"
+    "Livros em espanhol | https://www.textos.info/catalogo.atom | "
+    "https://www.textos.info/busqueda.atom?query={searchTerms}\n"
+    "Livros em francês | https://www.ebooksgratuits.com/opds/ | "
+    "https://www.ebooksgratuits.com/opds/feed.php?mode=search&query={searchTerms}\n"
     "# Exemplo de calibre no PC da rede local (troque o IP e tire o #):\n"
     "# Calibre | http://192.168.0.10:8080/opds\n";
 
@@ -176,8 +192,20 @@ Status loadCatalogs(store::FileSystem& fs, CatalogList& out) {
 
 const char* defaultCatalogsText() { return kDefaultText; }
 
+// true se o arquivo do cartão é o padrão antigo sem nenhuma edição.
+static bool isPrevDefault(store::FileSystem& fs) {
+  auto f = fs.open(kCatalogsPath, store::OpenMode::Read);
+  if (!f) return false;
+  static_assert(sizeof kPrevDefaultText <= kMaxLine * 2, "buffer na pilha");
+  char buf[sizeof kPrevDefaultText + 1];
+  size_t got = 0;
+  for (int32_t r; got < sizeof buf && (r = f->read(reinterpret_cast<uint8_t*>(buf) + got, sizeof buf - got)) > 0;)
+    got += static_cast<size_t>(r);
+  return got == sizeof kPrevDefaultText - 1 && std::memcmp(buf, kPrevDefaultText, got) == 0;
+}
+
 Status writeDefaultCatalogs(store::FileSystem& fs) {
-  if (fs.exists(kCatalogsPath)) return Status::End;
+  if (fs.exists(kCatalogsPath) && !isPrevDefault(fs)) return Status::End;
   if (!fs.exists("/.cyd") && !fs.mkdirs("/.cyd")) return Status::IoError;
   return store::writeAtomically(fs, kCatalogsPath, reinterpret_cast<const uint8_t*>(kDefaultText), sizeof kDefaultText - 1) ==
                  Status::Ok
