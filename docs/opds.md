@@ -2,7 +2,7 @@
 
 Como o aparelho navega em catálogos OPDS, baixa livros e recebe livros pelo Wi-Fi na **Rede**, o segundo
 firmware da placa (Fase 3, 0.7.0). O desenho está no ADR-0009; este documento é o guia de uso e de limites.
-Situação dos catálogos verificada em **05/12/2026**.
+Situação dos catálogos verificada em **13/12/2026**.
 
 ## 0. Usar no aparelho
 
@@ -16,7 +16,7 @@ Situação dos catálogos verificada em **05/12/2026**.
 3. **Catálogos**: toque num catálogo, navegue (**<** e **>** passam as páginas; no fim da lista, **>** pede
    a próxima página ao servidor), toque num livro para ver título, autor, formato, tamanho e resumo, e em
    **Baixar**. A barra mostra o progresso; **Cancelar** apaga o parcial. No fim, **Ler agora** abre o livro
-   (o aparelho reinicia direto nele) e **Continuar** volta ao catálogo. **Buscar** abre o teclado.
+   (o aparelho reinicia direto nele) e **Continuar** volta ao catálogo. **Buscar** (no canto direito do rodapé, dentro de qualquer catálogo que tenha busca) abre o teclado.
 4. **Rede** (no rodapé dos catálogos) mostra a rede, o endereço, o sinal e a hora, e dá acesso a
    **Receber livros por Wi-Fi**, **Trocar rede** e às redes salvas.
 5. **Sair** (ou **Concluir**, no envio) desliga o Wi-Fi e reinicia no Leitor, na mesma coleção, ou no
@@ -34,11 +34,16 @@ O aparelho lê **OPDS 1.x (Atom/XML)**. OPDS 2 (JSON) não é suportado.
 
 | Catálogo | Endereço | Situação em 05/12/2026 |
 |---|---|---|
-| Project Gutenberg — português (padrão) | `https://www.gutenberg.org/ebooks/search.opds/?query=l.pt` | Funciona. 25 livros por página, com "próxima" e "anterior" |
-| Project Gutenberg — tudo (padrão) | `https://www.gutenberg.org/ebooks.opds/` | Funciona. Raiz com "Popular", "Latest" e "Random" |
+| Project Gutenberg em português (padrão: "Gutenberg português") | `https://www.gutenberg.org/ebooks/search.opds/?query=l.pt` | Funciona. 25 livros por página, com "próxima" e "anterior" |
+| Project Gutenberg completo (padrão: "Gutenberg completo") | `https://www.gutenberg.org/ebooks.opds/` | Funciona. Raiz com "Popular", "Latest" e "Random" |
+| textos.info, em espanhol (padrão: "Livros em espanhol") | `https://www.textos.info/catalogo.atom` | Funciona, com busca. Servidor na Espanha: o EPUB é gerado na hora e chega devagar |
+| Ebooks libres et gratuits, em francês (padrão: "Livros em francês") | `https://www.ebooksgratuits.com/opds/` | Funciona, com busca |
+| Unglue.it (livros de acesso aberto, em inglês) | `https://unglue.it/api/opds/epub/` | Funciona, sem busca, mas o servidor leva de 15 a 21 s para mandar cada página e às vezes passa do tempo limite; por isso não é padrão |
 | calibre no PC (Content server) | `http://<ip-do-pc>:8080/opds` | Funciona por HTTP na rede local (o único caso em que HTTP faz sentido) |
 | Standard Ebooks | `https://standardebooks.org/feeds/opds` | **Não funciona:** responde 401 (só para patrocinadores) |
-| Feedbooks, ManyBooks | — | **Não funcionam:** respondem 403 |
+| Feedbooks | — | **Não funciona:** responde 403 |
+| ManyBooks | `https://manybooks.net/opds` | Navegar funciona, mas os resultados da busca apontam para páginas HTML, que o aparelho não abre; por isso não é padrão |
+| Internet Archive, Open Library | — | **Não funcionam:** usam OPDS 2 (JSON) |
 
 Dentro de um livro do Gutenberg, o aparelho escolhe o EPUB **sem imagens** (`.epub.noimages`): é menor e
 mantém a capa (ADR-0009 §6). Se o feed não oferecer essa variante, usa `.epub.images` e, depois, qualquer
@@ -56,8 +61,8 @@ Exemplo:
 
 ```
 # Meus catálogos
-Gutenberg — português | https://www.gutenberg.org/ebooks/search.opds/?query=l.pt | https://www.gutenberg.org/ebooks/search.opds/?query=l.pt%20{searchTerms}
-Gutenberg — tudo | https://www.gutenberg.org/ebooks.opds/ | https://www.gutenberg.org/ebooks/search.opds/?query={searchTerms}
+Gutenberg português | https://www.gutenberg.org/ebooks/search.opds/?query=l.pt | https://www.gutenberg.org/ebooks/search.opds/?query=l.pt%20{searchTerms}
+Gutenberg completo | https://www.gutenberg.org/ebooks.opds/ | https://www.gutenberg.org/ebooks/search.opds/?query={searchTerms}
 Calibre da sala | http://192.168.0.10:8080/opds
 ```
 
@@ -71,8 +76,10 @@ Regras:
   catálogo anunciar (OpenSearch), se houver.
 - Até **12 catálogos**. Nomes com mais de 47 bytes são cortados. Linhas com mais de 511 bytes são
   ignoradas.
-- Se o arquivo não existir, não puder ser lido ou não tiver nenhuma linha válida, o aparelho usa os dois
-  catálogos padrão do Gutenberg. Para voltar aos padrões, apague o arquivo.
+- Se o arquivo não existir, não puder ser lido ou não tiver nenhuma linha válida, o aparelho usa os quatro
+  catálogos padrão. Para voltar aos padrões, apague o arquivo. Um arquivo padrão antigo (o da 1.0.0-rc.1 ou
+  anterior) que nunca foi editado é trocado sozinho pelo atual; um arquivo editado fica como está.
+- Nomes com mais de uns 20 caracteres aparecem cortados na lista.
 
 A busca do Gutenberg aceita combinar idioma e termo: `l.pt machado` traz livros de Machado de Assis em
 português (verificado em 05/12/2026). O documento OpenSearch que o Gutenberg anuncia

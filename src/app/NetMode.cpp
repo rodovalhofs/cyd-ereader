@@ -64,6 +64,20 @@ Rect forgetRect(uint8_t r) { return Rect{152, int16_t(kHeaderH + r * kRowH + 3),
 
 void footer(uint8_t n, Rect out[]) { ui::footerRects(n, out); }
 
+// Rodapé de 4 com os botões de seta (bits de `narrow`) estreitos, para "Voltar" e "Buscar" caberem inteiros.
+void footer4(uint8_t narrow, Rect out[]) {
+  ui::footerRects(4, out);
+  constexpr int16_t kGap = 4, kNarrowW = 36;
+  const int nn = __builtin_popcount(narrow);
+  const int16_t wide = int16_t((kScreenW - kGap * 5 - kNarrowW * nn) / (4 - nn));
+  int16_t x = kGap;
+  for (uint8_t i = 0; i < 4; ++i) {
+    out[i].x = x;
+    out[i].w = (narrow >> i) & 1 ? kNarrowW : wide;
+    x = int16_t(x + out[i].w + kGap);
+  }
+}
+
 void footerBar(lgfx::LovyanGFX& g) {
   const theme::Palette& p = ui::pal();
   g.fillRect(0, kScreenH - kFooterH, kScreenW, kFooterH, p.panel);
@@ -599,7 +613,7 @@ void NetMode::drawNetworks() {
   }
   footerBar(g);
   Rect b[4];
-  footer(4, b);
+  footer4(0b0100, b);
   ui::drawButtonOn(g, b[0], str::kNetExit, p.panel);
   ui::drawButtonOn(g, b[1], str::kNetSaved, p.panel, creds_.count() > 0);
   ui::drawButtonOn(g, b[2], str::kNextPage, p.panel, pages > 1);
@@ -718,7 +732,7 @@ void NetMode::drawCatalogs() {
   }
   footerBar(g);
   Rect b[4];
-  footer(4, b);
+  footer4(0b0110, b);
   ui::drawButtonOn(g, b[0], str::kNetExit, p.panel);
   ui::drawButtonOn(g, b[1], str::kPrevPage, p.panel, listPage_ > 0);
   ui::drawButtonOn(g, b[2], str::kNextPage, p.panel, listPage_ + 1 < pages);
@@ -766,7 +780,7 @@ void NetMode::drawFeed() {
   }
   footerBar(g);
   Rect b[4];
-  footer(4, b);
+  footer4(0b0110, b);
   const bool search = (catIdx_ >= 0 && cats_->at(uint8_t(catIdx_)).search[0]) ||
                       page_->searchKind != opds::SearchKind::None;
   ui::drawButtonOn(g, b[0], str::kBack, p.panel);
@@ -995,7 +1009,7 @@ void NetMode::onTap(int16_t x, int16_t y) {
 
 void NetMode::tapNetworks(int16_t x, int16_t y) {
   Rect b[4];
-  footer(4, b);
+  footer4(0b0100, b);
   if (b[0].contains(x, y)) {
     leave(Exit::Leave);
     return;
@@ -1127,7 +1141,7 @@ void NetMode::tapHub(int16_t x, int16_t y) {
 
 void NetMode::tapCatalogs(int16_t x, int16_t y) {
   Rect b[4];
-  footer(4, b);
+  footer4(0b0110, b);
   const uint8_t n = cats_->count();
   const uint8_t pages = n ? uint8_t((n + kRows - 1) / kRows) : 1;
   if (b[0].contains(x, y)) {
@@ -1166,7 +1180,7 @@ void NetMode::tapCatalogs(int16_t x, int16_t y) {
 
 void NetMode::tapFeed(int16_t x, int16_t y) {
   Rect b[4];
-  footer(4, b);
+  footer4(0b0110, b);
   const uint8_t n = page_->count;
   const uint8_t pages = n ? uint8_t((n + kRows - 1) / kRows) : 1;
   if (b[0].contains(x, y)) {
@@ -1536,8 +1550,9 @@ void NetMode::startDownload() {
     if (k == netmode::ErrorKind::None) k = netmode::ErrorKind::Incomplete;
   }
   const uint32_t ms = millis() - t0;
-  log_i("download: status=%u http=%u bytes=%lu ms=%lu erro=%s destino=\"%s\"", unsigned(r.status),
-        unsigned(r.httpStatus), (unsigned long)sink.written(), (unsigned long)ms, netmode::errorCode(k), donePath_);
+  log_i("download: status=%u http=%u bytes=%lu ms=%lu heap_min=%lu erro=%s destino=\"%s\"", unsigned(r.status),
+        unsigned(r.httpStatus), (unsigned long)sink.written(), (unsigned long)ms,
+        (unsigned long)transport_->heap().minDuring, netmode::errorCode(k), donePath_);
   activity_ = true;
   if (cancel_ || r.cancelled) {
     waitRelease();

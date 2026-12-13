@@ -15,7 +15,7 @@ namespace cyd::net {
 struct TlsHeap {
   uint32_t freeBefore = 0;  // livre antes do handshake
   uint32_t bigBefore = 0;   // maior bloco antes
-  uint32_t minDuring = 0;   // mínimo durante conexão + handshake (0 = não medido)
+  uint32_t minDuring = 0;   // mínimo da conexão inteira, do connect ao close (0 = não medido)
   uint32_t minGlobal = 0;   // mínimo desde o boot
   int32_t tlsError = 0;     // código do mbedTLS na falha (0 = nenhum)
 };
@@ -42,6 +42,7 @@ class NetTransport : public Transport {
 
  private:
   NetworkClient* active();
+  void stopMonitor();  // fecha a medição do mínimo de heap (minDuring)
 
   NetworkClient* tcp_ = nullptr;
   NetworkClientSecure* tls_ = nullptr;
@@ -50,6 +51,7 @@ class NetTransport : public Transport {
   bool (*abort_)(void*) = nullptr;
   void* abortCtx_ = nullptr;
   TlsHeap heap_;
+  bool monitor_ = false;
 };
 
 }  // namespace cyd::net

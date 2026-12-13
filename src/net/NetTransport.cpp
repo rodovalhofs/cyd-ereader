@@ -31,12 +31,16 @@ TransportError NetTransport::connect(const char* host, uint16_t port, bool tls) 
   useTls_ = tls;
   heap_.freeBefore = heap_caps_get_free_size(MALLOC_CAP_8BIT);
   heap_.bigBefore = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
-  const bool monitor = heap_caps_monitor_local_minimum_free_size_start() == ESP_OK;
+  // Atenção: minGlobal soma o mínimo histórico de cada região (momentos diferentes) e inclui a retenção proposital
+  // do maior bloco na montagem do SD; fica ~2,4 KB na Rede sem o heap ter chegado lá. O número real é minDuring.
+  // Lido antes de ligar o monitor: com ele ligado, a mesma função devolve o mínimo local.
+  heap_.minGlobal = heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT);
+  monitor_ = heap_caps_monitor_local_minimum_free_size_start() == ESP_OK;
   bool ok = false;
   if (tls) {
     if (!tls_) tls_ = new (std::nothrow) NetworkClientSecure();
     if (!tls_) {
-      if (monitor) heap_caps_monitor_local_minimum_free_size_stop();
+      stopMonitor();
       return err_ = TransportError::Io;
     }
     tls_->useBuiltinCACertBundle();
@@ -54,17 +58,13 @@ TransportError NetTransport::connect(const char* host, uint16_t port, bool tls) 
   } else {
     if (!tcp_) tcp_ = new (std::nothrow) NetworkClient();
     if (!tcp_) {
-      if (monitor) heap_caps_monitor_local_minimum_free_size_stop();
+      stopMonitor();
       return err_ = TransportError::Io;
     }
     ok = tcp_->connect(ip, port, int32_t(kTimeoutMs)) == 1;
     if (!ok) err_ = TransportError::Connect;
   }
-  heap_.minDuring = heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT);
-  if (monitor) heap_caps_monitor_local_minimum_free_size_stop();
-  // Atenção: minGlobal soma o mínimo histórico de cada região (momentos diferentes) e inclui a retenção proposital
-  // do maior bloco na montagem do SD; fica ~2,4 KB na Rede sem o heap ter chegado lá. O número real é minDuring.
-  heap_.minGlobal = heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT);
+  if (!ok) stopMonitor();  // com a conexão aberta, o monitor segue até o close(): mede a transferência inteira
   if (ok) active()->setNoDelay(true);
   return err_;
 }
@@ -122,9 +122,17 @@ int32_t NetTransport::read(uint8_t* buf, size_t cap) {
   }
 }
 
+void NetTransport::stopMonitor() {
+  if (!monitor_) return;
+  heap_.minDuring = heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT);
+  heap_caps_monitor_local_minimum_free_size_stop();
+  monitor_ = false;
+}
+
 void NetTransport::close() {
   if (tls_) tls_->stop();
   if (tcp_) tcp_->stop();
+  stopMonitor();
 }
 
 }  // namespace cyd::net
