@@ -16,10 +16,12 @@ class DiagnosticScreen {
 
   explicit DiagnosticScreen(UiContext& ctx) : ctx_(ctx) {}
 
-  void enter(bool bookOpen, uint8_t page = 0);
+  // fromSettings: aberto por Configurações > Sistema ("Voltar" devolve Nav::Settings, e o App volta para lá).
+  void enter(bool bookOpen, uint8_t page = 0, bool fromSettings = false);
   void draw();
   Nav onTap(int16_t x, int16_t y);
-  void showHeapPage() { enter(bookOpen_, 3); }
+  void showHeapPage() { enter(bookOpen_, 3, fromSettings_); }
+  bool fromSettings() const { return fromSettings_; }
 
  private:
   enum class Mode : uint8_t { Pages, ColorTest, Precision, PrecisionResult };
@@ -35,6 +37,7 @@ class DiagnosticScreen {
   uint8_t targetIdx_ = 0;
   uint8_t hits_ = 0;
   bool bookOpen_ = false;
+  bool fromSettings_ = false;
 };
 
 }  // namespace cyd::ui

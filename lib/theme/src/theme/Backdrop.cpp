@@ -225,7 +225,8 @@ void vector(const Palette& p, Row& R) {
     int cx, cy, r0, step, n;
     Rgb col;
   };
-  static const Rings kRings[2] = {{206, 76, 8, 8, 4, H(0xAA00FF)}, {28, 246, 6, 6, 3, H(0x1BA1E2)}};
+  // Anéis embaixo (y >= 200): no alto, entre os cartões da lista, só apareciam fiapos nas frestas de 4 px.
+  static const Rings kRings[2] = {{206, 216, 8, 8, 4, H(0xAA00FF)}, {28, 246, 6, 6, 3, H(0x1BA1E2)}};
   const int y = R.y;
   const Rgb bg = of565(p.bg);
   R.fill565(p.bg);  // fundo liso na cor exata (o pontilhado o tingiria)
@@ -302,7 +303,8 @@ void city(Row& R) {
   const Rgb skyTop = H(0x020820), skyLow = H(0x1D5FA8), white = H(0xFFFFFF);
   const Rgb auroraA = H(0x3FE0B0), auroraB = H(0x2AA7C9), moon = H(0xF2F8FF), halo = H(0x7FC8FF);
   const uint16_t building = rgb565(0x040A16), amber = rgb565(0xFFD27A), cyan = rgb565(0x9FE8FF);
-  constexpr int kMoonX = 200, kMoonY = 72, kMoonR2 = 11 * 11, kHaloR = 30, kHalo2 = kHaloR * kHaloR, kCol = 14;
+  // Lua baixa, sobre a cidade: no alto, a fresta entre os dois primeiros cartões mostrava um fiapo branco.
+  constexpr int kMoonX = 200, kMoonY = 216, kMoonR2 = 11 * 11, kHaloR = 30, kHalo2 = kHaloR * kHaloR, kCol = 14;
   const int y = R.y;
   const Rgb sky = mix(skyTop, skyLow, ramp(y));
   int starX[16];  // uma estrela por célula de 16x16 (no máximo), com brilho variável

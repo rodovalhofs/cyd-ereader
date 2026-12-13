@@ -59,8 +59,8 @@ static_assert(sizeof(library::Entry) <= 12, "Entry cresceu: 256 entradas estatic
 enum FooterBtn : uint8_t { kBtnUp, kBtnPrev, kBtnNext, kBtnMenu, kBtnCount };
 
 // Janela do menu da biblioteca: 6 linhas de botões de 40 px (RNF-12); as duas últimas são divididas ao meio
-// (metades de 104 px: "Diagnóstico" mede 87 px na Noto Sans 16; "Configurações", 107, fica inteira).
-//   y:  42 Ordem | 86 Catálogos | 130 Receber livros por Wi-Fi | 174 Configurações
+// (metades de 104 px: "Diagnóstico" mede 91 px na Noto Sans 16).
+//   y:  42 Ordem | 86 Catálogos | 130 Receber livros por Wi-Fi | 174 Ajustes
 //       218 Dormir (x 14..117) / Desligar (x 122..225) | 262 Diagnóstico (x 14..117) / Fechar (x 122..225)
 constexpr Rect kMenuWin{8, 8, 224, 304};
 enum MenuItem : uint8_t {
@@ -91,7 +91,10 @@ LibraryScreen::LibraryScreen(UiContext& ctx)
   selected_[0] = '\0';
 }
 
-uint8_t LibraryScreen::rowsPerPage() const { return uint8_t((320 - kHeaderH - kFooterH) / kRowH); }
+// Pasta truncada: 5 linhas por página, e a 6ª fica para o aviso.
+uint8_t LibraryScreen::rowsPerPage() const {
+  return uint8_t((320 - kHeaderH - kFooterH) / kRowH - (lastStatus_ == Status::Truncated ? 1 : 0));
+}
 
 uint16_t LibraryScreen::pageCount() const {
   const size_t n = slotCount();
@@ -204,7 +207,7 @@ void LibraryScreen::drawContinueRow(int16_t y, bool alt) {
     library::stripBookExtension(slash ? slash + 1 : continuePath_, name, sizeof name);
   }
   const int16_t lh = int16_t(uiLineHeight());
-  useUiFont(g, p.accent, fill);
+  useUiFont(g, accentText(), fill);
   drawClipped(g, str::kContinueReading, 40, y + 2, 190);
   g.setFont(uiFontSmall());
   g.setTextColor(p.muted, fill);
@@ -303,7 +306,7 @@ void LibraryScreen::draw() {
       const int16_t y2 = int16_t(y + 2 + lh - 3);
       g.setFont(uiFontSmall());
       if (read) {
-        g.setTextColor(p.accent, fill);
+        g.setTextColor(accentText(), fill);
         g.drawString(str::kReadMark, x2, y2);
         x2 = int16_t(x2 + g.textWidth(str::kReadMark));
         if (author[0]) {
@@ -316,9 +319,14 @@ void LibraryScreen::draw() {
       if (author[0]) drawClipped(g, author, x2, y2, int16_t(230 - x2));
     }
   }
-  if (lastStatus_ == Status::Truncated) {
-    useUiFont(g, p.muted, p.bg);
-    drawClipped(g, str::kListTruncated, 4, kScreenH - kFooterH - uiLineHeight() - 2, 232);
+  if (lastStatus_ == Status::Truncated) {  // na linha livre embaixo da lista (rowsPerPage)
+    const Rect note{4, int16_t(kHeaderH + rows * kRowH + 2), 232, int16_t(kRowH - 4)};
+    drawCard(g, note);
+    useUiFont(g, p.muted, p.panel);
+    g.setFont(uiFontSmall());
+    g.setTextDatum(lgfx::textdatum_t::middle_center);
+    g.drawString(str::kListTruncated, note.x + note.w / 2, note.y + note.h / 2);
+    g.setTextDatum(lgfx::textdatum_t::top_left);
   }
 
   // Rodapé sobre o painel (os cantos dos botões não ficam sobre a imagem de fundo).
@@ -326,10 +334,12 @@ void LibraryScreen::draw() {
   g.drawFastHLine(0, kScreenH - kFooterH, kScreenW, p.panelBorder);
   Rect b[kBtnCount];
   footerRects(kBtnCount, b);
-  drawButtonOn(g, b[kBtnUp], str::kUp, p.panel, !atRoot);
-  drawButtonOn(g, b[kBtnPrev], str::kPrevPage, p.panel, page_ > 0);
-  drawButtonOn(g, b[kBtnNext], str::kNextPage, p.panel, page_ + 1 < pageCount());
-  drawButtonOn(g, b[kBtnMenu], str::kMenuShort, p.panel);
+  static const char* const kFoot[kBtnCount] = {str::kUp, str::kPrevPage, str::kNextPage, str::kMenuShort};
+  const bool small = groupNeedsSmallFont(g, b[0], kFoot, kBtnCount);  // uma fonte só no rodapé
+  drawButtonOn(g, b[kBtnUp], kFoot[kBtnUp], p.panel, !atRoot, false, small);
+  drawButtonOn(g, b[kBtnPrev], kFoot[kBtnPrev], p.panel, page_ > 0, false, small);
+  drawButtonOn(g, b[kBtnNext], kFoot[kBtnNext], p.panel, page_ + 1 < pageCount(), false, small);
+  drawButtonOn(g, b[kBtnMenu], kFoot[kBtnMenu], p.panel, true, false, small);
   useUiFont(g);
   if (menuOpen_) drawMenu();
   else if (sortOpen_) drawSortMenu();
@@ -391,7 +401,11 @@ void LibraryScreen::drawMenu() {
   const char* const labels[kMiCount] = {sortLabel,         str::kMenuCatalogs, str::kMenuReceive,
                                         str::kSettingsTitle, str::kMenuSleep,  str::kMenuPowerOff,
                                         str::kBtnDiagnostic, str::kMenuClose};
-  for (uint8_t i = 0; i < kMiCount; ++i) drawButtonOn(g, menuButton(i), labels[i], pal().panel);
+  for (uint8_t i = 0; i < kMiCount; ++i) {
+    // Metades lado a lado (Dormir | Desligar, Diagnóstico | Fechar): uma fonte só por linha.
+    const bool small = i >= kMiSleep && groupNeedsSmallFont(g, menuButton(i), &labels[i & ~1u], 2);
+    drawButtonOn(g, menuButton(i), labels[i], pal().panel, true, false, small);
+  }
   useUiFont(g);
 }
 
@@ -484,6 +498,7 @@ Nav LibraryScreen::onTap(int16_t x, int16_t y) {
   }
 
   if (y < kHeaderH || y >= 320 - kFooterH) return Nav::None;
+  if ((y - kHeaderH) / kRowH >= rowsPerPage()) return Nav::None;  // a linha do aviso de pasta grande
   const size_t slot = size_t(page_) * rowsPerPage() + size_t((y - kHeaderH) / kRowH);
   if (slot >= slotCount()) return Nav::None;
   const library::Entry* ep = entryAtSlot(slot);
@@ -493,9 +508,14 @@ Nav LibraryScreen::onTap(int16_t x, int16_t y) {
   }
   const library::Entry& e = *ep;
   const size_t need = strlen(folder_) + 1 + strlen(e.name) + 1;
-  if (need > kPathMax) return Nav::None;  // caminho longo demais para o store
+  // Não abre: avisa na barra de título até o próximo desenho da lista.
+  auto refuse = [&](const char* why) {
+    drawHeader(ctx_.display.gfx(), why);
+    return Nav::None;
+  };
+  if (need > kPathMax) return refuse(str::kPathTooLong);  // caminho longo demais para o store
   if (e.kind == library::EntryKind::Collection) {
-    if (depth() >= kMaxDepth) return Nav::None;
+    if (depth() >= kMaxDepth) return refuse(str::kTooDeep);
     strcat(folder_, "/");
     strcat(folder_, e.name);
     page_ = 0;

@@ -51,7 +51,7 @@ static void test_classic_keeps_the_02_colors() {
   const Palette& p = builtin(0).pal;
   TEST_ASSERT_EQUAL_HEX16(0xFFFF, p.bg);
   TEST_ASSERT_EQUAL_HEX16(0x0000, p.fg);
-  TEST_ASSERT_EQUAL_HEX16(0x7BEF, p.muted);
+  TEST_ASSERT_EQUAL_HEX16(rgb565(0x747674), p.muted);  // 0x7B7D7B dava 4,1:1 no branco (issue #41)
   TEST_ASSERT_EQUAL_HEX16(0x2945, p.headerTop);
   TEST_ASSERT_EQUAL_HEX16(0xC618, p.line);
 }
@@ -75,6 +75,54 @@ static void test_mix565_endpoints_and_middle() {
   TEST_ASSERT_EQUAL_HEX16(0x001F, mix565(0xF800, 0x001F, 255));
   const uint16_t m = mix565(0x0000, 0xFFFF, 128);
   TEST_ASSERT_TRUE((m >> 11) >= 15 && (m >> 11) <= 16);
+}
+
+static void test_contrast565() {
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 21.f, contrast565(0x0000, 0xFFFF));
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 1.f, contrast565(0x1234, 0x1234));
+  TEST_ASSERT_EQUAL_FLOAT(contrast565(0xF800, 0xFFFF), contrast565(0xFFFF, 0xF800));
+  TEST_ASSERT_FLOAT_WITHIN(0.05f, 2.88f, contrast565(rgb565(0x1BA1E2), 0xFFFF));  // o ciano do Metro no branco
+}
+
+static void test_builtin_text_pairs_reach_4_5() {
+  // Issue #41: título (barras chapadas), coleções, rótulo da seleção e o destaque como texto (legibleOn).
+  for (size_t i = 0; i < builtinCount(); ++i) {
+    const ThemeSpec& t = builtin(i);
+    const Palette& p = t.pal;
+    if (p.headerTop == p.headerBottom) TEST_ASSERT_TRUE(contrast565(p.headerFg, p.headerTop) >= 4.5f);
+    TEST_ASSERT_TRUE(contrast565(p.collection, p.panel) >= 4.5f);
+    TEST_ASSERT_TRUE(contrast565(p.collection, p.rowAlt) >= 4.5f);
+    const uint16_t selFg = lum(p.selection) > 150 ? 0x0000 : 0xFFFF;  // ui::contrastOn (Widgets.cpp)
+    TEST_ASSERT_TRUE(contrast565(selFg, p.selection) >= 4.5f);
+    TEST_ASSERT_TRUE(contrast565(p.muted, p.bg) >= 4.5f);  // texto secundário (autor, dicas)
+    TEST_ASSERT_TRUE(contrast565(p.muted, p.panel) >= 4.5f);
+    TEST_ASSERT_TRUE(contrast565(p.muted, p.rowAlt) >= 4.5f);
+    const uint16_t a = legibleOn(p.accent, p);
+    TEST_ASSERT_TRUE(contrast565(a, p.bg) >= 4.5f);
+    TEST_ASSERT_TRUE(contrast565(a, p.panel) >= 4.5f);
+    TEST_ASSERT_TRUE(contrast565(a, p.rowAlt) >= 4.5f);
+  }
+  // Destaque que já é legível fica como está (Aqua, Aero Noite).
+  for (const char* id : {"aqua", "aero-noite"}) {
+    const Palette& q = builtinOrDefault(id).pal;
+    TEST_ASSERT_EQUAL_HEX16(q.accent, legibleOn(q.accent, q));
+  }
+}
+
+static void test_legible_on_follows_custom_themes() {
+  // theme.txt do cartão: amarelo no tema claro escurece; azul-escuro no tema escuro clareia.
+  ThemeSpec t = builtin(0);
+  std::string txt = "cor.destaque=#FFFF00\n";
+  ASSERT_STATUS(Status::Ok, applyThemeTxt(txt.data(), txt.size(), t));
+  uint16_t a = legibleOn(t.pal.accent, t.pal);
+  TEST_ASSERT_TRUE(contrast565(a, t.pal.panel) >= 4.5f);
+  TEST_ASSERT_TRUE(lum(a) < lum(t.pal.accent));
+  ThemeSpec n = builtin(0);
+  txt = "base=aero-noite\ncor.destaque=#202060\n";
+  ASSERT_STATUS(Status::Ok, applyThemeTxt(txt.data(), txt.size(), n));
+  a = legibleOn(n.pal.accent, n.pal);
+  TEST_ASSERT_TRUE(contrast565(a, n.pal.bg) >= 4.5f && contrast565(a, n.pal.rowAlt) >= 4.5f);
+  TEST_ASSERT_TRUE(lum(a) > lum(n.pal.accent));
 }
 
 static void test_theme_txt_overrides_colors_styles_and_name() {
@@ -197,6 +245,23 @@ static void test_backdrops_draw_their_signature() {
   TEST_ASSERT_EQUAL_HEX16(p.bg, row[0]);
 }
 
+static void test_backdrop_objects_stay_below_the_first_cards() {
+  // Issue #41: anéis (Metro) e lua (Aero Noite) embaixo; na fresta entre os 1os cartões não sobra fiapo.
+  uint16_t row[240];
+  const Palette& metro = builtinOrDefault("metro").pal;
+  for (int16_t y = 72; y < 80; ++y) {
+    backdropRow(Backdrop::Vector, metro, 0, y, 240, row);
+    for (int x = 0; x < 240; ++x) TEST_ASSERT_EQUAL_HEX16(metro.bg, row[x]);
+  }
+  backdropRow(Backdrop::Vector, metro, 0, 216, 240, row);
+  TEST_ASSERT_EQUAL_HEX16(rgb565(0xAA00FF), row[206 + 16]);  // 2º anel, na altura do centro
+  const Palette& night = builtinOrDefault("aero-noite").pal;
+  backdropRow(Backdrop::City, night, 0, 76, 240, row);
+  TEST_ASSERT_TRUE(lum(row[200]) < 120);  // céu, não a lua
+  backdropRow(Backdrop::City, night, 0, 216, 240, row);
+  TEST_ASSERT_EQUAL_HEX16(rgb565(0xF2F8FF), row[200]);
+}
+
 static void test_reading_palette_follows_choice_or_theme() {
   const ThemeSpec& classic = builtin(0);
   const ThemeSpec& night = builtin(5);
@@ -308,12 +373,16 @@ int main(int, char**) {
   RUN_TEST(test_classic_keeps_the_02_colors);
   RUN_TEST(test_parse_color_and_rgb565);
   RUN_TEST(test_mix565_endpoints_and_middle);
+  RUN_TEST(test_contrast565);
+  RUN_TEST(test_builtin_text_pairs_reach_4_5);
+  RUN_TEST(test_legible_on_follows_custom_themes);
   RUN_TEST(test_theme_txt_overrides_colors_styles_and_name);
   RUN_TEST(test_theme_txt_base_only_first_and_invalid_values);
   RUN_TEST(test_new_style_keys_in_theme_txt);
   RUN_TEST(test_removed_and_legacy_ids_lead_to_the_replacement);
   RUN_TEST(test_backdrop_is_a_pure_function_of_xy);
   RUN_TEST(test_backdrops_draw_their_signature);
+  RUN_TEST(test_backdrop_objects_stay_below_the_first_cards);
   RUN_TEST(test_reading_palette_follows_choice_or_theme);
   RUN_TEST(test_image_info_bmp);
   RUN_TEST(test_image_info_jpeg_baseline_progressive_and_garbage);

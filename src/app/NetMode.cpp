@@ -615,7 +615,7 @@ void NetMode::drawNetworks() {
     }
     snprintf(msg, sizeof msg, fmt, session_.failedSsid());
     ui::drawCard(g, rowRect(0));
-    ui::useUiFont(g, p.accent, p.panel);
+    ui::useUiFont(g, ui::accentText(), p.panel);
     g.setFont(ui::uiFontSmall());
     wrapLines(g, msg, 10, kHeaderH + 4, 220, 2, 16);
   }
@@ -851,7 +851,7 @@ void NetMode::drawDetails() {
   } else {
     strlcpy(line, str::kCatNoDownload, sizeof line);
   }
-  g.setTextColor(p.accent, p.panel);
+  g.setTextColor(ui::accentText(), p.panel);
   y = wrapLines(g, line, 12, y + 4, 216, 2, 16);
   g.drawFastHLine(12, y + 3, 216, p.panelBorder);
   if (!e.summary.empty()) {
@@ -921,7 +921,7 @@ void NetMode::drawReceive() {
   g.drawString(str::kRecvHintShort, 8, 40);
   char url[40];
   snprintf(url, sizeof url, "http://%s/", ip_);
-  ui::useUiFont(g, p.accent, p.bg);
+  ui::useUiFont(g, ui::accentText(), p.bg);
   g.setTextDatum(lgfx::textdatum_t::top_center);
   // Código de acesso no endereço e no QR: sem ele o servidor recusa as rotas /api/*.
   strlcat(url, "?k=", sizeof url);
@@ -996,7 +996,7 @@ void NetMode::drawReceiveStatus() {
       ui::drawClipped(g, r.name, 8, y0 + 52, 224);
     } else {
       snprintf(line, sizeof line, str::kRecvFailFmt, r.name, recvErrorText(r.error));
-      g.setTextColor(p.accent, p.bg);
+      g.setTextColor(ui::accentText(), p.bg);
       ui::drawClipped(g, line, 8, y0 + 52, 224);
     }
   }

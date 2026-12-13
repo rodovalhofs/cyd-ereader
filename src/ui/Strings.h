@@ -21,13 +21,14 @@ constexpr const char* kRetry = "Tentar de novo";
 
 // Biblioteca (RF-04)
 constexpr const char* kLibrary = "Biblioteca";
-constexpr const char* kDiagShort = "Diag.";
 constexpr const char* kMenuShort = "Menu";
 constexpr const char* kUp = "Subir";
 constexpr const char* kEmptyFolder = "Nenhum livro nesta coleção.";
 constexpr const char* kNoBooksDir = "Crie a pasta /books no cartão e copie seus livros .txt ou .epub.";
-constexpr const char* kListTruncated = "Pasta grande: nem todos os itens couberam.";
-constexpr const char* kCollectionMark = "[+] ";
+constexpr const char* kListTruncated = "Pasta grande: nem tudo aparece.";
+// Item que a biblioteca não abre (aviso na barra de título; cabe nos 174 px do Aqua).
+constexpr const char* kTooDeep = "Níveis demais (máx. 4)";
+constexpr const char* kPathTooLong = "Nome longo demais";
 constexpr const char* kPageFmt = "%u/%u";
 // Fase 5 (issue #21): "Continuar lendo" e ordem da biblioteca
 constexpr const char* kContinueReading = "Continuar lendo";
@@ -40,7 +41,6 @@ constexpr const char* kReadMark = "Lido";  // livro lido até o fim (issue #25),
 
 // Leitura (RF-07..RF-10, RF-48)
 constexpr const char* kMenuTitle = "Menu";
-constexpr const char* kMenuLibrary = "Voltar à biblioteca";
 constexpr const char* kMenuDiag = "Diagnóstico";
 constexpr const char* kMenuSleep = "Dormir";
 constexpr const char* kMenuPowerOff = "Desligar";
@@ -88,8 +88,8 @@ constexpr const char* kBookmarksFull = "Limite de marcadores atingido";
 constexpr const char* kBookmarkCover = "Capa";
 constexpr const char* kBookmarkNoText = "(página sem texto)";
 
-// Configurações (fase 2b)
-constexpr const char* kSettingsTitle = "Configurações";
+// Configurações (fase 2b). "Ajustes" em toda a interface: "Configurações" não cabe no botão do menu de leitura.
+constexpr const char* kSettingsTitle = "Ajustes";
 constexpr const char* kSecBrightness = "Brilho";
 constexpr const char* kSecReading = "Leitura";
 constexpr const char* kSecAppearance = "Aparência";
@@ -157,7 +157,7 @@ constexpr const char* kErrFontMissing = "Fonte de leitura ausente: copie data/fo
 constexpr const char* kErrFontBad = "Fonte de leitura inválida ou sem memória.";
 constexpr const char* kErrNoMemory = "Memória insuficiente.";
 constexpr const char* kErrUnsupported = "Formato não suportado nesta versão.";
-constexpr const char* kErrDrm = "Livro protegido por DRM — não suportado";
+constexpr const char* kErrDrm = "Livro protegido por DRM: não é possível abrir.";
 constexpr const char* kErrEpubInvalid = "EPUB inválido ou corrompido.";
 constexpr const char* kErrNoChapters = "Nenhum capítulo deste livro pôde ser lido.";
 constexpr const char* kProblemTitle = "Reinício inesperado";
@@ -263,7 +263,6 @@ constexpr const char* kNetFailTimeout = "A rede %s não respondeu.";
 constexpr const char* kNetFailOther = "Não foi possível conectar a %s.";
 constexpr const char* kNetLost = "A conexão Wi-Fi caiu. Reconectando...";
 constexpr const char* kNetInfoTitle = "Wi-Fi";
-constexpr const char* kNetInfoFmt = "Rede: %s\nEndereço: %s\nSinal: %d dBm";
 constexpr const char* kNetChange = "Trocar rede";
 constexpr const char* kNetClockFmt = "Hora: %s";
 constexpr const char* kNetLeaving = "Voltando ao Leitor...";
@@ -301,7 +300,7 @@ constexpr const char* kCatDoneFmt = "Salvo em %s";
 constexpr const char* kCatReadNow = "Ler agora";
 constexpr const char* kCatContinue = "Continuar";
 constexpr const char* kCatOfFmt = "%s de %s";
-constexpr const char* kCatErrTitle = "Não foi possível";
+constexpr const char* kCatErrTitle = "Ocorreu um erro";
 constexpr const char* kCatRetry = "Tentar de novo";
 
 // Erros de rede (RF-27): netmode::ErrorKind

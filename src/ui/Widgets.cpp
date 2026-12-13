@@ -51,7 +51,6 @@ uint16_t luminance(uint16_t c) {
   const uint32_t r = (c >> 11) * 255 / 31, gg = ((c >> 5) & 63) * 255 / 63, b = (c & 31) * 255 / 31;
   return uint16_t((r * 299 + gg * 587 + b * 114) / 1000);
 }
-uint16_t contrastOn(uint16_t bg) { return luminance(bg) > 150 ? kBlack : kWhite; }
 
 void vGradient(lgfx::LovyanGFX& d, int16_t x, int16_t y, int16_t w, int16_t h, uint16_t top, uint16_t bottom) {
   for (int16_t i = 0; i < h; ++i) d.drawFastHLine(x, y + i, w, mix565(top, bottom, uint8_t(h > 1 ? i * 255 / (h - 1) : 0)));
@@ -67,15 +66,18 @@ int16_t cornerInset(int16_t yy, int16_t h, int16_t rad) {
   return int16_t(rad - sqrtf(float(rad) * rad - dy * dy) + 0.5f);
 }
 
-// Retângulo arredondado preenchido com gradiente vertical (glossy: metade de cima clareada).
+// Retângulo arredondado preenchido com gradiente vertical (glossy: metade de cima clareada). Com rótulo claro
+// o brilho fica só no quarto de cima, acima das letras (sob elas o contraste caía para 2:1).
 void roundGradient(lgfx::LovyanGFX& d, int16_t x, int16_t y, int16_t w, int16_t h, int16_t rad, uint16_t top,
-                   uint16_t bottom, bool glossy) {
+                   uint16_t bottom, bool glossy, bool lightLabel) {
+  const int16_t half = h / 2, quarter = h / 4;
   for (int16_t i = 0; i < h; ++i) {
     uint16_t c;
-    if (glossy) {
-      const int16_t half = h / 2;
+    if (glossy && !lightLabel) {
       c = i < half ? mix565(mix565(top, kWhite, 150), mix565(top, kWhite, 60), uint8_t(i * 255 / (half > 1 ? half - 1 : 1)))
                    : mix565(top, bottom, uint8_t((i - half) * 255 / ((h - half) > 1 ? h - half - 1 : 1)));
+    } else if (glossy && i < quarter) {
+      c = mix565(mix565(top, kWhite, 150), top, uint8_t(i * 255 / (quarter > 1 ? quarter - 1 : 1)));
     } else {
       c = mix565(top, bottom, uint8_t(h > 1 ? i * 255 / (h - 1) : 0));
     }
@@ -138,6 +140,19 @@ void ornament(lgfx::LovyanGFX& d, int16_t x, int16_t y, int16_t w, int16_t h, Or
   }
 }
 
+// Raio dos cantos de um botão r no tema ativo (pílula e gel: totalmente redondos).
+int16_t buttonRadius(const Rect& r) {
+  const theme::ThemeSpec& t = activeTheme();
+  const int16_t rad = (t.button == ButtonStyle::Pill || t.button == ButtonStyle::Gel) ? r.h / 2 : t.radius;
+  return rad > r.h / 2 ? int16_t(r.h / 2) : rad;
+}
+
+// Largura útil do rótulo: margem de meio raio nos cantos redondos; 4 px até raio 8 ("Menu" cabe em 55 px).
+int16_t labelRoom(const Rect& r) {
+  const int16_t rad = buttonRadius(r);
+  return int16_t(r.w - 2 * (rad / 2 > 6 ? rad / 2 : rad > 8 ? 6 : 4));
+}
+
 // Copia s em buf cortada com "..." para caber em maxW (na fonte atual de d). Devolve buf.
 const char* ellipsize(lgfx::LovyanGFX& d, const char* s, int16_t maxW, char* buf, size_t cap) {
   size_t len = strlen(s);
@@ -156,12 +171,12 @@ const char* ellipsize(lgfx::LovyanGFX& d, const char* s, int16_t maxW, char* buf
   return buf;
 }
 
-// Escolhe a fonte do rótulo (normal; a menor se não couber) e devolve o texto a desenhar (s ou o corte em
-// buf). Deixa a fonte escolhida em d.
-const char* fitLabel(lgfx::LovyanGFX& d, const char* s, int16_t maxW, char* buf, size_t cap) {
+// Escolhe a fonte do rótulo (normal; a menor se não couber ou se o grupo pedir) e devolve o texto a desenhar
+// (s ou o corte em buf). Deixa a fonte escolhida em d.
+const char* fitLabel(lgfx::LovyanGFX& d, const char* s, int16_t maxW, char* buf, size_t cap, bool small) {
   d.setTextSize(1);
   d.setFont(uiFont());
-  if (d.textWidth(s) <= maxW) return s;
+  if (!small && d.textWidth(s) <= maxW) return s;
   d.setFont(uiFontSmall());
   if (d.textWidth(s) <= maxW) return s;
   return ellipsize(d, s, maxW, buf, cap);
@@ -172,8 +187,10 @@ void paintTitle(lgfx::LovyanGFX& d, int16_t x, int16_t y, int16_t w, int16_t h, 
                 bool transparent, bool fullHeader) {
   const theme::ThemeSpec& t = activeTheme();
   const theme::Palette& p = t.pal;
-  switch (t.title) {
-    case TitleStyle::Flat: d.fillRect(x, y, w, h, p.headerTop); break;
+  const uint16_t mid = mix565(p.headerTop, p.headerBottom, 128);
+  // Sem sprite o título sai com fundo opaco (mid): a barra fica chapada nessa cor, sem faixa atrás do texto.
+  switch (transparent ? t.title : TitleStyle::Flat) {
+    case TitleStyle::Flat: d.fillRect(x, y, w, h, transparent ? p.headerTop : mid); break;
     case TitleStyle::Win10:
       d.fillRect(x, y, w, h, p.headerTop);
       d.drawFastHLine(x, y + h - 2, w, mix565(p.headerTop, kBlack, 70));
@@ -217,21 +234,20 @@ void paintTitle(lgfx::LovyanGFX& d, int16_t x, int16_t y, int16_t w, int16_t h, 
       }
       break;
   }
-  if (fullHeader) drawThemeImage(d, theme::ImageSlot::Header, x, y, w, h);
+  if (fullHeader && transparent) drawThemeImage(d, theme::ImageSlot::Header, x, y, w, h);
 
   int16_t tx = x + 6;
   if (t.title == TitleStyle::Mac) {  // três círculos em gel à esquerda (estilo, sem marca)
     const int16_t r = h >= 30 ? 6 : 5, cy = y + h / 2;
     const uint16_t cols[3] = {theme::rgb565(0xE0443E), theme::rgb565(0xF5A623), theme::rgb565(0x62C23A)};
     for (int i = 0; i < 3; ++i) {
-      const int16_t cx = x + 10 + r + i * (2 * r + 6);
+      const int16_t cx = x + 10 + r + i * (2 * r + 4);
       d.fillCircle(cx, cy, r, cols[i]);
       d.fillEllipse(cx, cy - r / 2, r * 2 / 3, r / 3, mix565(cols[i], kWhite, 170));  // reflexo do gel
       d.drawCircle(cx, cy, r, mix565(cols[i], kBlack, 90));
     }
-    tx = x + 10 + 3 * (2 * r + 6) + 2;
+    tx = x + 10 + 3 * (2 * r + 4) + 2;
   }
-  const uint16_t mid = mix565(p.headerTop, p.headerBottom, 128);
   d.setFont(uiFont());
   d.setTextSize(1);
   if (transparent) d.setTextColor(p.headerFg);
@@ -264,6 +280,8 @@ void paintTitle(lgfx::LovyanGFX& d, int16_t x, int16_t y, int16_t w, int16_t h, 
 }  // namespace
 
 void initWidgets(hal::CydDisplay& d) { s_disp = &d; }
+
+uint16_t contrastOn(uint16_t bg) { return luminance(bg) > 150 ? kBlack : kWhite; }
 
 void useUiFont(lgfx::LovyanGFX& g, uint16_t fg, uint16_t bg) {
   g.setFont(uiFont());
@@ -309,16 +327,22 @@ void drawHeader(lgfx::LovyanGFX& g, const char* title, const char* right) {
   useUiFont(g);
 }
 
-void drawButton(lgfx::LovyanGFX& g, const Rect& r, const char* label, bool enabled, bool selected) {
-  drawButtonOn(g, r, label, kSeeThrough, enabled, selected);
+void drawButton(lgfx::LovyanGFX& g, const Rect& r, const char* label, bool enabled, bool selected, bool small) {
+  drawButtonOn(g, r, label, kSeeThrough, enabled, selected, small);
 }
 
-void drawButtonOn(lgfx::LovyanGFX& g, const Rect& r, const char* label, uint16_t under, bool enabled, bool selected) {
+bool groupNeedsSmallFont(lgfx::LovyanGFX& g, const Rect& r, const char* const labels[], uint8_t n) {
+  for (uint8_t i = 0; i < n; ++i)
+    if (g.textWidth(labels[i], uiFont()) > labelRoom(r)) return true;
+  return false;
+}
+
+void drawButtonOn(lgfx::LovyanGFX& g, const Rect& r, const char* label, uint16_t under, bool enabled, bool selected,
+                  bool small) {
   const theme::ThemeSpec& t = activeTheme();
   const theme::Palette& p = t.pal;
   const bool gel = t.button == ButtonStyle::Gel;
-  int16_t rad = (t.button == ButtonStyle::Pill || gel) ? r.h / 2 : t.radius;
-  if (rad > r.h / 2) rad = r.h / 2;
+  const int16_t rad = buttonRadius(r);
   uint16_t top = p.button, bottom = p.buttonBottom, fg = p.buttonFg, border = p.buttonBorder;
   if (!enabled) {
     top = bottom = p.buttonOff;
@@ -332,18 +356,19 @@ void drawButtonOn(lgfx::LovyanGFX& g, const Rect& r, const char* label, uint16_t
   }
   const bool glossy = t.button == ButtonStyle::Glossy || gel;
   const bool gradient = enabled && (t.button == ButtonStyle::Raised || glossy);
+  // Sem sprite o rótulo sai com fundo opaco: o botão fica chapado nessa cor, sem faixa atrás do texto.
+  const uint16_t flat = gradient ? mix565(top, bottom, 160) : top;
   paint(g, r, under, [&](lgfx::LovyanGFX& d, int16_t ox, int16_t oy, bool transp) {
-    if (gradient) roundGradient(d, ox, oy, r.w, r.h, rad, top, bottom, glossy);
-    else d.fillRoundRect(ox, oy, r.w, r.h, rad, top);
+    if (gradient && transp) roundGradient(d, ox, oy, r.w, r.h, rad, top, bottom, glossy, luminance(fg) > 150);
+    else d.fillRoundRect(ox, oy, r.w, r.h, rad, flat);
     d.drawRoundRect(ox, oy, r.w, r.h, rad, border);
     if (selected && enabled) d.drawRoundRect(ox + 1, oy + 1, r.w - 2, r.h - 2, rad > 1 ? rad - 1 : 0, border);
     if (!label) return;
     // Rótulo que não cabe: fonte menor; se ainda não couber, corta com "..." (nunca encosta na borda).
-    const int16_t pad = rad / 2 > 6 ? int16_t(rad / 2) : int16_t(6);
     char fitted[64];
-    const char* text = fitLabel(d, label, int16_t(r.w - 2 * pad), fitted, sizeof fitted);
+    const char* text = fitLabel(d, label, labelRoom(r), fitted, sizeof fitted, small);
     if (transp) d.setTextColor(fg);
-    else d.setTextColor(fg, gradient ? mix565(top, bottom, 160) : top);
+    else d.setTextColor(fg, flat);
     d.setTextDatum(lgfx::textdatum_t::middle_center);
     d.drawString(text, ox + r.w / 2, oy + r.h / 2);
     d.setTextDatum(lgfx::textdatum_t::top_left);
