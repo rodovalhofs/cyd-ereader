@@ -76,7 +76,8 @@ Plan plan(Cue c, const store::Settings& s) {
 bool parseWav(const uint8_t* h, size_t n, Wav& out) {
   if (n < 12 || std::memcmp(h, "RIFF", 4) || std::memcmp(h + 8, "WAVE", 4)) return false;
   bool fmtOk = false;
-  for (size_t i = 12; i + 8 <= n;) {
+  // 64 bits: no ESP32 o size_t tem 32 e um bloco com tamanho perto de 4 GiB faria i dar a volta (laço sem fim).
+  for (uint64_t i = 12; i + 8 <= n;) {
     const uint32_t len = rd32(h + i + 4);
     if (!std::memcmp(h + i, "fmt ", 4)) {
       if (i + 8 + 16 > n) return false;
@@ -88,7 +89,7 @@ bool parseWav(const uint8_t* h, size_t n, Wav& out) {
       out.dataBytes = len;
       return fmtOk && len > 0;
     }
-    i += 8 + len + (len & 1);  // blocos têm tamanho par
+    i += 8 + uint64_t(len) + (len & 1);  // blocos têm tamanho par
   }
   return false;
 }

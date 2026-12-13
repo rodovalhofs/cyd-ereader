@@ -71,6 +71,20 @@ static void test_wav_header() {
   TEST_ASSERT_FALSE(parseWav(reinterpret_cast<const uint8_t*>("RIFF....AVI LIST"), 16, w));
 }
 
+// Bloco com tamanho perto de 4 GiB: no size_t de 32 bits do ESP32, 8 + len (+1) dava a volta e o índice parava
+// (0xFFFFFFF8, 0xFFFFFFF7) ou voltava (0xFFFFFFF0): laço sem fim no boot (watchdog). Agora é "cortado".
+static void test_wav_huge_chunk_length_ends_the_scan() {
+  const uint32_t lens[] = {0xFFFFFFF8u, 0xFFFFFFF7u, 0xFFFFFFF0u, 0xFFFFFFFFu};
+  for (uint32_t len : lens) {
+    uint8_t b[96];
+    size_t n = wav(b, 1, 1, 16000, 8);
+    std::memcpy(b + 36, "JUNK", 4);  // o LIST (logo depois do fmt) vira o bloco hostil; o data continua atrás
+    std::memcpy(b + 40, &len, 4);
+    Wav w;
+    TEST_ASSERT_FALSE(parseWav(b, n, w));
+  }
+}
+
 static void test_gain_and_square_stay_around_midscale() {
   uint8_t b[4] = {0, 128, 255, 192};
   applyGain(b, 4, 128);
@@ -94,6 +108,7 @@ int main(int, char**) {
   RUN_TEST(test_rare_events_follow_master_switches_and_reading_follows_its_mode);
   RUN_TEST(test_gain_curve_and_strength);
   RUN_TEST(test_wav_header);
+  RUN_TEST(test_wav_huge_chunk_length_ends_the_scan);
   RUN_TEST(test_gain_and_square_stay_around_midscale);
   return UNITY_END();
 }

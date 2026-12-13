@@ -562,7 +562,7 @@ void test_settings_defaults() {
   TEST_ASSERT_EQUAL_UINT8(80, d.brightness);
   TEST_ASSERT_EQUAL_UINT32(60, d.dimAfterS);
   TEST_ASSERT_EQUAL_UINT32(120, d.offAfterS);
-  TEST_ASSERT_EQUAL_UINT32(0, d.sleepAfterS);
+  TEST_ASSERT_EQUAL_UINT32(600, d.sleepAfterS);  // ADR-0010 §8: 10 min
   TEST_ASSERT_FALSE(d.batteryInstalled);
   TEST_ASSERT_EQUAL_UINT16(2000, d.batteryDividerX1000);
   TEST_ASSERT_FALSE(d.openLastBook);
@@ -670,7 +670,7 @@ void test_settings_invalid_values_keep_default() {
   TEST_ASSERT_EQUAL((int)Status::Ok, (int)loadSettings(fs, s));
   TEST_ASSERT_EQUAL_UINT8(80, s.brightness);
   TEST_ASSERT_EQUAL_UINT8(10, s.marginPx);
-  TEST_ASSERT_EQUAL_UINT32(0, s.sleepAfterS);
+  TEST_ASSERT_EQUAL_UINT32(600, s.sleepAfterS);
   TEST_ASSERT_FALSE(s.justify);
   TEST_ASSERT_EQUAL_UINT16(2000, s.batteryDividerX1000);
   TEST_ASSERT_EQUAL_UINT8(12, s.indentPx);  // válido no mesmo arquivo continua valendo
@@ -686,7 +686,22 @@ void test_settings_energy_timeouts_limited_to_one_day() {
   TEST_ASSERT_EQUAL((int)Status::Ok, (int)loadSettings(fs, s));
   TEST_ASSERT_EQUAL_UINT32(86400, s.dimAfterS);
   TEST_ASSERT_EQUAL_UINT32(120, s.offAfterS);   // fora da faixa -> padrão
-  TEST_ASSERT_EQUAL_UINT32(0, s.sleepAfterS);   // fora da faixa -> padrão (nunca)
+  TEST_ASSERT_EQUAL_UINT32(600, s.sleepAfterS);  // fora da faixa -> padrão (10 min)
+}
+
+// settings.txt editado à mão com mais de 1 KB: vale o que coube no buffer, menos a linha cortada no limite
+// (antes tudo voltava ao padrão e a próxima gravação apagava os ajustes do arquivo).
+void test_settings_over_1kb_keeps_what_fits_and_drops_cut_line() {
+  std::string t = "versao=1\nbrilho.nivel=42\n#" + std::string(985, 'x') + "\n";
+  TEST_ASSERT_EQUAL_size_t(1012, t.size());
+  t += "som.volume=77\nlayout.margem_px=33\n";  // byte 1023 cai em "som.volume=7"; a margem fica de fora
+  MemFileSystem fs;
+  fs.put("/.cyd/settings.txt", t);
+  Settings s{};
+  TEST_ASSERT_EQUAL((int)Status::Ok, (int)loadSettings(fs, s));
+  TEST_ASSERT_EQUAL_UINT8(42, s.brightness);
+  TEST_ASSERT_EQUAL_UINT8(60, s.soundVolume);  // linha cortada descartada (não vira 7)
+  TEST_ASSERT_EQUAL_UINT8(10, s.marginPx);
 }
 
 void test_settings_corrupt_gives_defaults_and_corrupt_status() {
@@ -1025,6 +1040,7 @@ int main() {
   RUN_TEST(test_settings_unknown_keys_ignored_missing_keys_default);
   RUN_TEST(test_settings_invalid_values_keep_default);
   RUN_TEST(test_settings_energy_timeouts_limited_to_one_day);
+  RUN_TEST(test_settings_over_1kb_keeps_what_fits_and_drops_cut_line);
   RUN_TEST(test_settings_corrupt_gives_defaults_and_corrupt_status);
   RUN_TEST(test_settings_font_too_long_is_ignored);
   RUN_TEST(test_settings_save_failure_returns_error_and_keeps_old);

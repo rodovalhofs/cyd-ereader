@@ -11,10 +11,13 @@ class SdFileSystem : public store::FileSystem {
  public:
   // Monta (ou remonta) o cartão; false se ausente/ilegível (RF-03). maxFiles: arquivos abertos ao mesmo tempo
   // (cada um custa ~4,5 KB de heap); o modo rede remonta com menos para sobrar memória ao TLS.
-  static constexpr uint8_t kDefaultMaxFiles = 5;
+  static constexpr uint8_t kDefaultMaxFiles = 6;
   bool begin(uint8_t maxFiles = kDefaultMaxFiles);
   void end();
   bool mounted() const { return mounted_; }
+  // false: list() devolve size 0 e só lê o diretório (com tamanho, abre cada arquivo: f_open + fstat por item).
+  // O Leitor desliga (a biblioteca não usa o tamanho); a Rede mantém (o /api/list mostra o tamanho).
+  void setListSizes(bool on) { listSizes_ = on; }
 
   // Diagnóstico (§16.7 item 4).
   const char* cardTypeName() const;
@@ -32,6 +35,7 @@ class SdFileSystem : public store::FileSystem {
 
  private:
   bool mounted_ = false;
+  bool listSizes_ = true;
 };
 
 }  // namespace cyd::hal

@@ -1071,7 +1071,7 @@ void ReaderScreen::saveProgressNow() {
     saver_.markSaved();
   } else {
     log_w("progresso nao gravado");
-    saver_.markSaved();  // não insiste a cada laço; a próxima virada tenta de novo
+    saver_.retryLater(millis());  // continua pendente (fechar/dormir tenta de novo), sem insistir a cada laço
   }
 }
 

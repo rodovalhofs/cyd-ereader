@@ -149,7 +149,7 @@ Settings defaultSettings() {
   s.brightness = 80;
   s.dimAfterS = 60;
   s.offAfterS = 120;
-  s.sleepAfterS = 0;
+  s.sleepAfterS = 600;  // ADR-0010 §8: dorme 10 min depois da última atividade
   s.batteryInstalled = false;
   s.batteryDividerX1000 = 2000;
   s.openLastBook = false;
@@ -177,7 +177,13 @@ Status loadSettings(FileSystem& fs, Settings& out) {
   uint8_t buf[1024];
   size_t n = 0;
   Settings parsed = defaultSettings();
-  const auto parse = [&]() {
+  const auto parse = [&](Status st) {
+    if (st == Status::Truncated) {  // editado à mão além de 1 KB: vale o que coube, menos a última linha cortada
+      n = sizeof buf;
+      while (n > 0 && buf[n - 1] != '\n') --n;
+    } else if (st != Status::Ok) {
+      return false;
+    }
     parsed = defaultSettings();
     Ctx ctx{&parsed, false};
     parseKeyValues(reinterpret_cast<const char*>(buf), n, onPair, &ctx);
@@ -185,9 +191,9 @@ Status loadSettings(FileSystem& fs, Settings& out) {
   };
   const Status st = readWithRecovery(fs, kPath, buf, sizeof buf, n);
   if (st == Status::NotFound || st == Status::IoError) return st;
-  bool ok = st == Status::Ok && parse();
+  bool ok = parse(st);
   // X legível mas inválido: ADR-0012 §4 manda usar X.bak.
-  if (!ok) ok = readBackup(fs, kPath, buf, sizeof buf, n) == Status::Ok && parse();
+  if (!ok) ok = parse(readBackup(fs, kPath, buf, sizeof buf, n));
   if (!ok) return Status::Corrupt;
   out = parsed;
   return Status::Ok;

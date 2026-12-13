@@ -27,9 +27,8 @@ Status readFile(FileSystem& fs, const char* path, uint8_t* buf, size_t cap, size
     got += static_cast<size_t>(r);
   }
   outLen = size;
-  if (size > cap) return Status::Truncated;
-  if (got != size) return Status::IoError;
-  return Status::Ok;
+  if (got != (size < cap ? size : cap)) return Status::IoError;  // Truncated garante buf cheio (o chamador usa)
+  return size > cap ? Status::Truncated : Status::Ok;
 }
 
 // Relê o arquivo e confere tamanho e conteúdo contra data (arquivos pequenos; pilha de 64 B).

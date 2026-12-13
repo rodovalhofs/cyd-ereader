@@ -415,6 +415,17 @@ static void test_progress_saver_rearms_when_position_changes() {
   TEST_ASSERT_TRUE(ps.due(9000));
 }
 
+static void test_progress_saver_retry_later_keeps_position_pending() {
+  ProgressSaver ps;
+  ps.onPageShown(Position{0, 300}, 3, 0);
+  TEST_ASSERT_TRUE(ps.due(2500));
+  ps.retryLater(2500);  // gravação falhou
+  TEST_ASSERT_TRUE(ps.dirty());
+  TEST_ASSERT_FALSE(ps.due(4999));
+  TEST_ASSERT_TRUE(ps.due(5000));
+  TEST_ASSERT_EQUAL_UINT32(300, ps.pending().offset);
+}
+
 static void test_progress_saver_survives_millis_wraparound() {
   ProgressSaver ps(3000);
   ps.onPageShown(Position{0, 1}, 0, 0xFFFFFF00u);  // 256 ms antes de millis() dar a volta
@@ -661,6 +672,7 @@ int main(int, char**) {
   RUN_TEST(test_footer_percent_reaches_100_only_at_end);
   RUN_TEST(test_progress_saver_waits_2500ms_with_simulated_clock);
   RUN_TEST(test_progress_saver_rearms_when_position_changes);
+  RUN_TEST(test_progress_saver_retry_later_keeps_position_pending);
   RUN_TEST(test_progress_saver_survives_millis_wraparound);
   RUN_TEST(test_classify_tap_horizontal_thirds);
   RUN_TEST(test_tap_gate_confirms_release_after_10ms);

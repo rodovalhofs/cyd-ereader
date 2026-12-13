@@ -32,12 +32,19 @@ void Feedback::cue(feedback::Cue c) {
   if (p.buzz) startBuzz(p);
   if (!p.notes) return;
   const bool wav = c == feedback::Cue::PowerOn && fs_ && fs_->exists(kStartWav);
-  const Request r{p.notes, p.noteCount, p.gain, wav};
-  playing_ = true;  // já ocupado antes de a tarefa acordar: waitIdle não passa direto
+  const Request r{p.notes, p.noteCount, p.gain, wav, asked_ + 1};
+  stop_ = false;
+  asked_ = r.seq;  // já ocupado antes de a tarefa acordar: waitIdle não passa direto
   xQueueOverwrite(static_cast<QueueHandle_t>(queue_), &r);
 }
 
-bool Feedback::busy() const { return playing_ || buzzing_; }
+bool Feedback::busy() const { return asked_ != done_ || buzzing_; }
+
+void Feedback::stop() {
+  stop_ = true;  // o pedido na fila também não toca (play sai antes de abrir o arquivo)
+  const uint32_t t0 = millis();
+  while (asked_ != done_ && millis() - t0 < 500) delay(2);
+}
 
 void Feedback::waitIdle(uint32_t maxMs) {
   const uint32_t t0 = millis();
@@ -50,11 +57,12 @@ void Feedback::taskMain(void* self) {
   for (;;) {
     if (xQueueReceive(static_cast<QueueHandle_t>(f->queue_), &r, portMAX_DELAY) != pdTRUE) continue;
     f->play(r);
-    if (!uxQueueMessagesWaiting(static_cast<QueueHandle_t>(f->queue_))) f->playing_ = false;
+    f->done_ = r.seq;
   }
 }
 
 void Feedback::play(const Request& r) {
+  if (stop_) return;
   // O DAC contínuo só existe enquanto toca (o I2S parado não gasta). APLL: o relógio padrão não desce de ~20 kHz.
   feedback::Wav w;
   uint32_t rate = kToneRate;
@@ -71,11 +79,11 @@ void Feedback::play(const Request& r) {
   if (dac_continuous_new_channels(&cfg, &h) != ESP_OK) return;
   dac_continuous_enable(h);
   const auto out = [&](size_t n) { dac_continuous_write(h, buf_, n, nullptr, -1); };
-  const auto newer = [&] { return uxQueueMessagesWaiting(static_cast<QueueHandle_t>(queue_)) != 0; };
+  const auto newer = [&] { return stop_ || uxQueueMessagesWaiting(static_cast<QueueHandle_t>(queue_)) != 0; };
   for (size_t i = 0; i < kRamp; ++i) buf_[i] = uint8_t(i * 128 / kRamp);
   out(kRamp);
   if (file) {
-    for (uint32_t left = w.dataBytes; left && !newer();) {
+    for (uint32_t left = w.dataBytes; left && !newer() && s_.soundOn;) {  // som desligado no meio: para
       const int32_t n = file->read(buf_, left < sizeof buf_ ? left : sizeof buf_);
       if (n <= 0) break;
       feedback::applyGain(buf_, size_t(n), r.gain);
