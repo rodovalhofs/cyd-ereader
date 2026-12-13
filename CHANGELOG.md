@@ -15,6 +15,9 @@ All notable changes to the cyd-ereader firmware are documented here. The format 
   "[imagem: alt text]"; a broken file shows an empty frame with its caption. Books without images turn pages
   as fast as before. Books downloaded from the Project Gutenberg catalogs still come in the smaller edition
   without images.
+- OPDS 2 (JSON) catalogs, alongside OPDS 1: same screens, search and downloads. The JSON is read as it arrives
+  with a fixed amount of memory. Only books with a direct EPUB or TXT download are listed; a page where none
+  has one says so.
 - New default catalog: Ebooks-BNR (French, with search). An untouched 1.0.0 `catalogs.txt` is upgraded
   automatically; an edited one is left alone. docs/opds.md lists more tested catalogs you can add by hand
   (Biblioteca Anarquista in Portuguese and Spanish, Unglue.it).

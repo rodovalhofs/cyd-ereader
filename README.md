@@ -49,7 +49,7 @@ every book.
   password on an on-screen keyboard with accents and symbols, and up to three networks are remembered. The
   Wi-Fi features live in a separate firmware on the same board (see [The Network app](#the-network-app));
   leaving them brings you back where you were.
-- **OPDS catalogs** (0.7.0): browse Project Gutenberg (Portuguese and full catalog), books in Spanish and French (two catalogs), or your own catalogs
+- **OPDS catalogs** (0.7.0; OPDS 2 in 1.1.0): browse Project Gutenberg (Portuguese and full catalog), books in Spanish and French (two catalogs), or your own catalogs
   (calibre, for example) listed in `/.cyd/catalogs.txt`, search, see the summary and size, and download a
   book straight to `/books/Downloads` with a progress bar. HTTPS is always verified. See
   [docs/opds.md](docs/opds.md).

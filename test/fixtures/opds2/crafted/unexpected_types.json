@@ -1,0 +1,27 @@
+{"metadata": {"title": 42, "subtitle": {"title": "não é o título"}},
+ "links": "não é lista",
+ "navigation": [
+   "string solta", 7, null, true, -1.5e-3,
+   [{"title": "lista dentro de lista", "href": "/x", "type": "application/opds+json"}],
+   {"title": ["lista"], "href": {"x": "/obj"}, "type": "application/opds+json"},
+   {"title": {"pt": "mapa no título do link"}, "href": "/mapa", "type": "application/opds+json", "rel": 5},
+   {"title": "Chaves repetidas", "title": "Ignorada", "href": "/a", "href": "/b", "type": "application/opds+json"}
+ ],
+ "publications": {"metadata": {"title": "objeto no lugar da lista"}},
+ "groups": [
+   {"publications": [
+     {"metadata": {"title": {"en": "Lang map title", "fr": "Titre"},
+                   "author": [{"name": {"en": "Lang Name", "fr": "Nom"}}, "Segundo Autor", {"name": 7}, {"sortAs": "x"}, ["aninhado"], ""],
+                   "language": ["pt-BR", "en"], "description": ["lista"], "identifier": {"title": "falso título"}},
+      "links": [
+        {"rel": "download", "href": 5, "type": "application/epub+zip"},
+        {"rel": ["download"], "href": "/ok.epub", "type": "application/epub+zip", "size": "123"},
+        {"rel": "download", "href": "/ok.txt", "type": "text/plain", "size": 1.5e3},
+        {"rel": "download", "href": "/x.epub", "type": ["application/epub+zip"]}
+      ]},
+     {"metadata": {"title": "links como objeto"}, "links": {"rel": "download", "href": "/obj.epub", "type": "application/epub+zip"}},
+     null, "texto", 3
+   ]},
+   "grupo que é string"
+ ]
+}

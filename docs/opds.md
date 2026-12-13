@@ -35,7 +35,9 @@ disso, sem hora certa, confere só a cadeia de CAs.
 
 ## 1. Catálogos suportados
 
-O aparelho lê **OPDS 1.x (Atom/XML)**. OPDS 2 (JSON) não é suportado.
+O aparelho lê **OPDS 1.x (Atom/XML)** e **OPDS 2 (JSON)**; o formato vem do `Content-Type` ou do primeiro caractere
+da resposta. Os dois chegam ao mesmo modelo e à mesma tela. No OPDS 2, só entram os livros com aquisição
+direta em EPUB ou TXT; se nenhum livro da página tem um deles, a tela avisa.
 
 **Padrões** (o `/.cyd/catalogs.txt` que o aparelho grava; nome na lista entre aspas):
 
@@ -53,12 +55,15 @@ O aparelho lê **OPDS 1.x (Atom/XML)**. OPDS 2 (JSON) não é suportado.
 Biblioteca Anarquista | https://pt.anarchistlibraries.net/opds | https://pt.anarchistlibraries.net/opds/search?query={searchTerms}
 Anarquista (espanhol) | https://es.anarchistlibraries.net/opds | https://es.anarchistlibraries.net/opds/search?query={searchTerms}
 Unglue.it | https://unglue.it/api/opds/
+Gutenberg OPDS 2 (teste) | https://opds-test.pglaf.org/opds/ | https://opds-test.pglaf.org/opds/search?query={searchTerms}
 Calibre | http://<ip-do-pc>:8080/opds
 ```
 
 - **Biblioteca Anarquista** (em português e em espanhol): funciona, com busca e EPUB. O documento OpenSearch
   dela lista primeiro uma busca em HTML; o aparelho escolhe a Atom/OPDS (com o modelo na linha, nem precisa).
 - **Unglue.it** (livros de acesso aberto, em inglês): funciona, sem busca, mas é lento: de 3 a 11 s por página.
+- **Gutenberg OPDS 2 (teste)**: servidor OPDS 2 (JSON) do Project Gutenberg, ainda marcado como teste; funciona,
+  com busca e EPUB. Por ser de teste, não entra no padrão.
 - **calibre no PC** (Content server): funciona por HTTP na rede local (o único caso em que HTTP faz sentido).
 
 **Não funcionam** (05/12/2026):
@@ -241,7 +246,7 @@ traz `pilha_min` (bytes livres mínimos da pilha do laço).
 | Módulo | O que faz | Testes |
 |---|---|---|
 | `lib/net` | `Url` (análise, resolução RFC 3986, percent-encoding), `HttpResponseParser` (HTTP/1.1 em streaming, chunked, redirecionamentos, `NetError` para as mensagens do RF-27), `buildGetRequest`, `DownloadSink` (`.part` + renomeação) | `test/test_net` |
-| `lib/opds` | `FeedParser` → `Page` (OPDS 1.x em streaming, tokenizador XML próprio), `FeedSink`, `OpenSearchParser`, `expandSearchTemplate` | `test/test_opds` |
+| `lib/opds` | `FeedParser` → `Page` (OPDS 1.x em streaming, tokenizador XML próprio), `Opds2Parser` (OPDS 2 em streaming sobre `JsonScanner`, memória fixa), `FeedSink`, `OpenSearchParser`, `expandSearchTemplate` | `test/test_opds`, `test/test_opds2` |
 | `lib/catalog` | `loadCatalogs` / `writeDefaultCatalogs` (`/.cyd/catalogs.txt`), `makeDownloadPath` (nome FAT32) | `test/test_catalog` |
 | `lib/net` (`Fetch`) | Um GET completo sobre `net::Transport` (conexão, pedido, redirecionamentos, cancelamento) | `test/test_netmode` |
 | `lib/netmode` | Máquina de estados do Wi-Fi (`Session`), redes salvas (`Credentials`), pilha de URLs, classificação dos erros (RF-27) | `test/test_netmode` |

@@ -18,6 +18,7 @@
 #include "net/Download.h"
 #include "net/Url.h"
 #include "opds/OpenSearch.h"
+#include "opds/Opds2Parser.h"
 #include "qr/QrCode.h"
 #include "recv/Routes.h"
 #include "recv/Upload.h"
@@ -40,7 +41,8 @@ namespace str = ui::str;
 constexpr size_t kBuf = 2048;
 constexpr uint8_t kRows = (kScreenH - kHeaderH - kFooterH) / kRowH;  // 6
 constexpr const char* kAcceptFeed =
-    "application/atom+xml;profile=opds-catalog, application/atom+xml;q=0.9, application/xml;q=0.8, */*;q=0.5";
+    "application/atom+xml;profile=opds-catalog, application/opds+json, application/atom+xml;q=0.9, application/xml;q=0.8, "
+    "*/*;q=0.5";
 constexpr const char* kAcceptBook = "application/epub+zip, text/plain;q=0.9, */*;q=0.5";
 constexpr const char* kAcceptOsd = "application/opensearchdescription+xml, application/xml;q=0.9, */*;q=0.5";
 constexpr size_t kSearchMax = 64;
@@ -292,6 +294,7 @@ NetMode::~NetMode() {
   delete transport_;
   delete stack_;
   delete http_;
+  delete opds2_;
   delete parser_;
   delete page_;
   delete cats_;
@@ -305,6 +308,7 @@ const char* NetMode::begin(netmode::Target t) {
   cats_ = new (std::nothrow) catalog::CatalogList();
   page_ = new (std::nothrow) opds::Page();
   parser_ = page_ ? new (std::nothrow) opds::FeedParser(*page_) : nullptr;
+  opds2_ = parser_ ? new (std::nothrow) opds::Opds2Parser(*parser_) : nullptr;
   http_ = new (std::nothrow) net::HttpResponseParser();
   stack_ = new (std::nothrow) netmode::UrlStack();
   transport_ = new (std::nothrow) net::NetTransport();
@@ -312,7 +316,7 @@ const char* NetMode::begin(netmode::Target t) {
   url_ = static_cast<char*>(malloc(net::kMaxUrl));
   target_ = static_cast<char*>(malloc(net::kMaxUrl));
   scratch_ = static_cast<char*>(malloc(4 * net::kMaxUrl));
-  if (!cats_ || !page_ || !parser_ || !http_ || !stack_ || !transport_ || !buf_ || !url_ || !target_ || !scratch_) {
+  if (!cats_ || !page_ || !parser_ || !opds2_ || !http_ || !stack_ || !transport_ || !buf_ || !url_ || !target_ || !scratch_) {
     log_e("rede: sem memoria para as estruturas");
     return str::kNetNoMemory;
   }
@@ -812,7 +816,8 @@ void NetMode::drawFeed() {
   listBackdrop(g, size_t(n) - size_t(feedPage_) * kRows);
   if (n == 0) {
     ui::useUiFont(g, p.muted, p.bg);
-    wrapLines(g, str::kCatEmptyFeed, 12, kHeaderH + 12, 216, 3, int16_t(ui::uiLineHeight() + 2));
+    wrapLines(g, page_->noDownload ? str::kCatNoDownloadPage : str::kCatEmptyFeed, 12, kHeaderH + 12, 216, 3,
+              int16_t(ui::uiLineHeight() + 2));
   }
   const int16_t lh = int16_t(ui::uiLineHeight());
   for (uint8_t r = 0; r < kRows; ++r) {
@@ -1436,7 +1441,7 @@ net::FetchResult NetMode::fetchFeed(char* url, bool cancellable) {
     s_marked = true;
     ctx_.heap.mark("H8");  // antes do 1º TLS
   }
-  opds::FeedSink sink(*parser_);
+  opds::FeedSink sink(*parser_, opds2_);
   net::FetchOptions o;
   o.version = version_;
   o.accept = kAcceptFeed;
