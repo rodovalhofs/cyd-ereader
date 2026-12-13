@@ -24,11 +24,14 @@ class PowerHal {
   uint16_t readLdrRaw();
 
   // Grava r na RTC, prende o LED apagado e dorme. ext0 (GPIO36 baixo) só se allowTouchWake; ext1 (GPIO0
-  // ALL_LOW) sempre. Validar no hardware se ext0+ext1 funcionam juntos (ADR-0010 §10).
-  [[noreturn]] void deepSleep(const RtcResume* r, bool allowTouchWake);
+  // ALL_LOW) sempre. Validar no hardware se ext0+ext1 funcionam juntos (ADR-0010 §10). lowBatteryDivider: o
+  // divisor da bateria ao dormir por carga crítica (0 = outro motivo); o settings.txt só é lido depois de montar
+  // o cartão, e com isto o boot confere a carga antes.
+  [[noreturn]] void deepSleep(const RtcResume* r, bool allowTouchWake, uint16_t lowBatteryDivider = 0);
 
   // Motivo do despertar; se houver estado válido na RTC, copia para out, consome-o e devolve true em hasResume.
-  WakeCause wakeCause(RtcResume& out, bool& hasResume);
+  // lowBatteryDivider: o que o deepSleep gravou (0 sem sono), também consumido.
+  WakeCause wakeCause(RtcResume& out, bool& hasResume, uint16_t& lowBatteryDivider);
 
   // Motivo do último reset (texto curto) e se foi anormal (panic/WDT/brownout).
   static const char* resetReasonName();

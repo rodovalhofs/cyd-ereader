@@ -72,6 +72,9 @@ jobs:
             pio run -e "$e"
             echo "::endgroup::"
           done
+      # O noinit atravessa a troca de app e o sono da Rede acorda no Leitor: a RTC dos dois tem de bater (#45).
+      - name: RTC igual no Leitor e na Rede
+        run: bash tools/rtc-layout.sh
       - name: Publicar binários
         uses: actions/upload-artifact@v7
         with:

@@ -1,6 +1,6 @@
 // Os dois firmwares da placa (0.7.0, ADR-0009): o Leitor (app0/ota_0, env cyd2usb) e a Rede (app1/ota_1, env
 // cyd2usb_net). Só a Rede tem Wi-Fi, TLS e servidor; o Leitor fica com o heap e a flash da 0.6.0. Trocar de app
-// = esp_ota_set_boot_partition(outro slot) + esp_restart, com a intenção na RTC (hal/RestartIntent.h).
+// = esp_ota_set_boot_partition(outro slot) + esp_restart, com a intenção na NVS (handoff/Intent.h).
 //
 // Cada imagem leva um marcador (papel + versão) na seção .rodata_custom_desc, que o linker do ESP-IDF põe logo
 // depois do esp_app_desc_t: offset 0x120 da partição (cabeçalho 24 B + segmento 8 B + app_desc 256 B). Um app

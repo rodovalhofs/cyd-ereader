@@ -224,7 +224,8 @@ traz `pilha_min` (bytes livres mínimos da pilha do laço).
 | `lib/recv` | Servidor de envio: parser do pedido HTTP em streaming, rotas, `Upload` (`.part` em blocos), nomes FAT32, página embutida | `test/test_recv` |
 | `lib/keyboard`, `lib/qr` | Teclado na tela (layout e edição UTF-8) e código QR (versões 1 a 6) | `test/test_keyboard`, `test/test_qr` |
 | `src/app/NetApp`, `src/main_rede.cpp` | O firmware Rede (env `cyd2usb_net`, `app1`): boot, volta ao Leitor, console | placa (docs internos de teste) |
-| `src/hal/AppSlots`, `src/hal/RestartIntent` | Troca entre Leitor e Rede (`esp_ota_set_boot_partition`), marcador do papel na imagem, intenção na RTC | placa |
+| `lib/handoff` | Intenção da troca Leitor <-> Rede: formato com versão e soma, descarte da velha ou corrompida | `test/test_handoff` |
+| `src/hal/AppSlots`, `src/hal/NvsStore` | Troca entre Leitor e Rede (`esp_ota_set_boot_partition`), marcador do papel na imagem, intenção na NVS; `tools/rtc-layout.sh` (CI) confere que a RTC dos dois apps tem os mesmos endereços | placa |
 | `src/app/NetMode`, `src/net`, `src/hal/WifiHal` | Telas da Rede, transporte TCP/TLS, servidor sem bloqueio, Wi-Fi/mDNS/NTP | placa (docs internos de teste) |
 
 A página de envio fica em `lib/recv/web/index.html`; depois de editar, rode

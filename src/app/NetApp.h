@@ -16,8 +16,8 @@
 #include "hal/HeapProbe.h"
 #include "hal/NvsStore.h"
 #include "hal/PowerHal.h"
-#include "hal/RestartIntent.h"
 #include "hal/SdFileSystem.h"
+#include "handoff/Intent.h"
 #include "power/BatteryGauge.h"
 #include "power/PowerPolicy.h"
 #include "reader/TapGate.h"
@@ -69,7 +69,7 @@ class NetApp {
   ui::UiContext ctx_;
 
   NetMode* net_ = nullptr;
-  hal::RestartIntent origin_{};  // para onde voltar (a intenção que o Leitor deixou, ou a raiz da biblioteca)
+  handoff::RestartIntent origin_{};  // para onde voltar (a intenção que o Leitor deixou, ou a raiz da biblioteca)
   const char* fatal_ = nullptr;  // mensagem de erro na tela (sem NetMode ou sem Leitor para voltar)
   bool leaving_ = false;         // a mensagem é da volta ao Leitor (o toque tenta de novo)
   uint32_t fatalMs_ = 0;

@@ -15,10 +15,14 @@ namespace {
 constexpr uint32_t kRtcMagic = 0xC1D0B00Cu;
 constexpr uint32_t kNoInitMagic = 0x5EB0071Du;
 
+// Toda a RTC dos dois apps fica neste arquivo, que os dois compilam igual: o sono da Rede acorda no Leitor e o
+// noinit atravessa a troca de app, então os endereços precisam bater (tools/rtc-layout.sh, no CI; issue #45).
 struct RtcBlock {
   uint32_t magic;
+  uint16_t lowBatteryDivider;  // no buraco de alinhamento antes do resume: o bloco não cresce
   RtcResume resume;
 };
+static_assert(sizeof(RtcBlock) == 184, "RtcBlock");
 
 // Bytes crus, não um RtcBlock (issue #30): RtcResume tem inicializadores de membro, então um RtcBlock global tem
 // construtor, e o construtor roda em TODO boot — inclusive ao acordar do sono —, zerando caminho, capítulo e
@@ -89,9 +93,10 @@ uint16_t PowerHal::readBatteryAdcMv() {
   return uint16_t(sum / kN);
 }
 
-void PowerHal::deepSleep(const RtcResume* r, bool allowTouchWake) {
+void PowerHal::deepSleep(const RtcResume* r, bool allowTouchWake, uint16_t lowBatteryDivider) {
   RtcBlock b;
   memset(&b, 0, sizeof b);
+  b.lowBatteryDivider = lowBatteryDivider;
   if (r) {
     b.resume = *r;
     b.resume.path[sizeof b.resume.path - 1] = '\0';
@@ -123,7 +128,7 @@ void PowerHal::deepSleep(const RtcResume* r, bool allowTouchWake) {
   }
 }
 
-WakeCause PowerHal::wakeCause(RtcResume& out, bool& hasResume) {
+WakeCause PowerHal::wakeCause(RtcResume& out, bool& hasResume, uint16_t& lowBatteryDivider) {
   hasResume = false;
   WakeCause c;
   switch (esp_sleep_get_wakeup_cause()) {
@@ -138,7 +143,9 @@ WakeCause PowerHal::wakeCause(RtcResume& out, bool& hasResume) {
     out.path[sizeof(out.path) - 1] = '\0';
     hasResume = true;
   }
+  lowBatteryDivider = c != WakeCause::PowerOn ? b.lowBatteryDivider : 0;
   b.magic = 0;  // consome
+  b.lowBatteryDivider = 0;
   storeRtc(b);
   return c;
 }

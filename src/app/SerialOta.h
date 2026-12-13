@@ -43,7 +43,7 @@ class SerialOta {
     beforeRestart_ = fn;
     ctx_ = ctx;
   }
-  // "APP <papel>": o app monta a intenção (hal/RestartIntent.h) e chama hal::apps::switchTo; só volta em erro,
+  // "APP <papel>": o app monta a intenção (handoff/Intent.h) e chama hal::apps::switchTo; só volta em erro,
   // com o motivo. Sem handler, a troca vai sem intenção (o outro app abre na tela inicial).
   void setSwitchHandler(const char* (*fn)(void*, uint8_t role), void* ctx) {
     switch_ = fn;
