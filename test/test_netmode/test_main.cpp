@@ -206,6 +206,51 @@ void test_session_auto_connects_best_saved_then_falls_back() {
   TEST_ASSERT_EQUAL_STRING("", s.pass());  // a senha não fica na memória
 }
 
+// A salva pode faltar na 1ª busca (rádio recém-ligado, beacon perdido): até 2 buscas a mais antes da lista.
+void test_session_rescans_when_saved_network_missing() {
+  Credentials saved;
+  saved.remember("Casa", "c");
+  Session s;
+  s.enter(Target::Networks);
+  ScanItem vizinho[1] = {item("Vizinho", -45, true)};
+  s.scanDone(vizinho, 1, saved);
+  TEST_ASSERT_TRUE(s.phase() == Phase::Scanning);  // 1ª nova busca
+  s.scanDone(vizinho, 1, saved);
+  TEST_ASSERT_TRUE(s.phase() == Phase::Scanning);  // 2ª
+  s.scanDone(vizinho, 1, saved);
+  TEST_ASSERT_TRUE(s.phase() == Phase::Choosing);  // desiste: mostra a lista
+  // Na 2ª tentativa a salva aparece: conecta.
+  s.enter(Target::Networks);
+  s.scanDone(vizinho, 1, saved);
+  ScanItem casa[2] = {item("Vizinho", -45, true), item("Casa", -60, true)};
+  s.scanDone(casa, 2, saved);
+  TEST_ASSERT_TRUE(s.phase() == Phase::Connecting);
+  TEST_ASSERT_EQUAL_STRING("Casa", s.ssid());
+  // Cancelar durante a nova busca vai para a lista; Buscar (manual) não repete.
+  s.enter(Target::Networks);
+  s.scanDone(vizinho, 1, saved);
+  s.cancel();
+  TEST_ASSERT_TRUE(s.phase() == Phase::Choosing);
+  s.rescan();
+  s.scanDone(vizinho, 1, saved);
+  TEST_ASSERT_TRUE(s.phase() == Phase::Choosing);
+  // A conexão caiu: o mesmo limite vale de novo, a contar do zero.
+  s.choose(vizinho[0], saved);
+  s.password("v");
+  s.connected();
+  s.lost();
+  s.scanDone(vizinho, 1, saved);
+  s.scanDone(vizinho, 1, saved);
+  TEST_ASSERT_TRUE(s.phase() == Phase::Scanning);
+  s.scanDone(vizinho, 1, saved);
+  TEST_ASSERT_TRUE(s.phase() == Phase::Choosing);
+  // Sem nenhuma rede salva não há o que esperar: lista na hora.
+  Credentials none;
+  s.enter(Target::Networks);
+  s.scanDone(vizinho, 1, none);
+  TEST_ASSERT_TRUE(s.phase() == Phase::Choosing);
+}
+
 void test_session_manual_choice_password_and_save() {
   Credentials saved;
   Session s;
@@ -623,6 +668,7 @@ int main(int, char**) {
   RUN_TEST(test_credentials_blob_roundtrip_and_corruption);
   RUN_TEST(test_scan_tidy_and_bars);
   RUN_TEST(test_session_auto_connects_best_saved_then_falls_back);
+  RUN_TEST(test_session_rescans_when_saved_network_missing);
   RUN_TEST(test_session_manual_choice_password_and_save);
   RUN_TEST(test_session_wrong_password_from_user_does_not_retry_others);
   RUN_TEST(test_session_saved_password_rejected_asks_again);

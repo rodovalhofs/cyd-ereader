@@ -6,7 +6,7 @@
 // Linhas vazias e as que começam com # ou ; são ignoradas, assim como "chave=valor" sem "|" (ex.:
 // "versao=1", reservado). URLs só http:// ou https:// (até net::kMaxUrl - 1 bytes); "|" dentro de URL
 // tem de vir como %7C. Se o arquivo faltar, não puder ser lido ou não tiver nenhuma linha válida, valem os
-// catálogos padrão (Gutenberg, textos.info e Ebooks gratuits). Sem heap: tudo numa arena fixa.
+// catálogos padrão (Gutenberg, textos.info, Ebooks gratuits e Ebooks-BNR). Sem heap: tudo numa arena fixa.
 #include <cstddef>
 #include <cstdint>
 #include "core/Status.h"
@@ -63,7 +63,7 @@ void parseCatalogs(const char* text, size_t len, CatalogList& out);
 Status loadCatalogs(store::FileSystem& fs, CatalogList& out);
 
 // Texto do arquivo padrão (comentado, com exemplo de calibre local) e gravação dele se ainda não existir
-// (troca segura do ADR-0012). O padrão antigo, se estiver intacto, é trocado pelo atual. Ok; End se já
+// (troca segura do ADR-0012). Um padrão antigo (rc.1 ou 1.0.0) intacto é trocado pelo atual. Ok; End se já
 // existia um arquivo do usuário; IoError.
 const char* defaultCatalogsText();
 Status writeDefaultCatalogs(store::FileSystem& fs);

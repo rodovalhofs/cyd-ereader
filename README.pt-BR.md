@@ -45,11 +45,11 @@ cada livro.
 - **Configurações no aparelho**: leitura, aparência, brilho, sons e vibração, tempos de energia e informações
   do sistema.
 - **Economia de bateria.** A tela escurece e o aparelho dorme sozinho; um toque o acorda na mesma página.
-  **Desligar** o põe para dormir até você apertar BOOT ou RST.
+  **Desligar** (no menu da biblioteca) o põe para dormir até você apertar BOOT ou RST.
 - **Wi-Fi configurado no aparelho** (0.7.0): escolha a rede numa lista com a força do sinal, digite a senha
   num teclado na tela com acentos e símbolos, e até três redes ficam salvas. As funções de Wi-Fi ficam num
   firmware separado na mesma placa (veja [A Rede](#a-rede)); ao sair, você volta para onde estava.
-- **Catálogos OPDS** (0.7.0): navegue pelo Project Gutenberg (em português e completo), por livros em espanhol e em francês ou pelos seus
+- **Catálogos OPDS** (0.7.0): navegue pelo Project Gutenberg (em português e completo), por livros em espanhol e em francês (dois catálogos) ou pelos seus
   catálogos (o calibre, por exemplo) listados em `/.cyd/catalogs.txt`, busque, veja o resumo e o tamanho e
   baixe o livro direto para `/books/Downloads`, com barra de progresso. O HTTPS é sempre verificado. Veja
   [docs/opds.md](docs/opds.md).
@@ -105,7 +105,7 @@ Ou instale à mão:
 
 > Você também pode enviar livros para o aparelho pelo navegador: pela USB em
 > https://rodovalhofs.github.io/cyd-ereader/send.html (firmware 0.3.0 ou mais novo, Chrome ou Edge), ou
-> pelo Wi-Fi com **Menu > Receber livros por Wi-Fi** (firmware 0.7.0 ou mais novo, qualquer navegador).
+> pelo Wi-Fi com **Menu > Livros por Wi-Fi > Receber livros por Wi-Fi** (firmware 0.7.0 ou mais novo, qualquer navegador).
 
 ## A Rede
 
@@ -113,8 +113,9 @@ Desde a 0.7.0 a placa leva dois firmwares lado a lado: o **Leitor** (biblioteca,
 **Rede** (Wi-Fi, catálogos OPDS, downloads e recebimento de livros pelo Wi-Fi). Com o código de rede fora do
 Leitor, toda a memória dele fica para os livros, e o Wi-Fi e o HTTPS têm a memória inteira quando rodam.
 
-- **Menu > Catálogos** ou **Menu > Receber livros por Wi-Fi** reinicia a placa na Rede, que abre a tela
-  escolhida. A troca leva alguns segundos e mostra "Abrindo a Rede...".
+- **Menu > Livros por Wi-Fi** reinicia a placa na Rede, que conecta numa rede salva e abre o painel Wi-Fi com
+  **Catálogos**, **Receber livros por Wi-Fi** e **Trocar rede**. A troca leva alguns segundos e mostra
+  "Abrindo a Rede...".
 - **Sair** (ou **Concluir**, ou **Ler agora** depois de um download) reinicia de volta no Leitor: na mesma
   coleção, no livro aberto na mesma página ou no livro que você acabou de baixar.
 - Qualquer reinício, falta de energia, travamento ou sono na Rede volta ao Leitor. Se a Rede faltar ou estiver

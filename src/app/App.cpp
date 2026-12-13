@@ -38,6 +38,17 @@ constexpr uint32_t kDisplayErrSerialGraceMs = 30000;  // falha do display: adia 
 constexpr uint32_t kAccidentalWakeMs = 3000;
 constexpr uint32_t kLdrPeriodMs = power::AutoBrightness::kSampleMs;  // sensor de luz a 4 Hz (~0,2 ms cada)
 constexpr uint32_t kPowerOffNoticeMs = 1500;
+constexpr uint32_t kCpuMhz = 240, kCpuScreenOffMhz = 80;
+
+// Tela apagada a 80 MHz, só no Leitor. A troca 240 <-> 80 refaz o PLL passando pelo cristal (APB a 40 MHz por um
+// instante); nada fica no meio dela: o SPI do SD (EPUB em segundo plano) tem o callback de APB do core, que
+// espera a transação acabar; a UART0 a 115200 usa o REF_TICK (fixo em 1 MHz); o som usa o APLL; o display já
+// dormiu e o backlight está em 0. A Rede fica em 240 MHz: o Wi-Fi pode estar no meio de uma transferência.
+void setCpuMhz(uint32_t mhz) {
+  if (getCpuFrequencyMhz() == mhz) return;
+  setCpuFrequencyMhz(mhz);
+  Serial.printf("ENERGIA cpu=%lu MHz\n", (unsigned long)getCpuFrequencyMhz());
+}
 
 // Carga crítica numa janela inteira de leituras; sem divisor ligado a entrada flutua (não plausível) e não conta.
 bool batteryCritical(hal::PowerHal& p, uint16_t dividerX1000) {
@@ -534,11 +545,8 @@ void App::navigate(ui::Nav nav, uint32_t tapMs) {
       screen_ = Screen::AutoTurn;
       lastAutoMs_ = millis();
       return;
-    case ui::Nav::Catalogs:
-      enterNetApp(handoff::NetTarget::Catalogs);
-      return;
-    case ui::Nav::Receive:
-      enterNetApp(handoff::NetTarget::Receive);
+    case ui::Nav::WifiBooks:
+      enterNetApp(handoff::NetTarget::Networks);
       return;
     case ui::Nav::BookEnd: {
       // Fim do livro (issue #25): marca como lido, lista a pasta do livro (o próximo e a página dele na
@@ -629,6 +637,7 @@ void App::pollTouch(uint32_t nowMs) {
 }
 
 void App::applyPower(power::PowerState st) {
+  if (st == power::PowerState::Active || st == power::PowerState::Dimmed) setCpuMhz(kCpuMhz);  // antes de desenhar
   switch (st) {
     case power::PowerState::Active:
       display_.wake();
@@ -642,6 +651,7 @@ void App::applyPower(power::PowerState st) {
     case power::PowerState::ScreenOff:
       display_.setBacklight(0);
       display_.sleep();
+      setCpuMhz(kCpuScreenOffMhz);
       break;
     case power::PowerState::DeepSleep:
       goToSleep();

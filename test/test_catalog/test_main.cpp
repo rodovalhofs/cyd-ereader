@@ -134,14 +134,17 @@ void test_defaults() {
   TEST_ASSERT_EQUAL_STRING("Gutenberg completo", list.at(1).name);
   TEST_ASSERT_EQUAL_STRING("https://www.gutenberg.org/ebooks.opds/", list.at(1).url);
   TEST_ASSERT_EQUAL_STRING("https://www.gutenberg.org/ebooks/search.opds/?query={searchTerms}", list.at(1).search);
-  TEST_ASSERT_EQUAL_UINT8(4, list.count());
+  TEST_ASSERT_EQUAL_UINT8(5, list.count());
   TEST_ASSERT_EQUAL_STRING("Livros em francês", list.at(3).name);
   TEST_ASSERT_EQUAL_STRING("https://www.ebooksgratuits.com/opds/feed.php?mode=search&query={searchTerms}", list.at(3).search);
+  TEST_ASSERT_EQUAL_STRING("Ebooks-BNR", list.at(4).name);
+  TEST_ASSERT_EQUAL_STRING("https://www.ebooks-bnr.com/opds/index.php", list.at(4).url);
+  TEST_ASSERT_EQUAL_STRING("https://www.ebooks-bnr.com/opds/index.php?page=9&query={searchTerms}", list.at(4).search);
   // O arquivo padrão descreve os mesmos catálogos (o exemplo do calibre vem comentado).
   CatalogList fromText;
   parseCatalogs(defaultCatalogsText(), std::strlen(defaultCatalogsText()), fromText);
-  TEST_ASSERT_EQUAL_UINT8(4, fromText.count());
-  for (uint8_t i = 0; i < 4; ++i) {
+  TEST_ASSERT_EQUAL_UINT8(5, fromText.count());
+  for (uint8_t i = 0; i < 5; ++i) {
     TEST_ASSERT_EQUAL_STRING(list.at(i).name, fromText.at(i).name);
     TEST_ASSERT_EQUAL_STRING(list.at(i).url, fromText.at(i).url);
     TEST_ASSERT_EQUAL_STRING(list.at(i).search, fromText.at(i).search);
@@ -153,7 +156,7 @@ void test_load_from_file_and_fallbacks() {
   MemFileSystem fs;
   TEST_ASSERT_EQUAL(Status::NotFound, loadCatalogs(fs, list));
   TEST_ASSERT_TRUE(list.usingDefaults());
-  TEST_ASSERT_EQUAL_UINT8(4, list.count());
+  TEST_ASSERT_EQUAL_UINT8(5, list.count());
 
   fs.put(kCatalogsPath, "# só comentários\n\n");
   TEST_ASSERT_EQUAL(Status::Empty, loadCatalogs(fs, list));
@@ -212,6 +215,39 @@ void test_write_default_upgrades_untouched_old_default() {
   TEST_ASSERT_TRUE(fs.get(kCatalogsPath, got));
   TEST_ASSERT_EQUAL_STRING(defaultCatalogsText(), got.c_str());
   fs.put(kCatalogsPath, old + "Meu | https://meu.org/opds\n");  // editado: fica como está
+  TEST_ASSERT_EQUAL(Status::End, writeDefaultCatalogs(fs));
+}
+
+// O padrão da 1.0.0 (4 catálogos, sem o Ebooks-BNR) intacto também é trocado; editado, fica.
+void test_write_default_upgrades_untouched_1_0_0_default() {
+  const std::string v100 =
+      "# Catálogos OPDS do cyd-ereader (docs/opds.md).\n"
+      "# Uma linha por catálogo:  Nome | URL do feed | modelo de busca (opcional, com {searchTerms})\n"
+      "# Linhas começando com # são comentários. Apague este arquivo para voltar aos padrões.\n"
+      "Gutenberg português | https://www.gutenberg.org/ebooks/search.opds/?query=l.pt | "
+      "https://www.gutenberg.org/ebooks/search.opds/?query=l.pt%20{searchTerms}\n"
+      "Gutenberg completo | https://www.gutenberg.org/ebooks.opds/ | "
+      "https://www.gutenberg.org/ebooks/search.opds/?query={searchTerms}\n"
+      "Livros em espanhol | https://www.textos.info/catalogo.atom | "
+      "https://www.textos.info/busqueda.atom?query={searchTerms}\n"
+      "Livros em francês | https://www.ebooksgratuits.com/opds/ | "
+      "https://www.ebooksgratuits.com/opds/feed.php?mode=search&query={searchTerms}\n"
+      "# Exemplo de calibre no PC da rede local (troque o IP e tire o #):\n"
+      "# Calibre | http://192.168.0.10:8080/opds\n";
+  MemFileSystem fs;
+  fs.put(kCatalogsPath, v100);
+  TEST_ASSERT_EQUAL(Status::Ok, writeDefaultCatalogs(fs));
+  std::string got;
+  TEST_ASSERT_TRUE(fs.get(kCatalogsPath, got));
+  TEST_ASSERT_EQUAL_STRING(defaultCatalogsText(), got.c_str());
+  TEST_ASSERT_EQUAL(Status::End, writeDefaultCatalogs(fs));  // o atual não é reescrito
+
+  const std::string edited = v100.substr(0, v100.size() - 1) + " editado\n";
+  fs.put(kCatalogsPath, edited);
+  TEST_ASSERT_EQUAL(Status::End, writeDefaultCatalogs(fs));
+  TEST_ASSERT_TRUE(fs.get(kCatalogsPath, got));
+  TEST_ASSERT_EQUAL_STRING(edited.c_str(), got.c_str());
+  fs.put(kCatalogsPath, v100.substr(0, v100.size() - 1));  // só sem o último \n: também é edição
   TEST_ASSERT_EQUAL(Status::End, writeDefaultCatalogs(fs));
 }
 
@@ -299,6 +335,7 @@ int main(int, char**) {
   RUN_TEST(test_load_streams_big_files_and_long_lines);
   RUN_TEST(test_write_default_file_once);
   RUN_TEST(test_write_default_upgrades_untouched_old_default);
+  RUN_TEST(test_write_default_upgrades_untouched_1_0_0_default);
   RUN_TEST(test_sanitize_component_fat_rules);
   RUN_TEST(test_download_path_basic_and_collection);
   RUN_TEST(test_download_path_collision_suffix);

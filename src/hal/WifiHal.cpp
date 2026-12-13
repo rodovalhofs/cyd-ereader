@@ -4,6 +4,7 @@
 #include <ESPmDNS.h>
 #include <Preferences.h>
 #include <WiFi.h>
+#include <esp_sntp.h>
 #include <esp_wifi.h>
 #include <string.h>
 #include <time.h>
@@ -21,6 +22,9 @@ constexpr const char* kNvsKey = "redes";
 volatile uint8_t s_reason = 0;
 volatile bool s_disconnected = false;
 bool s_handler = false;
+volatile bool s_ntpSynced = false;  // escrito pela tarefa do lwIP (callback do SNTP)
+
+void onTimeSync(struct timeval*) { s_ntpSynced = true; }
 
 void onWifiEvent(arduino_event_id_t ev, arduino_event_info_t info) {
   if (ev == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) {
@@ -208,7 +212,10 @@ bool WifiHal::startMdns() {
 void WifiHal::startClock(const char* server) {
   // O fuso é sempre o de Brasília (core::kTimezone, o mesmo do applyTimezone do boot): o NTP só acerta o
   // relógio em UTC. configTzTime regrava o TZ com o mesmo valor; nunca fica em UTC.
+  sntp_set_time_sync_notification_cb(&onTimeSync);  // o configTzTime não troca este callback
   configTzTime(core::kTimezone, server && *server ? server : "pool.ntp.org");
 }
+
+bool WifiHal::clockSynced() { return s_ntpSynced; }
 
 }  // namespace cyd::hal

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- Comentário antes da raiz -->
+<OpenSearchDescription xmlns="http://a9.com/-/spec/opensearch/1.1/">
+  <ShortName>biblioteca.example.org</ShortName>
+  <Description>Biblioteca de exemplo</Description>
+  <InputEncoding>UTF-8</InputEncoding>
+  <Language>pt</Language>
+
+  <Url type="text/html" template="https://biblioteca.example.org/search?query={searchTerms}" />
+  <Url type="application/atom+xml;profile=opds-catalog"
+       xmlns:atom="http://www.w3.org/2005/Atom"
+       template="https://biblioteca.example.org/opds/search?query={searchTerms}" />
+</OpenSearchDescription>
