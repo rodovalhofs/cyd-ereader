@@ -56,16 +56,13 @@ void NvsStore::setPanelForce(uint8_t v) {
   if (ok_) g_prefs.putUChar(kKeyPanel, v);
 }
 
-bool NvsStore::saveIntent(const handoff::RestartIntent& in) {
+void NvsStore::saveIntent(const handoff::RestartIntent& in) {
   uint8_t buf[handoff::kWireSize];
   handoff::encode(in, buf);
-  const uint32_t t0 = micros();
   const bool ok = ok_ && g_prefs.putBytes(kKeyIntent, buf, sizeof buf) == sizeof buf;
   char what[224];
   handoff::describe(in, what, sizeof what);
-  Serial.printf("INTENCAO gravada=%d us=%lu tela=%s %s\n", int(ok), (unsigned long)(micros() - t0),
-                handoff::name(in.netTarget), what);
-  return ok;
+  Serial.printf("INTENCAO gravada=%d tela=%s %s\n", int(ok), handoff::name(in.netTarget), what);
 }
 
 handoff::Verdict NvsStore::takeIntent(handoff::RestartIntent& out) {

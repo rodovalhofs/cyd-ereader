@@ -1,7 +1,7 @@
 // Firmware "Rede" (fase 3, 0.7.0, ADR-0009): o segundo app da placa (app1/ota_1, env cyd2usb_net). Só Wi-Fi,
 // catálogos OPDS, download, receber livros por Wi-Fi, NTP e o SerialOta; nada do leitor de livros (o heap fica
-// todo para o TLS). O Leitor entra aqui por esp_ota_set_boot_partition + esp_restart, com a intenção na RTC
-// (a tela a abrir e para onde voltar); a saída faz o caminho inverso.
+// todo para o TLS). O Leitor entra aqui por esp_ota_set_boot_partition + esp_restart, com a intenção na NVS
+// (handoff/Intent.h: a tela a abrir e para onde voltar); a saída faz o caminho inverso.
 //
 // Segurança: logo no boot, a Rede devolve a partição de boot ao Leitor (hal::apps::makeOtherBoot). Qualquer
 // reset, queda de energia, travamento, sono ou desligamento volta ao Leitor; só a ação do usuário entra aqui.
