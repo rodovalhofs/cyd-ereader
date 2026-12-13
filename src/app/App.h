@@ -10,8 +10,8 @@
 #include "hal/HeapProbe.h"
 #include "hal/NvsStore.h"
 #include "hal/PowerHal.h"
-#include "hal/RestartIntent.h"
 #include "hal/SdFileSystem.h"
+#include "handoff/Intent.h"
 #include "power/AutoBrightness.h"
 #include "power/BatteryGauge.h"
 #include "power/PowerPolicy.h"
@@ -102,9 +102,9 @@ class App {
   void applySettings();
   void bootDone();
   // Rede (fase 3, 0.7.0): é o outro firmware da placa (app1; hal/AppSlots.h). Grava onde o usuário estava e a
-  // tela pedida na RTC e reinicia na Rede; em erro (Rede ausente/inválida) mostra a mensagem e fica aqui.
-  void enterNetApp(hal::NetTarget t);
-  hal::RestartIntent originIntent() const;  // o livro aberto (na posição) ou a pasta da biblioteca
+  // tela pedida na NVS e reinicia na Rede; em erro (Rede ausente/inválida) mostra a mensagem e fica aqui.
+  void enterNetApp(handoff::NetTarget t);
+  handoff::RestartIntent originIntent() const;  // o livro aberto (na posição) ou a pasta da biblioteca
   static const char* switchFromSerial(void* self, uint8_t role);  // "APP rede" (SerialOta)
 
   hal::CydDisplay display_;
@@ -168,7 +168,7 @@ class App {
   uint32_t lastAutoMs_ = 0;
 
   // Volta da Rede (intenção do boot): a biblioteca na mesma coleção, o livro aberto ou o recém-baixado.
-  hal::RestartIntent intent_{};
+  handoff::RestartIntent intent_{};
   bool hasIntent_ = false;
 };
 

@@ -6,6 +6,18 @@ All notable changes to the cyd-ereader firmware are documented here. The format 
 
 ## [Unreleased]
 
+### Fixed
+
+- Switching between the reader and the Rede lost where you were going (issue #45, a regression in 1.0.0):
+  "Catálogos" and "Receber" both opened the Wi-Fi hub, and "Ler agora", the return to the collection and the
+  return to the book page were dropped. The hand-off now goes through NVS with a versioned, checksummed
+  record, so it no longer depends on where the linker places variables in RTC memory.
+
+### Changed
+
+- The CI build checks that both firmwares place shared RTC memory at the same addresses, and the Rede no
+  longer builds against a framework without the 16 KB TCP window and the 4 KB TLS output buffer.
+
 ## [1.0.0] — 13/12/2026
 
 First stable release. The changes since 1.0.0-rc.1 are below; the sections further down describe the

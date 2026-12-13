@@ -2,7 +2,6 @@
 #include "ui/Intro.h"
 
 #include <Arduino.h>
-#include <esp_attr.h>
 #include <esp_system.h>
 #include <string.h>
 
@@ -39,10 +38,6 @@ constexpr uint32_t kDisplayErrSerialGraceMs = 30000;  // falha do display: adia 
 constexpr uint32_t kAccidentalWakeMs = 3000;
 constexpr uint32_t kLdrPeriodMs = power::AutoBrightness::kSampleMs;  // sensor de luz a 4 Hz (~0,2 ms cada)
 constexpr uint32_t kPowerOffNoticeMs = 1500;
-
-// Divisor da bateria de quando a placa dormiu por carga crítica (0 = dormiu por outro motivo). O settings.txt
-// só é lido depois de montar o cartão; com isto o boot confere a carga antes. RTC: sobrevive ao sono profundo.
-RTC_DATA_ATTR uint16_t s_lowBatteryDivider = 0;
 
 // Carga crítica numa janela inteira de leituras; sem divisor ligado a entrada flutua (não plausível) e não conta.
 bool batteryCritical(hal::PowerHal& p, uint16_t dividerX1000) {
@@ -98,14 +93,12 @@ void App::setup() {
   nvs_.begin();
   power_.begin();
   pinMode(board::kTouchIrq, INPUT);
-  const hal::WakeCause wake = power_.wakeCause(resume_, hasResume_);
+  uint16_t lowBatteryDivider = 0;
+  const hal::WakeCause wake = power_.wakeCause(resume_, hasResume_, lowBatteryDivider);
   // Dormiu por carga crítica e o BOOT acordou: ainda crítica -> volta a dormir antes da tela e do cartão.
-  if (s_lowBatteryDivider) {
-    if (batteryCritical(power_, s_lowBatteryDivider)) {
-      log_w("bateria critica: dormindo de novo (so o BOOT acorda)");
-      power_.deepSleep(hasResume_ ? &resume_ : nullptr, false);
-    }
-    s_lowBatteryDivider = 0;
+  if (lowBatteryDivider && batteryCritical(power_, lowBatteryDivider)) {
+    log_w("bateria critica: dormindo de novo (so o BOOT acorda)");
+    power_.deepSleep(hasResume_ ? &resume_ : nullptr, false, lowBatteryDivider);
   }
   if (hasResume_) {
     Serial.printf("SONO volta id=%08lx%08lx cap=%u off=%lu len=%u caminho=\"%s\"\n",
@@ -113,13 +106,14 @@ void App::setup() {
                   (unsigned long)resume_.offset, unsigned(strlen(resume_.path)), resume_.path);
   }
   // Volta da Rede (esp_restart no outro app): biblioteca na mesma coleção, o livro aberto ou o recém-baixado.
-  hasIntent_ = hal::takeRestartIntent(intent_);
+  const handoff::Verdict iv = nvs_.takeIntent(intent_);
+  hasIntent_ = iv == handoff::Verdict::Ok;
   feedback_.begin(&sd_);
   ctx_.feedback = &feedback_;
-  if (hasIntent_) {
-    hasResume_ = false;
-    Serial.printf("REDE volta tipo=%u caminho=\"%s\"\n", unsigned(intent_.kind), intent_.path);
-  }
+  if (hasIntent_) hasResume_ = false;
+  char what[224];
+  handoff::describe(intent_, what, sizeof what);
+  Serial.printf("REDE volta intencao=%s %s\n", handoff::name(iv), what);
 
   // Guarda de boot (RNF-08): reinício por panic/WDT com livro aberto -> não reabre e marca o livro.
   store::BookId guard = 0;
@@ -325,9 +319,10 @@ void App::afterMount(bool allowRemount) {
     firstMountDone_ = true;
     if (hasIntent_) {
       hasIntent_ = false;
-      if (intent_.kind == hal::IntentKind::Book) {
-        openBook(intent_.path, intent_.useOffset, reader::Position{intent_.chapter, intent_.offset}, bootStartMs_,
-                 true);
+      if (intent_.kind == handoff::IntentKind::Book) {
+        // Não recusa livro marcado: ele estava aberto (ou acabou de ser baixado) antes da troca, que é reset por
+        // software; se travar agora, a guarda de boot marca e a intenção já foi apagada, então não há laço.
+        openBook(intent_.path, intent_.useOffset, reader::Position{intent_.chapter, intent_.offset}, bootStartMs_);
         if (screen_ == Screen::Reader) return;
         // Não abriu: a biblioteca fica na pasta do livro (a mensagem de erro, se houver, volta para lá).
         char* slash = strrchr(intent_.path, '/');
@@ -540,10 +535,10 @@ void App::navigate(ui::Nav nav, uint32_t tapMs) {
       lastAutoMs_ = millis();
       return;
     case ui::Nav::Catalogs:
-      enterNetApp(hal::NetTarget::Catalogs);
+      enterNetApp(handoff::NetTarget::Catalogs);
       return;
     case ui::Nav::Receive:
-      enterNetApp(hal::NetTarget::Receive);
+      enterNetApp(handoff::NetTarget::Receive);
       return;
     case ui::Nav::BookEnd: {
       // Fim do livro (issue #25): marca como lido, lista a pasta do livro (o próximo e a página dele na
@@ -712,8 +707,8 @@ void App::goToSleep(bool lowBattery) {
   feedback_.waitIdle(1000);
   feedback_.stop();
   sd_.end();
-  s_lowBatteryDivider = lowBattery ? settings_.batteryDividerX1000 : 0;
-  power_.deepSleep(has ? &r : nullptr, !lowBattery && !touch_.pressed());
+  power_.deepSleep(has ? &r : nullptr, !lowBattery && !touch_.pressed(),
+                   lowBattery ? settings_.batteryDividerX1000 : 0);
 }
 
 void App::powerOff() {
@@ -770,23 +765,23 @@ void App::tick() {
 
 // ---- Rede (fase 3, 0.7.0): o outro firmware da placa ------------------------------------------------
 
-hal::RestartIntent App::originIntent() const {
-  hal::RestartIntent in{};
+handoff::RestartIntent App::originIntent() const {
+  handoff::RestartIntent in{};
   if (reader_.isOpen()) {
-    in.kind = hal::IntentKind::Book;
+    in.kind = handoff::IntentKind::Book;
     in.useOffset = true;
     const reader::Position pos = reader_.position();
     in.chapter = pos.chapter;
     in.offset = pos.offset;
     strlcpy(in.path, reader_.path(), sizeof in.path);
   } else {
-    in.kind = hal::IntentKind::Library;
+    in.kind = handoff::IntentKind::Library;
     strlcpy(in.path, library_.folder(), sizeof in.path);
   }
   return in;
 }
 
-void App::enterNetApp(hal::NetTarget t) {
+void App::enterNetApp(handoff::NetTarget t) {
   // Confere antes de mexer em qualquer coisa: sem a Rede no outro slot, mensagem e nada mais.
   const hal::apps::SlotInfo o = hal::apps::other();
   if (o.role != hal::apps::Role::Net) {
@@ -801,19 +796,19 @@ void App::enterNetApp(hal::NetTarget t) {
   ui::useUiFont(g);
   g.fillRect(0, ui::kHeaderH, ui::kScreenW, ui::kScreenH - ui::kHeaderH, ui::pal().bg);
   ui::drawCentered(g, ui::str::kNetOpening, 140);
-  hal::RestartIntent in = originIntent();
+  handoff::RestartIntent in = originIntent();
   in.netTarget = t;
   reader_.close();  // grava o progresso e apaga a guarda de boot
   library_.closeMenu();
   saveSettingsNow();
-  hal::saveRestartIntent(in);
+  nvs_.saveIntent(in);
   confirmImageOnce();
   readingFont_.unload();
   feedback_.stop();
   sd_.end();
   const char* why = hal::apps::switchTo(hal::apps::Role::Net);  // só volta em erro
-  hal::RestartIntent drop;
-  hal::takeRestartIntent(drop);  // a intenção não vale para este app
+  handoff::RestartIntent drop;
+  nvs_.takeIntent(drop);  // a intenção não vale para este app
   Serial.printf("APP FAIL %s\n", why);
   if (mountCard()) {
     afterMount();
@@ -828,14 +823,14 @@ const char* App::switchFromSerial(void* self, uint8_t role) {
   App* app = static_cast<App*>(self);
   if (hal::apps::Role(role) != hal::apps::Role::Net) return "papel";
   if (app->screen_ == Screen::AutoTurn) return "ocupado";
-  hal::RestartIntent in = app->originIntent();
-  in.netTarget = hal::NetTarget::Networks;
+  handoff::RestartIntent in = app->originIntent();
+  in.netTarget = handoff::NetTarget::Networks;
   app->reader_.close();
   app->saveSettingsNow();
-  hal::saveRestartIntent(in);
+  app->nvs_.saveIntent(in);
   const char* why = hal::apps::switchTo(hal::apps::Role::Net);
-  hal::RestartIntent drop;
-  hal::takeRestartIntent(drop);
+  handoff::RestartIntent drop;
+  app->nvs_.takeIntent(drop);
   if (app->screen_ == Screen::Reader) app->goLibrary();  // o livro foi fechado
   return why;
 }

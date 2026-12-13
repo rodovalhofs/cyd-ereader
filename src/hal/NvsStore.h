@@ -1,6 +1,9 @@
-// NVS: calibração do toque, guarda de boot (RNF-08) e perfil de painel forçado (ADR-0012 §5).
+// NVS: calibração do toque, guarda de boot (RNF-08), perfil de painel forçado (ADR-0012 §5) e a intenção de
+// reinício da troca Leitor <-> Rede (handoff/Intent.h, issue #45).
 #pragma once
 #include <stdint.h>
+
+#include "handoff/Intent.h"
 
 namespace cyd::hal {
 
@@ -21,6 +24,11 @@ class NvsStore {
 
   uint8_t panelForce();  // 0 = nenhum, 1 = ST7789, 2 = ILI9341
   void setPanelForce(uint8_t v);
+
+  // Intenção para o outro app (o chamador troca de app logo depois). Grava e mostra na serial com o tempo gasto.
+  bool saveIntent(const handoff::RestartIntent& in);
+  // Lê e sempre apaga. Só escreve `out` se devolver Ok (o último reset precisa ter sido por software).
+  handoff::Verdict takeIntent(handoff::RestartIntent& out);
 
  private:
   bool ok_ = false;

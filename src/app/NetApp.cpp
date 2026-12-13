@@ -43,12 +43,12 @@ bool printable(const char* s) {
   return true;
 }
 
-netmode::Target targetFrom(hal::NetTarget t) {
+netmode::Target targetFrom(handoff::NetTarget t) {
   switch (t) {
-    case hal::NetTarget::Catalogs: return netmode::Target::Catalogs;
-    case hal::NetTarget::Receive: return netmode::Target::Receive;
-    case hal::NetTarget::Networks:
-    case hal::NetTarget::None: break;
+    case handoff::NetTarget::Catalogs: return netmode::Target::Catalogs;
+    case handoff::NetTarget::Receive: return netmode::Target::Receive;
+    case handoff::NetTarget::Networks:
+    case handoff::NetTarget::None: break;
   }
   return netmode::Target::Networks;
 }
@@ -81,19 +81,13 @@ void NetApp::setup() {
   nvs_.begin();
   power_.begin();
   pinMode(board::kTouchIrq, INPUT);
-  hal::RestartIntent in;
-  hal::NetTarget target = hal::NetTarget::None;
-  if (hal::takeRestartIntent(in)) {
-    target = in.netTarget;
-    origin_ = in;
-    origin_.netTarget = hal::NetTarget::None;
-  } else {
-    origin_ = hal::RestartIntent{};
-    origin_.kind = hal::IntentKind::Library;
-    strlcpy(origin_.path, "/books", sizeof origin_.path);
-  }
-  Serial.printf("REDE entrada tela=%u volta=%u caminho=\"%s\"\n", unsigned(target), unsigned(origin_.kind),
-                origin_.path);
+  handoff::RestartIntent in;
+  const handoff::Verdict iv = nvs_.takeIntent(in);
+  const handoff::NetTarget target = iv == handoff::Verdict::Ok ? in.netTarget : handoff::NetTarget::None;
+  origin_ = handoff::exitIntent(iv, in);
+  char what[224];
+  handoff::describe(origin_, what, sizeof what);
+  Serial.printf("REDE entrada intencao=%s tela=%s volta %s\n", handoff::name(iv), handoff::name(target), what);
 
   if (!display_.begin(hal::PanelForce(nvs_.panelForce()))) haltDisplayError();
   displayOk_ = true;
@@ -172,19 +166,18 @@ void NetApp::leave(bool openDownloaded) {
   ui::useUiFont(g);
   g.fillRect(0, ui::kHeaderH, ui::kScreenW, ui::kScreenH - ui::kHeaderH, ui::pal().bg);
   ui::drawCentered(g, ui::str::kNetLeaving, 140);
-  hal::RestartIntent in = origin_;
+  handoff::RestartIntent in = origin_;
   if (openDownloaded && net_ && net_->bookToOpen()[0]) {
-    in = hal::RestartIntent{};
-    in.kind = hal::IntentKind::Book;
+    in = handoff::RestartIntent{};
+    in.kind = handoff::IntentKind::Book;
     strlcpy(in.path, net_->bookToOpen(), sizeof in.path);
   }
   if (net_) net_->shutdown();
   sd_.end();
-  hal::saveRestartIntent(in);
-  Serial.printf("REDE saindo: volta tipo=%u\n", unsigned(in.kind));
+  nvs_.saveIntent(in);
   const char* why = hal::apps::switchTo(hal::apps::Role::Reader);  // só volta em erro
-  hal::RestartIntent drop;
-  hal::takeRestartIntent(drop);
+  handoff::RestartIntent drop;
+  nvs_.takeIntent(drop);
   Serial.printf("APP FAIL %s\n", why);
   sd_.begin(3);
   leaving_ = true;
@@ -324,10 +317,10 @@ const char* NetApp::switchFromSerial(void* self, uint8_t role) {
   if (hal::apps::Role(role) != hal::apps::Role::Reader) return "papel";
   if (app->net_) app->net_->shutdown();
   app->sd_.end();
-  hal::saveRestartIntent(app->origin_);
+  app->nvs_.saveIntent(app->origin_);
   const char* why = hal::apps::switchTo(hal::apps::Role::Reader);
-  hal::RestartIntent drop;
-  hal::takeRestartIntent(drop);
+  handoff::RestartIntent drop;
+  app->nvs_.takeIntent(drop);
   app->sd_.begin(3);
   app->leaving_ = true;
   app->showFatal(ui::str::kReaderMissing);
