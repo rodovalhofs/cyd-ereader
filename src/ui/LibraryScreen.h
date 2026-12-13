@@ -70,7 +70,7 @@ class LibraryScreen {
   char folder_[kPathMax];
   char selected_[kPathMax];
   uint16_t page_ = 0;
-  bool menuOpen_ = false;  // janela "Menu" (ordem, catálogos, receber, configurações, diagnóstico, dormir, desligar)
+  bool menuOpen_ = false;  // janela "Menu" (ordem, livros por Wi-Fi, ajustes, dormir, desligar, diagnóstico)
   bool sortOpen_ = false;  // janela "Ordenar por" (Título, Recentes, Autor)
   bool hasContinue_ = false;         // raiz com last.txt de um livro que existe: 1ª linha "Continuar lendo"
   char continuePath_[kPathMax] = {0};

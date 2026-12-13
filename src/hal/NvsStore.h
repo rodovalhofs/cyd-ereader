@@ -25,8 +25,8 @@ class NvsStore {
   uint8_t panelForce();  // 0 = nenhum, 1 = ST7789, 2 = ILI9341
   void setPanelForce(uint8_t v);
 
-  // Intenção para o outro app (o chamador troca de app logo depois). Grava e mostra na serial com o tempo gasto.
-  bool saveIntent(const handoff::RestartIntent& in);
+  // Intenção para o outro app (o chamador troca de app logo depois). Grava e mostra na serial.
+  void saveIntent(const handoff::RestartIntent& in);
   // Lê e sempre apaga. Só escreve `out` se devolver Ok (o último reset precisa ter sido por software).
   handoff::Verdict takeIntent(handoff::RestartIntent& out);
 

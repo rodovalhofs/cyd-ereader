@@ -86,6 +86,19 @@ void footer4(uint8_t narrow, Rect out[]) {
   }
 }
 
+// Botões do rodapé com uma fonte só (como na biblioteca): se um rótulo não cabe na normal, todos vão na pequena.
+void drawFooterButtons(lgfx::LovyanGFX& g, const Rect b[], const char* const labels[], const bool on[], uint8_t n) {
+  bool small = false;
+  for (uint8_t i = 0; i < n; ++i) small = small || ui::groupNeedsSmallFont(g, b[i], &labels[i], 1);
+  for (uint8_t i = 0; i < n; ++i) ui::drawButtonOn(g, b[i], labels[i], ui::pal().panel, on[i], false, small);
+}
+
+// Fundo da área da lista: cor sólida sob as `used` linhas de cima (sem lascas do decorado entre os cards).
+void listBackdrop(lgfx::LovyanGFX& g, size_t used) {
+  if (used > kRows) used = kRows;
+  ui::drawListBackdrop(g, Rect{0, kHeaderH, kScreenW, int16_t(kScreenH - kHeaderH - kFooterH)}, int16_t(used * kRowH));
+}
+
 void footerBar(lgfx::LovyanGFX& g) {
   const theme::Palette& p = ui::pal();
   g.fillRect(0, kScreenH - kFooterH, kScreenW, kFooterH, p.panel);
@@ -270,6 +283,10 @@ void printQuoted(const char* key, const char* v) {
 NetMode::NetMode(ui::UiContext& ctx, const char* version) : ctx_(ctx), version_(version), kb_(kbd::kMaxText) {}
 
 NetMode::~NetMode() {
+  if (watch_) {
+    stopCancelWatch();
+    esp_timer_delete(watch_);
+  }
   shutdown();
   delete server_;
   delete transport_;
@@ -306,6 +323,14 @@ const char* NetMode::begin(netmode::Target t) {
   const uint16_t stale = recv::removeStaleParts(ctx_.sd);
   log_i("rede: %u .part esquecidos apagados em %lu ms", unsigned(stale), (unsigned long)(millis() - t0));
   hal::WifiHal::loadSaved(creds_);
+  esp_timer_create_args_t wa = {};
+  wa.callback = &NetMode::watchTouch;
+  wa.arg = this;
+  wa.name = "cancelar";
+  if (esp_timer_create(&wa, &watch_) != ESP_OK) {
+    log_e("rede: timer do Cancelar nao criado");
+    return str::kNetNoMemory;
+  }
   if (!wifi_.start()) return str::kNetWifiFail;
   transport_->setAbort(&NetMode::cancelCheck, this);
   session_.enter(t);
@@ -335,16 +360,22 @@ void NetMode::startScanIfNeeded() {
     log_w("wifi: busca nao iniciou");
     scanN_ = 0;
     session_.scanDone(scan_, 0, creds_);
-    if (session_.phase() == netmode::Phase::Connecting) {
-      connectNow();
-    } else {
-      view_ = View::Networks;
-      draw();
-    }
+    afterScan();
     return;
   }
   view_ = View::Status;
   draw();
+}
+
+void NetMode::afterScan() {
+  if (session_.phase() == netmode::Phase::Connecting) {
+    connectNow();
+  } else if (session_.phase() == netmode::Phase::Scanning) {
+    log_i("wifi: nenhuma rede salva na busca, buscando de novo");  // o próximo tick começa a busca
+  } else {
+    view_ = View::Networks;
+    draw();
+  }
 }
 
 void NetMode::pollScan() {
@@ -364,12 +395,7 @@ void NetMode::pollScan() {
   session_.scanDone(scan_, scanN_, creds_);
   lost_ = false;
   listPage_ = 0;
-  if (session_.phase() == netmode::Phase::Connecting) {
-    connectNow();
-  } else {
-    view_ = View::Networks;
-    draw();
-  }
+  afterScan();
 }
 
 void NetMode::connectNow() {
@@ -603,7 +629,8 @@ void NetMode::drawNetworks() {
   char pg[12];
   snprintf(pg, sizeof pg, str::kPageFmt, unsigned(listPage_ + 1), unsigned(pages));
   ui::drawHeader(g, str::kNetWifiTitle, pg);
-  ui::drawBackdrop(g, Rect{0, kHeaderH, kScreenW, int16_t(kScreenH - kHeaderH - kFooterH)});
+  const size_t first = size_t(listPage_) * rows;
+  listBackdrop(g, banner + (scanN_ > first ? scanN_ - first : 0));
   if (banner) {
     char msg[96];
     const char* fmt = str::kNetFailOther;
@@ -646,10 +673,9 @@ void NetMode::drawNetworks() {
   footerBar(g);
   Rect b[4];
   footer4(0b0100, b);
-  ui::drawButtonOn(g, b[0], str::kNetExit, p.panel);
-  ui::drawButtonOn(g, b[1], str::kNetSaved, p.panel, creds_.count() > 0);
-  ui::drawButtonOn(g, b[2], str::kNextPage, p.panel, pages > 1);
-  ui::drawButtonOn(g, b[3], str::kNetScan, p.panel);
+  const char* const labels[4] = {str::kNetExit, str::kNetSaved, str::kNextPage, str::kNetScan};
+  const bool on[4] = {true, creds_.count() > 0, pages > 1, true};
+  drawFooterButtons(g, b, labels, on, 4);
   ui::useUiFont(g);
 }
 
@@ -657,7 +683,7 @@ void NetMode::drawSaved() {
   auto& g = ctx_.display.gfx();
   const theme::Palette& p = ui::pal();
   ui::drawHeader(g, str::kNetSavedTitle);
-  ui::drawBackdrop(g, Rect{0, kHeaderH, kScreenW, int16_t(kScreenH - kHeaderH - kFooterH)});
+  listBackdrop(g, creds_.count());
   if (creds_.count() == 0) {
     ui::useUiFont(g, p.muted, p.bg);
     g.drawString(str::kNetNoSaved, 12, kHeaderH + 12);
@@ -734,8 +760,9 @@ void NetMode::drawHub() {
   footerBar(g);
   Rect b[2];
   footer(2, b);
-  ui::drawButtonOn(g, b[0], str::kNetExit, p.panel);
-  ui::drawButtonOn(g, b[1], str::kNetSaved, p.panel, creds_.count() > 0);
+  const char* const labels[2] = {str::kNetExit, str::kNetSaved};
+  const bool on[2] = {true, creds_.count() > 0};
+  drawFooterButtons(g, b, labels, on, 2);
   ui::useUiFont(g);
 }
 
@@ -743,10 +770,10 @@ void NetMode::drawCatalogs() {
   auto& g = ctx_.display.gfx();
   const theme::Palette& p = ui::pal();
   header(str::kCatTitle);
-  ui::drawBackdrop(g, Rect{0, kHeaderH, kScreenW, int16_t(kScreenH - kHeaderH - kFooterH)});
   const uint8_t n = cats_->count();
   const uint8_t pages = n ? uint8_t((n + kRows - 1) / kRows) : 1;
   if (listPage_ >= pages) listPage_ = 0;
+  listBackdrop(g, size_t(n) - size_t(listPage_) * kRows);
   if (n == 0) {
     ui::useUiFont(g, p.muted, p.bg);
     wrapLines(g, str::kCatEmpty, 12, kHeaderH + 12, 216, 3, int16_t(ui::uiLineHeight() + 2));
@@ -765,10 +792,9 @@ void NetMode::drawCatalogs() {
   footerBar(g);
   Rect b[4];
   footer4(0b0110, b);
-  ui::drawButtonOn(g, b[0], str::kNetExit, p.panel);
-  ui::drawButtonOn(g, b[1], str::kPrevPage, p.panel, listPage_ > 0);
-  ui::drawButtonOn(g, b[2], str::kNextPage, p.panel, listPage_ + 1 < pages);
-  ui::drawButtonOn(g, b[3], str::kCatNav, p.panel);
+  const char* const labels[4] = {str::kNetExit, str::kPrevPage, str::kNextPage, str::kCatNav};
+  const bool on[4] = {true, listPage_ > 0, listPage_ + 1 < pages, true};
+  drawFooterButtons(g, b, labels, on, 4);
   ui::useUiFont(g);
 }
 
@@ -783,7 +809,7 @@ void NetMode::drawFeed() {
   const char* title = page_->title.empty() ? (catIdx_ >= 0 ? cats_->at(uint8_t(catIdx_)).name : str::kCatTitle)
                                            : page_->str(page_->title);
   ui::drawHeader(g, title, pg);
-  ui::drawBackdrop(g, Rect{0, kHeaderH, kScreenW, int16_t(kScreenH - kHeaderH - kFooterH)});
+  listBackdrop(g, size_t(n) - size_t(feedPage_) * kRows);
   if (n == 0) {
     ui::useUiFont(g, p.muted, p.bg);
     wrapLines(g, str::kCatEmptyFeed, 12, kHeaderH + 12, 216, 3, int16_t(ui::uiLineHeight() + 2));
@@ -815,10 +841,9 @@ void NetMode::drawFeed() {
   footer4(0b0110, b);
   const bool search = (catIdx_ >= 0 && cats_->at(uint8_t(catIdx_)).search[0]) ||
                       page_->searchKind != opds::SearchKind::None;
-  ui::drawButtonOn(g, b[0], str::kBack, p.panel);
-  ui::drawButtonOn(g, b[1], str::kPrevPage, p.panel, feedPage_ > 0);
-  ui::drawButtonOn(g, b[2], str::kNextPage, p.panel, feedPage_ + 1 < pages || !page_->nextHref.empty());
-  ui::drawButtonOn(g, b[3], str::kCatSearch, p.panel, search);
+  const char* const labels[4] = {str::kBack, str::kPrevPage, str::kNextPage, str::kCatSearch};
+  const bool on[4] = {true, feedPage_ > 0, feedPage_ + 1 < pages || !page_->nextHref.empty(), search};
+  drawFooterButtons(g, b, labels, on, 4);
   ui::useUiFont(g);
 }
 
@@ -862,8 +887,9 @@ void NetMode::drawDetails() {
   footerBar(g);
   Rect b[2];
   footer(2, b);
-  ui::drawButtonOn(g, b[0], str::kBack, p.panel);
-  ui::drawButtonOn(g, b[1], str::kCatDownload, p.panel, e.acq.rank != 0);
+  const char* const labels[2] = {str::kBack, str::kCatDownload};
+  const bool on[2] = {true, e.acq.rank != 0};
+  drawFooterButtons(g, b, labels, on, 2);
   ui::useUiFont(g);
 }
 
@@ -881,8 +907,9 @@ void NetMode::drawDone() {
   footerBar(g);
   Rect b[2];
   footer(2, b);
-  ui::drawButtonOn(g, b[0], str::kCatContinue, p.panel);
-  ui::drawButtonOn(g, b[1], str::kCatReadNow, p.panel);
+  const char* const labels[2] = {str::kCatContinue, str::kCatReadNow};
+  const bool on[2] = {true, true};
+  drawFooterButtons(g, b, labels, on, 2);
   ui::useUiFont(g);
 }
 
@@ -906,8 +933,9 @@ void NetMode::drawError() {
   footerBar(g);
   Rect b[2];
   footer(2, b);
-  ui::drawButtonOn(g, b[0], str::kBack, p.panel);
-  ui::drawButtonOn(g, b[1], str::kCatRetry, p.panel, retry_ != Retry::None);
+  const char* const labels[2] = {str::kBack, str::kCatRetry};
+  const bool on[2] = {true, retry_ != Retry::None};
+  drawFooterButtons(g, b, labels, on, 2);
   ui::useUiFont(g);
 }
 
@@ -1353,6 +1381,10 @@ bool NetMode::cancelCheck(void* self) {
 }
 
 bool NetMode::cancelTouched() {
+  if (watching_) {
+    if (cancelHit_) cancel_ = true;
+    return cancel_;
+  }
   if (!ctx_.touch.pressed()) return false;
   int16_t x = 0, y = 0;
   if (!ctx_.touch.read(x, y)) return false;
@@ -1362,7 +1394,37 @@ bool NetMode::cancelTouched() {
   return cancel_;
 }
 
+void NetMode::startCancelWatch() {
+  cancel_ = false;
+  cancelHit_ = false;
+  if (!watch_) return;
+  watching_ = true;
+  if (esp_timer_start_periodic(watch_, 10 * 1000) != ESP_OK) watching_ = false;  // fica a leitura no laço
+}
+
+void NetMode::stopCancelWatch() {
+  if (!watching_) return;
+  watching_ = false;  // antes do stop: um disparo já na fila vê isto e não lê o toque
+  esp_timer_stop(watch_);
+  while (inWatch_) delay(1);  // uma leitura em curso termina antes de o laço voltar a ler o toque
+  if (cancelHit_) cancel_ = true;
+}
+
+// Tarefa do esp_timer. Só lê as coordenadas com o dedo na tela (PENIRQ baixo): ~1 ms de SPI por software.
+void NetMode::watchTouch(void* self) {
+  auto* m = static_cast<NetMode*>(self);
+  m->inWatch_ = true;
+  if (m->watching_ && !m->cancelHit_ && m->ctx_.touch.pressed()) {
+    int16_t x = 0, y = 0;
+    Rect b[1];
+    footer(1, b);
+    if (m->ctx_.touch.read(x, y) && b[0].contains(x, y)) m->cancelHit_ = true;
+  }
+  m->inWatch_ = false;
+}
+
 void NetMode::waitRelease() {
+  stopCancelWatch();
   const uint32_t t0 = millis();
   while (ctx_.touch.pressed() && millis() - t0 < 3000) delay(10);
   swallow_ = true;
@@ -1405,8 +1467,8 @@ bool NetMode::openFeed(const char* url, FeedMode mode) {
   // Vista para onde voltar se cancelar/falhar (a busca e o erro voltam ao que havia antes deles).
   View from = view_ == View::Search ? View::Feed : (view_ == View::Error ? back_ : view_);
   if (from == View::Feed && page_->count == 0) from = View::Catalogs;
-  cancel_ = false;
   drawBusy(catIdx_ >= 0 ? cats_->at(uint8_t(catIdx_)).name : str::kCatTitle, str::kCatLoading, true);
+  startCancelWatch();
   const net::FetchResult r = fetchFeed(url_, true);
   waitRelease();  // toque que ficou na tela durante o fetch não vira toque na vista seguinte
   if (cancel_ || r.cancelled) {
@@ -1502,8 +1564,8 @@ void NetMode::runSearch(const char* terms) {
       showError(netmode::ErrorKind::TooLarge, 0, View::Feed, Retry::None);
       return;
     }
-    cancel_ = false;
     drawBusy(str::kCatSearch, str::kCatLoading, true);
+    startCancelWatch();
     OsdSink sink(*osd);
     net::FetchOptions o;
     o.version = version_;
@@ -1585,10 +1647,10 @@ void NetMode::startDownload() {
   o.ctx = this;
   dlDone_ = 0;
   dlTotal_ = e.acq.length;
-  cancel_ = false;
   lastProgressMs_ = 0;
   drawBusy(str::kCatDownloading, title[0] ? title : str::kUntitled, true, 2);  // a 3ª linha cairia na barra
   drawProgress(0, dlTotal_);
+  startCancelWatch();
   net::DownloadSink sink(ctx_.sd, donePath_, o);
   net::FetchOptions fo;
   fo.version = version_;

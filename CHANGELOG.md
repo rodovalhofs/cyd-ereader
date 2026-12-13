@@ -6,6 +6,14 @@ All notable changes to the cyd-ereader firmware are documented here. The format 
 
 ## [Unreleased]
 
+### Added
+
+- New default catalog: Ebooks-BNR (French, with search). An untouched 1.0.0 `catalogs.txt` is upgraded
+  automatically; an edited one is left alone. docs/opds.md lists more tested catalogs you can add by hand
+  (Biblioteca Anarquista in Portuguese and Spanish, Unglue.it).
+- HTTPS also checks the server certificate's validity dates once the clock has been set over the internet
+  (`hora` shows `ntp=1`); before that, nothing changes.
+
 ### Fixed
 
 - Switching between the reader and the Rede lost where you were going (issue #45, a regression in 1.0.0):
@@ -13,8 +21,20 @@ All notable changes to the cyd-ereader firmware are documented here. The format 
   return to the book page were dropped. The hand-off now goes through NVS with a versioned, checksummed
   record, so it no longer depends on where the linker places variables in RTC memory.
 
+- A quick tap on "Cancelar" while a catalog page or a book is connecting (DNS, TCP or TLS) is no longer lost.
+- If the saved Wi-Fi network is missing from a scan, the Rede scans up to two more times before showing the
+  network list.
+- Gel themes: "Escuro" in Settings > Reading no longer gets cut; the diagnostic button reads "Testar precisão".
+- Lists no longer show slivers of the drawn theme background between rows (a background image from the card
+  is still shown whole).
+
 ### Changed
 
+- Library menu: "Catálogos" and "Receber livros por Wi-Fi" are now one button, "Livros por Wi-Fi", which opens
+  the Rede on its Wi-Fi panel; the menu buttons are larger. "Desligar" is no longer in the reading menu (it
+  stays in the library menu).
+- The reader runs the CPU at 80 MHz while the screen is off and back at 240 MHz before it turns on.
+- Rede footers use one font size per button row; Settings > Brightness redraws only the slider.
 - The CI build checks that both firmwares place shared RTC memory at the same addresses, and the Rede no
   longer builds against a framework without the 16 KB TCP window and the 4 KB TLS output buffer.
 

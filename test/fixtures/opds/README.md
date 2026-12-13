@@ -44,6 +44,7 @@ download `.epub.noimages` responde 302 para `/cache/epub/<id>/pg<id>.epub`.
 | `not_opds.html` | Página HTML (portal cativo): `Unsupported` |
 | `opds2.json` | OPDS 2 (JSON): recusado |
 | `osd_calibre.xml` | Documento OpenSearch com três `<Url>` (HTML, Atom, Atom OPDS) |
+| `osd_html_first.xml` | OpenSearch com a `<Url>` HTML primeiro e um `xmlns:atom` antes do `template` na Atom OPDS (o padrão da Biblioteca Anarquista) |
 
 Os casos maiores (atributo de 1 MB, 20.000 níveis de aninhamento, 5.000 entradas, arena esgotada, cortes em
 todos os pontos de um feed) são gerados dentro de `test/test_opds/test_main.cpp`.

@@ -220,7 +220,8 @@ constexpr const char* kStateSleep = "sono profundo";
 
 constexpr const char* kBtnColorTest = "Teste de cores";
 constexpr const char* kBtnRecalibrate = "Recalibrar";
-constexpr const char* kBtnPrecision = "Teste de precisão";
+constexpr const char* kBtnPrecision = "Testar precisão";  // "Teste de precisão" não cabe na metade do gel
+constexpr const char* kPrecisionTitle = "Teste de precisão";
 constexpr const char* kBtnAutoTurn = "Virada automática";
 constexpr const char* kNeedOpenBook = "Abra um livro e entre por Ajustes > Sistema > Diagnóstico.";
 constexpr const char* kMoreLabel = "…";
@@ -240,6 +241,7 @@ constexpr const char* kPrecisionResultFmt = "Acertos: %u/%u (meta: 19/20)";
 // Modo rede (fase 3, ADR-0009): Wi-Fi, catálogos OPDS e envio de livros pelo Wi-Fi (RF-22..RF-27)
 constexpr const char* kMenuCatalogs = "Catálogos";
 constexpr const char* kMenuReceive = "Receber livros por Wi-Fi";
+constexpr const char* kMenuWifiBooks = "Livros por Wi-Fi";  // menu da biblioteca: abre a Rede no painel Wi-Fi
 constexpr const char* kNetTitle = "Rede";
 constexpr const char* kNetPreparing = "Preparando a rede...";
 constexpr const char* kNetScanning = "Procurando redes Wi-Fi...";

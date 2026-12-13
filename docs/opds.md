@@ -6,13 +6,16 @@ Situação dos catálogos verificada em **13/12/2026**.
 
 ## 0. Usar no aparelho
 
-1. Na biblioteca, toque em **Menu > Catálogos** (ou **Menu > Receber livros por Wi-Fi**).
+1. Na biblioteca, toque em **Menu > Livros por Wi-Fi**.
 2. O Leitor guarda onde você estava, mostra "Abrindo a Rede..." e reinicia na **Rede** (o firmware do
    `app1`, sem o leitor de livros, com a memória toda para o Wi-Fi e o TLS), que liga o Wi-Fi. Se a Rede
    faltar ou estiver danificada, o Leitor avisa e continua na biblioteca. Se uma rede salva estiver ao
-   alcance, conecta sozinho (a de melhor sinal primeiro). Senão, mostra as redes com o sinal e um cadeado
-   nas protegidas: toque numa e digite a senha (o botão **Mostrar** exibe o que foi digitado). A rede só é
-   salva depois de conectar. Até 3 redes ficam salvas; **Salvas > Esquecer** apaga uma.
+   alcance, conecta sozinho (a de melhor sinal primeiro); se nenhuma salva aparecer, busca mais duas vezes
+   antes de desistir (a primeira busca depois de ligar o rádio às vezes não a vê). Senão, mostra as redes com
+   o sinal e um cadeado nas protegidas: toque numa e digite a senha (o botão **Mostrar** exibe o que foi
+   digitado). A rede só é salva depois de conectar. Até 3 redes ficam salvas; **Salvas > Esquecer** apaga
+   uma. Conectado, o painel **Wi-Fi** mostra a rede, o endereço, o sinal e a hora, com **Catálogos**,
+   **Receber livros por Wi-Fi** e **Trocar rede**.
 3. **Catálogos**: toque num catálogo, navegue (**<** e **>** passam as páginas; no fim da lista, **>** pede
    a próxima página ao servidor), toque num livro para ver título, autor, formato, tamanho e resumo, e em
    **Baixar**. A barra mostra o progresso; **Cancelar** apaga o parcial. No fim, **Ler agora** abre o livro
@@ -26,24 +29,45 @@ Situação dos catálogos verificada em **13/12/2026**.
 
 A hora vem do NTP ao conectar (servidor em `rede.ntp` no `/.cyd/settings.txt`, padrão `pool.ntp.org`),
 sempre no horário de Brasília (`core::kTimezone`, UTC−3 fixo), e aparece só no cabeçalho da Rede. O Leitor
-não mostra hora: a placa a perde sem energia e ela desvia durante o sono.
+não mostra hora: a placa a perde sem energia e ela desvia durante o sono. Depois que o NTP acerta a hora, o
+HTTPS também confere as datas do certificado do servidor (vencido ou ainda não válido é recusado); antes
+disso, sem hora certa, confere só a cadeia de CAs.
 
 ## 1. Catálogos suportados
 
 O aparelho lê **OPDS 1.x (Atom/XML)**. OPDS 2 (JSON) não é suportado.
 
-| Catálogo | Endereço | Situação em 05/12/2026 |
+**Padrões** (o `/.cyd/catalogs.txt` que o aparelho grava; nome na lista entre aspas):
+
+| Catálogo | Endereço | Situação |
 |---|---|---|
-| Project Gutenberg em português (padrão: "Gutenberg português") | `https://www.gutenberg.org/ebooks/search.opds/?query=l.pt` | Funciona. 25 livros por página, com "próxima" e "anterior" |
-| Project Gutenberg completo (padrão: "Gutenberg completo") | `https://www.gutenberg.org/ebooks.opds/` | Funciona. Raiz com "Popular", "Latest" e "Random" |
-| textos.info, em espanhol (padrão: "Livros em espanhol") | `https://www.textos.info/catalogo.atom` | Funciona, com busca. Servidor na Espanha: o EPUB é gerado na hora e chega devagar |
-| Ebooks libres et gratuits, em francês (padrão: "Livros em francês") | `https://www.ebooksgratuits.com/opds/` | Funciona, com busca |
-| Unglue.it (livros de acesso aberto, em inglês) | `https://unglue.it/api/opds/epub/` | Funciona, sem busca, mas o servidor leva de 15 a 21 s para mandar cada página e às vezes passa do tempo limite; por isso não é padrão |
-| calibre no PC (Content server) | `http://<ip-do-pc>:8080/opds` | Funciona por HTTP na rede local (o único caso em que HTTP faz sentido) |
-| Standard Ebooks | `https://standardebooks.org/feeds/opds` | **Não funciona:** responde 401 (só para patrocinadores) |
-| Feedbooks | — | **Não funciona:** responde 403 |
-| ManyBooks | `https://manybooks.net/opds` | Navegar funciona, mas os resultados da busca apontam para páginas HTML, que o aparelho não abre; por isso não é padrão |
-| Internet Archive, Open Library | — | **Não funcionam:** usam OPDS 2 (JSON) |
+| Project Gutenberg em português ("Gutenberg português") | `https://www.gutenberg.org/ebooks/search.opds/?query=l.pt` | Funciona (05/12/2026). 25 livros por página, com "próxima" e "anterior" |
+| Project Gutenberg completo ("Gutenberg completo") | `https://www.gutenberg.org/ebooks.opds/` | Funciona (05/12/2026). Raiz com "Popular", "Latest" e "Random" |
+| textos.info, em espanhol ("Livros em espanhol") | `https://www.textos.info/catalogo.atom` | Funciona, com busca (05/12/2026). Servidor na Espanha: o EPUB é gerado na hora e chega devagar |
+| Ebooks libres et gratuits, em francês ("Livros em francês") | `https://www.ebooksgratuits.com/opds/` | Funciona, com busca (05/12/2026) |
+| Ebooks-BNR, em francês ("Ebooks-BNR") | `https://www.ebooks-bnr.com/opds/index.php` | Funciona, com busca (13/12/2026). A busca anunciada pelo próprio feed (`feed.php?page=8`) cai numa página HTML; por isso a linha traz o modelo `index.php?page=9&query={searchTerms}` |
+
+**Testados, para acrescentar à mão** (copie a linha para o `/.cyd/catalogs.txt`; verificados em 13/12/2026):
+
+```
+Biblioteca Anarquista | https://pt.anarchistlibraries.net/opds | https://pt.anarchistlibraries.net/opds/search?query={searchTerms}
+Anarquista (espanhol) | https://es.anarchistlibraries.net/opds | https://es.anarchistlibraries.net/opds/search?query={searchTerms}
+Unglue.it | https://unglue.it/api/opds/
+Calibre | http://<ip-do-pc>:8080/opds
+```
+
+- **Biblioteca Anarquista** (em português e em espanhol): funciona, com busca e EPUB. O documento OpenSearch
+  dela lista primeiro uma busca em HTML; o aparelho escolhe a Atom/OPDS (com o modelo na linha, nem precisa).
+- **Unglue.it** (livros de acesso aberto, em inglês): funciona, sem busca, mas é lento: de 3 a 11 s por página.
+- **calibre no PC** (Content server): funciona por HTTP na rede local (o único caso em que HTTP faz sentido).
+
+**Não funcionam** (05/12/2026):
+
+| Catálogo | Endereço | Motivo |
+|---|---|---|
+| Standard Ebooks | `https://standardebooks.org/feeds/opds` | Responde 401 (só para patrocinadores) |
+| Feedbooks | — | Responde 403 |
+| ManyBooks | `https://manybooks.net/opds` | Navegar funciona, mas os resultados da busca apontam para páginas HTML, que o aparelho não abre |
 
 Dentro de um livro do Gutenberg, o aparelho escolhe o EPUB **sem imagens** (`.epub.noimages`): é menor e
 mantém a capa (ADR-0009 §6). Se o feed não oferecer essa variante, usa `.epub.images` e, depois, qualquer
@@ -76,9 +100,9 @@ Regras:
   catálogo anunciar (OpenSearch), se houver.
 - Até **12 catálogos**. Nomes com mais de 47 bytes são cortados. Linhas com mais de 511 bytes são
   ignoradas.
-- Se o arquivo não existir, não puder ser lido ou não tiver nenhuma linha válida, o aparelho usa os quatro
+- Se o arquivo não existir, não puder ser lido ou não tiver nenhuma linha válida, o aparelho usa os cinco
   catálogos padrão. Para voltar aos padrões, apague o arquivo. Um arquivo padrão antigo (o da 1.0.0-rc.1 ou
-  anterior) que nunca foi editado é trocado sozinho pelo atual; um arquivo editado fica como está.
+  o da 1.0.0) que nunca foi editado é trocado sozinho pelo atual; um arquivo editado fica como está.
 - Nomes com mais de uns 20 caracteres aparecem cortados na lista.
 
 A busca do Gutenberg aceita combinar idioma e termo: `l.pt machado` traz livros de Machado de Assis em
@@ -108,7 +132,7 @@ português (verificado em 05/12/2026). O documento OpenSearch que o Gutenberg an
 
 ## 4. Receber livros pelo Wi-Fi
 
-**Menu > Receber livros por Wi-Fi** conecta à rede e sobe um servidor na porta 80. A tela mostra
+**Menu > Livros por Wi-Fi > Receber livros por Wi-Fi** conecta à rede e sobe um servidor na porta 80. A tela mostra
 `http://<ip>/?k=<código>`, `http://cyd-ereader.local/?k=<código>` (mDNS; nem todo celular resolve `.local`)
 e um QR code do endereço por IP. O **código** tem 4 dígitos e muda cada vez que a tela abre: sem ele, o
 aparelho recusa listar e gravar (403), e outra pessoa na mesma rede não manda nem vê nada. Abra o endereço
@@ -206,7 +230,7 @@ troca de firmware (`tools/ota/serial_ota.py --port <PORTA> app rede` faz o mesmo
 | `net get <url>` | Baixa sem gravar: `NET status=... http=... bytes=... ms=... heap_antes=... big_antes=... heap_min_tls=... heap_min_global=... tls_erro=... pilha_min=...` (`pilha_min`: o menor espaço livre que a pilha do laço já teve, em bytes) |
 | `opds <url> [n]` | Lê o feed e lista as n primeiras entradas (padrão 10, até 32) |
 | `recv on` / `recv off` | Servidor de envio (`RECV ok url=http://<ip>/?k=<código>`) / volta ao Leitor (reinicia) |
-| `hora [<epoch>]` | Mostra ou acerta a hora do sistema |
+| `hora [<epoch>]` | Mostra (`HORA ok valida=... agora=HH:MM epoch=... ntp=0|1`; `ntp=1`: hora do NTP, o TLS confere as datas do certificado) ou acerta a hora do sistema |
 
 Sondas de heap (comando `heap`, na Rede): `H0` no boot, `H7` com a Rede pronta (Wi-Fi ainda desligado),
 `H7c` ao conectar, `H8` antes do 1º TLS, `H9` com o servidor de envio no ar. A linha `HEAP agora` também

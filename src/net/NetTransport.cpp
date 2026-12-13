@@ -8,6 +8,10 @@
 #include <esp_heap_caps.h>
 #include <lwip/sockets.h>
 #include <sdkconfig.h>
+#include <time.h>
+
+#include "core/WallClock.h"
+#include "hal/WifiHal.h"
 
 // O framework recompilado com o custom_sdkconfig do platformio.ini (PR #42) pode ser trocado em silêncio pelo de
 // fábrica (pacote reinstalado, sdkconfig.defaults velho na raiz): sem isto o build passaria com a janela de 5,7 KB.
@@ -15,8 +19,26 @@ static_assert(CONFIG_LWIP_TCP_WND_DEFAULT == 16384,
               "framework sem a janela TCP de 16 KB: apague sdkconfig.defaults e sdkconfig.cyd2usb* e compile de novo");
 static_assert(CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN == 4096,
               "framework sem o buffer de saida TLS de 4 KB: apague sdkconfig.defaults e sdkconfig.cyd2usb* e compile de novo");
+// Sem o certificado guardado depois do handshake, getPeerCertificate() volta nulo e a validade não seria conferida.
+static_assert(CONFIG_MBEDTLS_SSL_KEEP_PEER_CERTIFICATE, "framework sem MBEDTLS_SSL_KEEP_PEER_CERTIFICATE");
 
 namespace cyd::net {
+
+// O mbedTLS do framework vem sem MBEDTLS_HAVE_TIME_DATE: a cadeia é conferida, as datas não. Sem hora certa
+// (antes do NTP) fica assim, como antes; com a hora do NTP, o certificado do servidor fora da validade é
+// recusado. Só o do servidor: intermediários com cruzamento vencido (como o DST Root X3) ainda valem.
+bool NetTransport::certDatesOk(const char* host) {
+  if (!hal::WifiHal::clockSynced()) return true;
+  const mbedtls_x509_crt* crt = tls_->getPeerCertificate();
+  if (!crt) return false;  // com KEEP_PEER_CERTIFICATE sempre há: nulo é falha, não "sem conferir"
+  const auto conv = [](const mbedtls_x509_time& t) {
+    return core::CertTime{t.year, t.mon, t.day, t.hour, t.min, t.sec};
+  };
+  const int64_t now = static_cast<int64_t>(time(nullptr));
+  if (core::certValidAt(conv(crt->valid_from), conv(crt->valid_to), now)) return true;
+  log_w("tls: certificado fora da validade host=%s agora=%lld", host, static_cast<long long>(now));
+  return false;
+}
 
 NetTransport::NetTransport() {}
 
@@ -64,6 +86,11 @@ TransportError NetTransport::connect(const char* host, uint16_t port, bool tls) 
       // -1: o socket (TCP) falhou antes do TLS; outro negativo: erro do mbedTLS no handshake/certificado.
       err_ = heap_.tlsError == -1 || heap_.tlsError == 0 ? TransportError::Connect : TransportError::Tls;
       log_w("tls: falhou host=%s erro=%ld (%s)", host, long(heap_.tlsError), msg);
+    } else if (!certDatesOk(host)) {
+      tls_->stop();
+      heap_.tlsError = MBEDTLS_ERR_X509_CERT_VERIFY_FAILED;
+      err_ = TransportError::Tls;
+      ok = false;
     }
   } else {
     if (!tcp_) tcp_ = new (std::nothrow) NetworkClient();
