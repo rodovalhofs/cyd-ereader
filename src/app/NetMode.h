@@ -162,6 +162,7 @@ class NetMode {
   catalog::CatalogList* cats_ = nullptr;
   opds::Page* page_ = nullptr;
   opds::FeedParser* parser_ = nullptr;
+  opds::Opds2Parser* opds2_ = nullptr;  // OPDS 2 (JSON): mesma Page, escolhido pelo FeedSink
   net::HttpResponseParser* http_ = nullptr;
   netmode::UrlStack* stack_ = nullptr;
   net::NetTransport* transport_ = nullptr;
