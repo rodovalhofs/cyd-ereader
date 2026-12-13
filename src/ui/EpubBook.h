@@ -87,6 +87,8 @@ class EpubBook {
   // Preparação antes da hora (chamar com a interface ociosa): agenda na tarefa o capítulo seguinte e depois o
   // anterior, uma vez por capítulo corrente. Não bloqueia.
   void prefetchTick();
+  // Cancela a preparação em segundo plano (libera os 32 KB dela, que o PNG precisa); prefetchTick agenda de novo.
+  void pausePrefetch();
   bool workerBusy() const;
 
   // Sumário (RF-17): entradas do NCX/nav; com tocCount == 0 o chamador lista o spine.

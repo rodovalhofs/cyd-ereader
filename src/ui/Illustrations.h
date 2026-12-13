@@ -41,12 +41,15 @@ class Illustrations : public layout::ImageSizer {
   int hit(const layout::Page& page, const layout::Params& p, int16_t x, int16_t y) const;
   void drawFull(lgfx::LovyanGFX& g, store::FileSystem& fs, store::BookId id, int idx,
                 const theme::ReadingPalette& pal);
+  bool isPng(int idx) const;
+  bool pngOn(const layout::Page& page) const;
 
  private:
   struct Entry {
     epub::ChapterImage im;
     uint16_t w, h;     // tamanho desenhado (0: não cabe nem reduzida; fica o texto "[imagem: alt]")
-    uint8_t capLines;  // linhas da legenda
+    uint8_t capLines;      // linhas da legenda
+    flow::Offset capEnd;   // im.capEnd, ou 0 se a <figcaption> passa de kMaxCapLines e fica no texto corrido
   };
   int find(flow::Offset start) const;
   uint16_t captionH(const Entry& e) const;

@@ -173,6 +173,7 @@ class ReaderScreen {
   void loadIllustrations();
   static void onPageOverlay(void* self, const layout::Page& page, uint16_t maxY);
   void drawIllustrations(const layout::Page& page, uint16_t maxY);
+  void makeRoomForPng(bool png);
   uint16_t bookPermille() const;                    // percentual do livro (0..1000)
   uint8_t percentShown() const;                     // percentual do livro inteiro (cabeçalho do menu)
   void buildMenuHeader();

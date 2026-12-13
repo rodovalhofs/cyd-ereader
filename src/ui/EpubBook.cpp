@@ -176,7 +176,8 @@ struct FgProgress {
 bool fgHook(void* p, uint32_t pos, bool) {
   auto* g = static_cast<FgProgress*>(p);
   const uint32_t now = millis();
-  if (!g->fn || now - g->lastMs < 120) return true;
+  // Fora do trecho do capítulo (diretório do ZIP, imagens): a barra não volta nem trava.
+  if (!g->fn || pos < g->start || pos - g->start > g->size || now - g->lastMs < 120) return true;
   g->lastMs = now;
   int pct = 0;
   if (g->size > 0 && pos > g->start) pct = int(uint64_t(pos - g->start) * 100u / g->size);
@@ -408,6 +409,11 @@ uint16_t EpubBook::permille(flow::Offset pos) const {
   const uint64_t frac = body ? uint64_t(chBytes) * (p < body ? p : body) / body : 0;
   const uint64_t v = (uint64_t(cum_[cur_]) + frac) * 1000u / total;
   return v > 1000 ? 1000 : uint16_t(v);
+}
+
+void EpubBook::pausePrefetch() {
+  stopWorker(true);
+  nextQueued_ = prevQueued_ = false;
 }
 
 void EpubBook::prefetchTick() {

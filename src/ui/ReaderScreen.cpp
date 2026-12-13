@@ -117,8 +117,14 @@ void ReaderScreen::onPageOverlay(void* self, const layout::Page& page, uint16_t 
   static_cast<ReaderScreen*>(self)->drawIllustrations(page, maxY);
 }
 
+// O PNG precisa de um bloco livre que a preparação do capítulo vizinho ocupa: ela é cancelada e recomeça depois.
+void ReaderScreen::makeRoomForPng(bool png) {
+  if (png && kind_ == Kind::Epub && epub_.workerBusy()) epub_.pausePrefetch();
+}
+
 void ReaderScreen::drawIllustrations(const layout::Page& page, uint16_t maxY) {
   if (!params_.images || !src_) return;
+  makeRoomForPng(illus_.pngOn(page));
   illus_.draw(ctx_.display.gfx(), ctx_.sd, epub_.id(), *src_, page, params_, maxY, readingColors(ctx_.settings));
 }
 
@@ -725,6 +731,7 @@ void ReaderScreen::drawCaptureBand(uint8_t k) {
     return;
   }
   if (fullImage_ >= 0) {  // ilustração em tela cheia: idem
+    makeRoomForPng(illus_.isPng(fullImage_));
     illus_.drawFull(ctx_.display.gfx(), ctx_.sd, epub_.id(), fullImage_, readingColors(ctx_.settings));
     return;
   }
@@ -798,6 +805,7 @@ bool ReaderScreen::onHold(int16_t x, int16_t y) {
   const int k = illus_.hit(session_->page(), params_, x, y);
   if (k < 0) return false;
   fullImage_ = int16_t(k);
+  makeRoomForPng(illus_.isPng(k));
   illus_.drawFull(ctx_.display.gfx(), ctx_.sd, epub_.id(), k, readingColors(ctx_.settings));
   return true;
 }

@@ -21,8 +21,8 @@ namespace {
 constexpr uint8_t kMaxCapLines = 3;
 constexpr uint16_t kCapGap = 4;  // entre a imagem e a legenda
 constexpr size_t kCapBytes = 192;
-// PNG (pngle da LovyanGFX): ~44,5 KB num bloco só + linha de varredura (4 B/px no pior caso) + folga para o
-// resto do laço. Sem isso no maior bloco livre, fica o quadro com a legenda (medir com as linhas IMG).
+// PNG (pngle da LovyanGFX): ~44,5 KB num bloco só + linha de varredura (4 B/px; 8 B/px em RGBA de 16 bits, que
+// come parte da folga) + folga para o resto do laço. Sem isso no maior bloco livre, fica o quadro com a legenda (medir com as linhas IMG).
 constexpr uint32_t kPngDecoder = 46u * 1024;
 constexpr uint32_t kPngSlack = 16u * 1024;
 
@@ -65,7 +65,7 @@ void Illustrations::load(EpubBook& book) {
   if (k) e_ = static_cast<Entry*>(malloc(sizeof(Entry) * k));
   if (e_) {
     for (uint16_t i = 0; i < n; ++i)
-      if (tmp[i].fmt != epub::ImageFormat::None && tmp[i].w && tmp[i].h) e_[n_++] = Entry{tmp[i], 0, 0, 0};
+      if (tmp[i].fmt != epub::ImageFormat::None && tmp[i].w && tmp[i].h) e_[n_++] = Entry{tmp[i], 0, 0, 0, 0};
   }
   free(tmp);
 }
@@ -81,13 +81,29 @@ void Illustrations::fit(const layout::Params& p, flow::FlowSource& flow, lgfx::L
   for (uint16_t i = 0; i < n_; ++i) {
     Entry& e = e_[i];
     e.capLines = 0;
-    if (epub::imageCaption(flow, e.im.start, e.im.capEnd, cap, sizeof cap))
-      e.capLines = uint8_t(drawLines(g, cap, 0, 0, int16_t(tw), kMaxCapLines, int16_t(capLh_), false) / capLh_);
+    e.capEnd = e.im.capEnd;
+    size_t n = epub::imageCaption(flow, e.im.start, e.capEnd, cap, sizeof cap);
+    // <figcaption> maior que kMaxCapLines: volta ao texto corrido (lida inteira, como sem ilustrações) e fica o alt.
+    if (n && e.capEnd &&
+        (n + 4 >= sizeof cap ||
+         drawLines(g, cap, 0, 0, int16_t(tw), kMaxCapLines + 1, int16_t(capLh_), false) > kMaxCapLines * capLh_)) {
+      e.capEnd = 0;
+      n = epub::imageCaption(flow, e.im.start, 0, cap, sizeof cap);
+    }
+    if (n) e.capLines = uint8_t(drawLines(g, cap, 0, 0, int16_t(tw), kMaxCapLines, int16_t(capLh_), false) / capLh_);
     const uint16_t ch = captionH(e);
     const layout::ImageFit f = layout::fitImage(e.im.w, e.im.h, tw, uint16_t(pageH > ch ? pageH - ch : 0));
     e.w = f.w;
     e.h = f.h;
   }
+}
+
+bool Illustrations::isPng(int idx) const { return idx >= 0 && idx < n_ && e_[idx].im.fmt == epub::ImageFormat::Png; }
+
+bool Illustrations::pngOn(const layout::Page& page) const {
+  for (uint8_t i = 0; i < page.count; ++i)
+    if (page.lines[i].height && isPng(find(page.lines[i].start))) return true;
+  return false;
 }
 
 uint16_t Illustrations::captionH(const Entry& e) const {
@@ -104,14 +120,14 @@ bool Illustrations::boxAt(flow::Offset start, layout::ImageBox& out) const {
   const int k = find(start);
   if (k < 0) return false;
   const Entry& e = e_[k];
-  out = layout::ImageBox{e.w, uint16_t(e.h + captionH(e)), e.im.capEnd};
+  out = layout::ImageBox{e.w, uint16_t(e.h + captionH(e)), e.capEnd};
   return true;
 }
 
 flow::Offset Illustrations::ownerOf(flow::Offset b) const {
   for (uint16_t i = 0; i < n_; ++i) {
     const Entry& e = e_[i];
-    if (e.w && e.im.capEnd && b > e.im.start && b < e.im.capEnd) return e.im.start;
+    if (e.w && e.capEnd && b > e.im.start && b < e.capEnd) return e.im.start;
   }
   return b;
 }
@@ -170,7 +186,7 @@ void Illustrations::draw(lgfx::LovyanGFX& g, store::FileSystem& fs, store::BookI
       g.setTextDatum(lgfx::textdatum_t::top_left);
     }
     char cap[kCapBytes];
-    if (e.capLines && epub::imageCaption(flow, e.im.start, e.im.capEnd, cap, sizeof cap)) {
+    if (e.capLines && epub::imageCaption(flow, e.im.start, e.capEnd, cap, sizeof cap)) {
       g.setFont(uiFontSmall());
       g.setTextColor(pal.fg, pal.bg);
       g.setTextDatum(lgfx::textdatum_t::top_center);

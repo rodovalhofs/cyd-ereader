@@ -356,7 +356,10 @@ size_t imageCaption(flow::FlowSource& f, flow::Offset start, flow::Offset capEnd
     }
     char u[4];
     const size_t k = text::encodeUtf8(it.cp, u);
-    if (n + (space ? 1 : 0) + k >= cap) break;
+    if (n + (space ? 1 : 0) + k >= cap) {
+      closed = false;  // o ']' não entrou: o último byte é do alt
+      break;
+    }
     if (space) out[n++] = ' ';
     space = false;
     std::memcpy(out + n, u, k);
