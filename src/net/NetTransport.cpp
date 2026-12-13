@@ -6,6 +6,7 @@
 #include <NetworkClientSecure.h>
 #include <WiFi.h>
 #include <esp_heap_caps.h>
+#include <lwip/sockets.h>
 
 namespace cyd::net {
 
@@ -28,6 +29,7 @@ TransportError NetTransport::connect(const char* host, uint16_t port, bool tls) 
   if (WiFi.status() != WL_CONNECTED) return err_ = TransportError::NoNetwork;
   IPAddress ip;
   if (!Network.hostByName(host, ip) || ip == IPAddress(uint32_t(0))) return err_ = TransportError::Dns;
+  if (abort_ && abort_(abortCtx_)) return err_ = TransportError::Io;  // Cancelar durante o DNS: nem conecta
   useTls_ = tls;
   heap_.freeBefore = heap_caps_get_free_size(MALLOC_CAP_8BIT);
   heap_.bigBefore = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
@@ -44,8 +46,8 @@ TransportError NetTransport::connect(const char* host, uint16_t port, bool tls) 
       return err_ = TransportError::Io;
     }
     tls_->useBuiltinCACertBundle();
-    tls_->setConnectionTimeout(kTimeoutMs);  // ms (TCP); o handshake tem o seu, em segundos
-    tls_->setHandshakeTimeout(kTimeoutMs / 1000);
+    tls_->setConnectionTimeout(kConnectMs);  // ms (TCP); o handshake tem o seu, em segundos
+    tls_->setHandshakeTimeout(kConnectMs / 1000);
     // ip + host: o nome vai no SNI e na conferência do certificado; sem CA explícita vale o pacote embutido.
     ok = tls_->connect(ip, port, host, nullptr, nullptr, nullptr) == 1;
     if (!ok) {
@@ -61,7 +63,7 @@ TransportError NetTransport::connect(const char* host, uint16_t port, bool tls) 
       stopMonitor();
       return err_ = TransportError::Io;
     }
-    ok = tcp_->connect(ip, port, int32_t(kTimeoutMs)) == 1;
+    ok = tcp_->connect(ip, port, int32_t(kConnectMs)) == 1;
     if (!ok) err_ = TransportError::Connect;
   }
   if (!ok) stopMonitor();  // com a conexão aberta, o monitor segue até o close(): mede a transferência inteira
@@ -118,7 +120,17 @@ int32_t NetTransport::read(uint8_t* buf, size_t cap) {
       err_ = TransportError::Timeout;
       return -1;
     }
-    delay(2);
+    // Dorme até chegar algo no socket (ou 50 ms, para conferir o Cancelar e o Wi-Fi), em vez de girar.
+    const int fd = c->fd();
+    if (fd >= 0) {
+      fd_set rd;
+      FD_ZERO(&rd);
+      FD_SET(fd, &rd);
+      timeval tv{0, 50000};
+      select(fd + 1, &rd, nullptr, nullptr, &tv);
+    } else {
+      delay(2);
+    }
   }
 }
 

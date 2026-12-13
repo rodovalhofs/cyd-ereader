@@ -2,7 +2,7 @@
 // Uma página de feed OPDS 1.x (Atom) já interpretada (ADR-0009 §7, arquitetura §5.3): só os campos que a
 // interface usa, com orçamento fixo. Os textos ficam numa arena da própria página (NUL-terminados, UTF-8
 // válido, espaços colapsados); hrefs ficam como vieram no feed (com entidades já decodificadas) e devem ser
-// resolvidos com net::resolveUrl contra a URL do feed na hora de seguir.
+// resolvidos com net::resolveLink contra a URL do feed na hora de seguir (http vira https num feed https).
 //
 // Memória: sizeof(Page) ~ 7,2 KB (arena de 6.144 B + 32 entradas de 32 B). Sem heap.
 #include <cstddef>

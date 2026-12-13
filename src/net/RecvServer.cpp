@@ -23,6 +23,7 @@ constexpr uint32_t kSendTimeoutMs = 5000;
 constexpr uint8_t kMaxInfoTop = 24;      // coleções de 1º nível listadas em /api/info
 constexpr uint8_t kMaxInfoTotal = 48;    // coleções no total (1º e 2º nível)
 constexpr size_t kNameCap = 128;
+constexpr size_t kInfoCap = RecvServer::kBuf - 4;  // o "]}" final sempre cabe
 
 bool hidden(const char* name) { return name[0] == '.'; }
 
@@ -49,9 +50,10 @@ bool appendJsonString(char* out, size_t cap, size_t& len, const char* s) {
 
 }  // namespace
 
-bool RecvServer::begin(const char* ip, const char* version) {
+bool RecvServer::begin(const char* ip, const char* version, const char* key) {
   end();
   strlcpy(ip_, ip ? ip : "", sizeof ip_);
+  strlcpy(key_, key ? key : "", sizeof key_);
   version_ = version ? version : "";
   in_ = static_cast<uint8_t*>(malloc(kBuf));
   stage_ = static_cast<uint8_t*>(malloc(kBuf));
@@ -116,7 +118,8 @@ void RecvServer::acceptOne() {
   st_ = St::Head;
   parser_->reset();
   headOnly_ = false;
-  lastIo_ = millis();
+  lastIo_ = acceptMs_ = millis();
+  gotBytes_ = false;
 }
 
 void RecvServer::closeConn() {
@@ -128,6 +131,30 @@ void RecvServer::closeConn() {
   st_ = St::Idle;
 }
 
+// Resposta de erro sem RST: fecha só a escrita e descarta o que o cliente ainda mandar (drain).
+void RecvServer::refuse(uint16_t status, const char* code) {
+  sendError(status, code);
+  if (conn_ < 0) return;
+  lwip_shutdown(conn_, SHUT_WR);
+  st_ = St::Drain;
+  acceptMs_ = millis();
+  drained_ = 0;
+}
+
+bool RecvServer::drain() {
+  if (millis() - acceptMs_ > kDrainMs || drained_ >= kDrainBytes) {
+    closeConn();
+    return false;
+  }
+  const int n = lwip_recv(conn_, in_, kBuf, MSG_DONTWAIT);
+  if (n > 0) {
+    drained_ += uint32_t(n);
+    return true;
+  }
+  if (n == 0 || (errno != EAGAIN && errno != EWOULDBLOCK)) closeConn();  // o cliente fechou: pronto
+  return false;
+}
+
 bool RecvServer::poll(uint32_t budgetMs) {
   if (listen_ < 0) return false;
   const uint32_t t0 = millis();
@@ -137,11 +164,18 @@ bool RecvServer::poll(uint32_t budgetMs) {
       acceptOne();
       if (conn_ < 0) break;
     }
-    const bool progressed = st_ == St::Head ? readHead() : st_ == St::Body ? readBody() : false;
+    const bool progressed = st_ == St::Head   ? readHead()
+                            : st_ == St::Body ? readBody()
+                            : st_ == St::Drain ? drain()
+                                               : false;
     if (progressed) {
       traffic = true;
       lastIo_ = millis();
       continue;
+    }
+    if (conn_ >= 0 && st_ == St::Head) {  // pré-conexão ociosa ou cabeçalho a conta-gotas: libera a vez
+      const uint32_t age = millis() - acceptMs_;
+      if ((!gotBytes_ && age > kFirstByteMs) || age > kHeadMs) closeConn();
     }
     if (conn_ >= 0 && millis() - lastIo_ > kIdleMs) {
       if (st_ == St::Body) {
@@ -165,13 +199,13 @@ bool RecvServer::readHead() {
     if (errno != EAGAIN && errno != EWOULDBLOCK) closeConn();
     return false;
   }
+  gotBytes_ = true;
   size_t used = 0;
   const Status st = parser_->feed(in_, size_t(n), used);
   if (st == Status::End) {
     dispatch(in_ + used, size_t(n) - used);
   } else if (st != Status::Ok) {
-    sendError(parser_->errorStatus() ? parser_->errorStatus() : 400, "pedido");
-    closeConn();
+    refuse(parser_->errorStatus() ? parser_->errorStatus() : 400, "pedido");
   }
   return true;
 }
@@ -180,13 +214,12 @@ void RecvServer::dispatch(const uint8_t* rest, size_t restLen) {
   const recv::RequestHead& h = parser_->head();
   headOnly_ = h.method == recv::Method::Head;
   if (!recv::hostAllowed(h.host, ip_)) {
-    sendError(403, "host");  // DNS rebinding: só o IP ou cyd-ereader.local
-    closeConn();
+    refuse(403, "host");  // DNS rebinding: só o IP ou cyd-ereader.local
     return;
   }
   const char* query = nullptr;
   recv::splitTarget(h.target, &query);
-  switch (recv::route(h.method, h.target)) {
+  switch (recv::route(h.method, h.target, key_)) {
     case recv::Route::Page:
       if (sendHead(200, "text/html; charset=utf-8", recv::kRecvPageGzSize, true) && !headOnly_) {
         sendAll(recv::kRecvPageGz, recv::kRecvPageGzSize);
@@ -198,8 +231,9 @@ void RecvServer::dispatch(const uint8_t* rest, size_t restLen) {
       startUpload(query, rest, restLen);
       return;  // a conexão segue no corpo (ou já foi fechada)
     case recv::Route::Favicon: sendHead(204, nullptr, 0); break;
-    case recv::Route::MethodNotAllowed: sendError(405, "metodo"); break;
-    case recv::Route::NotFound: sendError(404, "nao_encontrado"); break;
+    case recv::Route::MethodNotAllowed: refuse(405, "metodo"); return;
+    case recv::Route::NotFound: refuse(404, "nao_encontrado"); return;
+    case recv::Route::Forbidden: refuse(403, "codigo"); return;  // sem o código da tela (k)
   }
   closeConn();
 }
@@ -208,9 +242,12 @@ void RecvServer::startUpload(const char* query, const uint8_t* rest, size_t rest
   const recv::RequestHead& h = parser_->head();
   char col[recv::kMaxUploadPath + 1] = {0};
   char name[recv::kMaxSegment + 1] = {0};
-  recv::queryParam(query, "col", col, sizeof col);  // ausente = /books
   if (!recv::queryParam(query, "name", name, sizeof name)) name[0] = '\0';
   strlcpy(curName_, name, sizeof curName_);
+  if (!recv::optionalParam(query, "col", col, sizeof col)) {  // ausente = /books; inválida não cai lá
+    failUpload(recv::UploadError::BadCollection, true);
+    return;
+  }
   if (!h.hasContentLength || h.chunked) {
     failUpload(recv::UploadError::NoLength, true);
     return;
@@ -281,7 +318,7 @@ void RecvServer::finishUpload() {
   appendJsonString(out_, kBuf, len, up_->path());
   append(out_, kBuf, len, "}");
   sendJson(201, out_, len);
-  addRecent(up_->name(), up_->length(), true, "");
+  addRecent(up_->name(), up_->length(), true, recv::UploadError::None);
   ++okCount_;
   curName_[0] = '\0';
   closeConn();
@@ -290,20 +327,23 @@ void RecvServer::finishUpload() {
 void RecvServer::failUpload(recv::UploadError e, bool respond) {
   const uint32_t got = up_->received();
   up_->abort();
-  if (respond) sendError(recv::httpStatus(e), recv::errorCode(e));
   log_w("recv: envio falhou \"%s\" erro=%s apos %lu B", curName_, recv::errorCode(e), (unsigned long)got);
-  addRecent(curName_[0] ? curName_ : "?", got, false, recv::errorCode(e));
+  addRecent(curName_[0] ? curName_ : "?", got, false, e);
   ++failCount_;
   curName_[0] = '\0';
-  closeConn();
+  if (respond) {
+    refuse(recv::httpStatus(e), recv::errorCode(e));  // o corpo pode estar chegando
+  } else {
+    closeConn();
+  }
 }
 
-void RecvServer::addRecent(const char* name, uint32_t bytes, bool ok, const char* err) {
+void RecvServer::addRecent(const char* name, uint32_t bytes, bool ok, recv::UploadError err) {
   Recent& r = recent_[recentHead_];
   strlcpy(r.name, name, sizeof r.name);
   r.bytes = bytes;
   r.ok = ok;
-  strlcpy(r.error, err, sizeof r.error);
+  r.error = err;
   recentHead_ = uint8_t((recentHead_ + 1) % kRecent);
   if (recentN_ < kRecent) ++recentN_;
   changed_ = true;
@@ -385,9 +425,13 @@ void RecvServer::serveInfo() {
   bool first = true;
   for (uint8_t i = 0; i < top.n && total < kMaxInfoTotal; ++i) {
     const char* name = top.names + size_t(i) * kNameCap;
-    if (!first) append(out_, kBuf, len, ",");
+    const size_t keep = len;  // vírgula e nome juntos: sem um, nenhum (senão o JSON terminaria em ",]")
+    if ((!first && !append(out_, kInfoCap, len, ",")) || !appendJsonString(out_, kInfoCap, len, name)) {
+      len = keep;
+      out_[keep] = '\0';
+      break;
+    }
     first = false;
-    if (!appendJsonString(out_, kBuf, len, name)) break;
     ++total;
     // 2º nível: "Coleção/Sub".
     char dir[recv::kMaxUploadPath + 1];
@@ -406,7 +450,7 @@ void RecvServer::serveInfo() {
                char full[kNameCap * 2];
                if (snprintf(full, sizeof full, "%s/%s", s->parent, e.name) >= int(sizeof full)) return true;
                const size_t keep = *s->len;
-               if (!append(s->out, kBuf, *s->len, ",") || !appendJsonString(s->out, kBuf, *s->len, full)) {
+               if (!append(s->out, kInfoCap, *s->len, ",") || !appendJsonString(s->out, kInfoCap, *s->len, full)) {
                  *s->len = keep;
                  s->out[keep] = '\0';
                  return false;
@@ -425,9 +469,9 @@ void RecvServer::serveInfo() {
 
 void RecvServer::serveList(const char* query) {
   char raw[recv::kMaxUploadPath + 1] = {0};
-  recv::queryParam(query, "col", raw, sizeof raw);
   char col[recv::kMaxUploadPath + 1];
-  if (recv::parseCollection(raw, strlen(raw), col, sizeof col) != Status::Ok) {
+  if (!recv::optionalParam(query, "col", raw, sizeof raw) ||
+      recv::parseCollection(raw, strlen(raw), col, sizeof col) != Status::Ok) {
     sendError(400, "colecao_invalida");
     return;
   }

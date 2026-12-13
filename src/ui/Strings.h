@@ -331,4 +331,19 @@ constexpr const char* kRecvFailFmt = "%s: falhou (%s)";
 constexpr const char* kRecvDone = "Concluir";
 constexpr const char* kRecvServerFail = "O servidor de envio não iniciou.";
 
+// Rede: mensagens (revisão #41)
+constexpr const char* kRecvHintShort = "Abra no navegador, na mesma rede:";  // cabe nos 232 px (a fonte pequena)
+// Motivo da falha de um envio (recv::UploadError), no "%s: falhou (%s)".
+constexpr const char* kRecvErrRequest = "pedido inválido";
+constexpr const char* kRecvErrEmpty = "arquivo vazio";
+constexpr const char* kRecvErrName = "nome inválido";
+constexpr const char* kRecvErrFormat = "só .txt ou .epub";
+constexpr const char* kRecvErrCollection = "coleção inválida";
+constexpr const char* kRecvErrNameTaken = "nome já usado";
+constexpr const char* kRecvErrTooLarge = "grande demais";
+constexpr const char* kRecvErrCardFull = "cartão cheio";
+constexpr const char* kRecvErrCard = "erro no cartão";
+constexpr const char* kRecvErrIncomplete = "envio interrompido";
+constexpr const char* kRecvErrBusy = "aparelho ocupado";
+
 }  // namespace cyd::ui::str

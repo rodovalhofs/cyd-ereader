@@ -48,7 +48,7 @@ class OpenSearchParser : private detail::XmlHandler {
 // Troca {searchTerms} pelos termos (aparados e codificados), {startPage}/{startIndex} por 1, {count} por
 // 25, {language} por *, {inputEncoding}/{outputEncoding} por UTF-8; parâmetros opcionais ({x?}) e
 // desconhecidos ficam vazios. Ok; Empty (termos vazios); Corrupt (sem {searchTerms}); Truncated.
-// Resolva o resultado com net::resolveUrl contra a URL do OSD (o modelo pode ser relativo).
+// Resolva o resultado com net::resolveLink contra a URL do OSD (o modelo pode ser relativo).
 Status expandSearchTemplate(const char* tmpl, const char* terms, char* out, size_t cap);
 
 }  // namespace cyd::opds

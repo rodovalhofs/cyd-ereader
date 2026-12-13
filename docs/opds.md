@@ -93,17 +93,26 @@ português (verificado em 05/12/2026). O documento OpenSearch que o Gutenberg an
 - O caminho inteiro tem no máximo 154 bytes (o título é cortado se precisar). Se o nome já existir, o
   aparelho acrescenta ` (2)`, ` (3)`... até ` (99)`.
 - O download grava primeiro `<nome>.epub.part` e só renomeia no fim, depois de conferir o tamanho. Se a
-  conexão cair, se você cancelar ou se faltar espaço, o `.part` é apagado. Não há retomada.
+  conexão cair, se você cancelar ou se faltar espaço, o `.part` é apagado. Não há retomada. Um `.part`
+  que sobrou de uma queda de energia é apagado na próxima vez que a Rede abre (só arquivos `.part` dentro
+  de `/books`, até 4 níveis de coleção).
+- O livro precisa caber no cartão com **256 KB de folga** (a mesma do envio pelo Wi-Fi).
+- Sem `Content-Length` nem `chunked`, o fim da resposta é o servidor fechar a conexão; aí o EPUB só é
+  aceito se terminar com o fim de um arquivo ZIP (a conexão que cai no meio não vira livro cortado).
 - Redirecionamentos são seguidos (até 5), inclusive de `http://` para `https://`. De `https://` para
-  `http://` não (seria rebaixar a segurança).
+  `http://` não (seria rebaixar a segurança). Pelo mesmo motivo, um link `http://` dentro de um catálogo
+  `https://` (página seguinte, navegação, busca, download) é aberto como `https://` no mesmo servidor, na
+  porta padrão.
 - Uma resposta em HTML no lugar do livro (por exemplo, a página de login de um Wi-Fi público) é recusada,
   assim como um "EPUB" que não começa como arquivo ZIP.
 
 ## 4. Receber livros pelo Wi-Fi
 
 **Menu > Receber livros por Wi-Fi** conecta à rede e sobe um servidor na porta 80. A tela mostra
-`http://<ip>/`, `http://cyd-ereader.local/` (mDNS; nem todo celular resolve `.local`) e um QR code do
-endereço por IP. Abra o endereço em qualquer navegador **na mesma rede**:
+`http://<ip>/?k=<código>`, `http://cyd-ereader.local/?k=<código>` (mDNS; nem todo celular resolve `.local`)
+e um QR code do endereço por IP. O **código** tem 4 dígitos e muda cada vez que a tela abre: sem ele, o
+aparelho recusa listar e gravar (403), e outra pessoa na mesma rede não manda nem vê nada. Abra o endereço
+inteiro (ou leia o QR) em qualquer navegador **na mesma rede**; se abrir sem o código, a página pergunta:
 
 - arraste arquivos `.txt` e `.epub` para a página (ou toque para escolher), escolha a coleção (ou crie uma)
   e eles são enviados um por vez, com progresso por arquivo, direto para o cartão;
@@ -121,25 +130,35 @@ Regras do aparelho (o servidor não confia no navegador):
 | Nome existente | Nunca sobrescreve: ` (2)`, ` (3)`... até ` (99)` |
 | Gravação | Em `<nome>.part`, em blocos de 4 KB; renomeia só com o tamanho conferido. Conexão que cai, cartão cheio ou tamanho errado apagam o parcial |
 | Origem | Envio por `PUT` (outro site aberto no navegador não consegue enviar: exigiria CORS, que o aparelho não responde) e `Host` conferido (só o IP ou `cyd-ereader.local`, contra DNS rebinding) |
+| Código | Parâmetro `k` com o código da tela em toda chamada a `/api/*` (403 `codigo` sem ele). São só 4 dígitos: protege contra o vizinho curioso, não contra alguém determinado na mesma rede (por isso o servidor só existe com a tela aberta) |
+| Conexões | Uma por vez. Uma conexão que não manda nada em 2 s, ou não termina o cabeçalho em 5 s, é fechada (o navegador abre conexões de reserva que nunca usam); no corpo, 15 s sem dados |
 
-Pela linha de comando: `curl -T livro.epub "http://<ip>/api/upload?col=Contos&name=livro.epub"`.
+Pela linha de comando: `curl -T livro.epub "http://<ip>/api/upload?k=<código>&col=Contos&name=livro.epub"`.
 
-API (JSON): `GET /api/info` (versão, espaço livre, limite, coleções), `GET /api/list?col=<coleção>`
-(livros e subcoleções), `PUT /api/upload?col=<coleção>&name=<arquivo>` (201 com o nome gravado; erro com
-`{"error":"<código>"}`: `formato`, `grande_demais`, `sem_espaco`, `escrita`, `incompleto`...).
+API (JSON; todas com `k=<código>`):
+
+- `GET /api/info?k=<código>`: versão, espaço livre, limite, coleções;
+- `GET /api/list?k=<código>&col=<coleção>`: livros e subcoleções;
+- `PUT /api/upload?k=<código>&col=<coleção>&name=<arquivo>`: 201 com o nome gravado.
+
+Erros: `{"error":"<código do erro>"}`, com `codigo`, `formato`, `grande_demais`, `sem_espaco`, `escrita`, `incompleto`,
+`colecao_invalida`... Sem `col`, vale a raiz `/books`; uma `col` inválida é recusada (400), não cai na
+raiz. Numa recusa com o arquivo ainda chegando, o aparelho responde e descarta o resto por até 2 s (ou
+64 KB) antes de fechar, para o navegador conseguir ler o erro.
 
 ## 5. Limites
 
 | Item | Limite | O que acontece ao passar |
 |---|---|---|
 | Entradas por página de feed | 32 (o Gutenberg manda 25) | As excedentes são contadas e descartadas; "próxima" continua funcionando |
-| Textos de uma página | 6 KB no total | As entradas que não cabem são descartadas inteiras |
+| Textos de uma página | 6 KB no total | O resumo só usa o que sobra depois de reservar o essencial (título, autor, links) das entradas seguintes: é cortado com "…" ou fica de fora, e a entrada continua na página. Só uma página com títulos e links enormes ainda descarta entradas inteiras |
 | Título / autor / resumo | 159 / 95 / 479 bytes | Cortados com "…", sem partir caracteres |
 | Endereço de um link | 319 bytes | Link descartado (é o caso das miniaturas `data:` do Gutenberg) |
 | URL guardada (redirecionamento, catálogo) | 383 bytes | Erro "endereço longo demais" |
 | Aninhamento de XML | 64 níveis | Página recusada como inválida (as entradas já lidas ficam) |
 | Cabeçalhos HTTP de uma resposta | 16 KB | Resposta recusada |
 | Tamanho de um livro | 32 MB (padrão do download) | Download cancelado e parcial apagado |
+| Corpo de um feed ou documento OpenSearch | 1 MB | A leitura para e fica o que já foi lido |
 
 Codificação: UTF-8; ISO-8859-1 e windows-1252 são convertidos. Bytes inválidos viram `�`. UTF-16 não é
 suportado. Entidades declaradas em DTD não são expandidas.
@@ -184,13 +203,14 @@ troca de firmware (`tools/ota/serial_ota.py --port <PORTA> app rede` faz o mesmo
 | `wifi status` | Estado, IP, sinal, hora, redes salvas, tela e servidor |
 | `wifi join <ssid> [senha]` | Só para testes: conecta e salva se der certo. SSID com espaço entre aspas; a senha é o resto da linha. Nunca ecoada |
 | `wifi forget <ssid>` | Esquece a rede salva |
-| `net get <url>` | Baixa sem gravar: `NET status=... http=... bytes=... ms=... heap_antes=... big_antes=... heap_min_tls=... heap_min_global=...` |
+| `net get <url>` | Baixa sem gravar: `NET status=... http=... bytes=... ms=... heap_antes=... big_antes=... heap_min_tls=... heap_min_global=... tls_erro=... pilha_min=...` (`pilha_min`: o menor espaço livre que a pilha do laço já teve, em bytes) |
 | `opds <url> [n]` | Lê o feed e lista as n primeiras entradas (padrão 10, até 32) |
-| `recv on` / `recv off` | Servidor de envio / volta ao Leitor (reinicia) |
+| `recv on` / `recv off` | Servidor de envio (`RECV ok url=http://<ip>/?k=<código>`) / volta ao Leitor (reinicia) |
 | `hora [<epoch>]` | Mostra ou acerta a hora do sistema |
 
 Sondas de heap (comando `heap`, na Rede): `H0` no boot, `H7` com a Rede pronta (Wi-Fi ainda desligado),
-`H7c` ao conectar, `H8` antes do 1º TLS, `H9` com o servidor de envio no ar.
+`H7c` ao conectar, `H8` antes do 1º TLS, `H9` com o servidor de envio no ar. A linha `HEAP agora` também
+traz `pilha_min` (bytes livres mínimos da pilha do laço).
 
 ## 8. Para quem mexe no código
 
