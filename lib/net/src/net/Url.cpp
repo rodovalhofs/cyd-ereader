@@ -204,7 +204,9 @@ Status parseUrl(const char* url, Url& out) {
   return Status::Ok;
 }
 
-Status resolveUrl(const char* base, const char* ref, char* out, size_t cap) {
+namespace {
+
+Status resolve(const char* base, const char* ref, char* out, size_t cap, bool upgrade) {
   if (cap > 0) out[0] = '\0';
   if (!base || !ref) return Status::Corrupt;
   Parts b;
@@ -232,8 +234,17 @@ Status resolveUrl(const char* base, const char* ref, char* out, size_t cap) {
   } else if (r.hasAuth) {
     authFrom = &r;
   }
+  size_t authLen = authFrom->authLen;
+  if (upgrade && baseScheme == 2 && scheme == 1) {
+    scheme = 2;
+    // Porta padrão do https: some o ":porta" (o "]" separa a porta de um host IPv6, que tem ':' dentro).
+    const char* a = authFrom->auth;
+    size_t k = authLen;
+    while (k > 0 && isDigit(a[k - 1])) --k;
+    if (k > 0 && a[k - 1] == ':' && (a[0] != '[' || (k >= 2 && a[k - 2] == ']'))) authLen = k - 1;
+  }
   w.raw(scheme == 2 ? "https://" : "http://", scheme == 2 ? 8 : 7);
-  w.esc(authFrom->auth, authFrom->authLen);
+  w.esc(authFrom->auth, authLen);
 
   const size_t pathStart = w.pos;
   const Parts* queryFrom = &r;
@@ -260,6 +271,16 @@ Status resolveUrl(const char* base, const char* ref, char* out, size_t cap) {
     w.esc(queryFrom->query, queryFrom->queryLen);
   }
   return w.finish();
+}
+
+}  // namespace
+
+Status resolveUrl(const char* base, const char* ref, char* out, size_t cap) {
+  return resolve(base, ref, out, cap, false);
+}
+
+Status resolveLink(const char* base, const char* ref, char* out, size_t cap) {
+  return resolve(base, ref, out, cap, true);
 }
 
 Status encodeQueryComponent(const char* text, char* out, size_t cap) {

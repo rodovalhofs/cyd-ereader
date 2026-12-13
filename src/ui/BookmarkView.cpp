@@ -25,6 +25,10 @@ constexpr Rect kFooter[kBtnCount] = {
     {122, kFootY, 70, kFooterH - 4},
     {196, kFootY, 40, kFooterH - 4},
 };
+// Modo apagar: só a coluna do "x" apaga; depois de cada remoção a lista sobe, e um 2º toque logo em seguida
+// (toque duplo, repique) cairia no marcador seguinte — fica ignorado por kRemoveSettleMs.
+constexpr int16_t kDeleteX = 196;
+constexpr uint32_t kRemoveSettleMs = 300;
 
 }  // namespace
 
@@ -93,7 +97,7 @@ void BookmarkView::draw() {
     g.setTextColor(p.muted, fill);
     drawClipped(g, meta, 12, y + 2 + lh - 3, textW);
     if (deleting_) {  // "x" à direita: o toque apaga
-      useUiFont(g, p.accent, fill);
+      useUiFont(g, accentText(), fill);
       g.setTextDatum(lgfx::textdatum_t::middle_center);
       g.drawString("x", 218, y + kRowH / 2);
       g.setTextDatum(lgfx::textdatum_t::top_left);
@@ -101,11 +105,13 @@ void BookmarkView::draw() {
   }
   g.fillRect(0, kScreenH - kFooterH, kScreenW, kFooterH, p.panel);
   g.drawFastHLine(0, kScreenH - kFooterH, kScreenW, p.panelBorder);
-  drawButtonOn(g, kFooter[kBtnPrev], str::kPrevPage, p.panel, page_ > 0);
-  drawButtonOn(g, kFooter[kBtnBack], str::kBack, p.panel);
+  static const char* const kWords[3] = {str::kBack, str::kBookmarksDelete, str::kBookmarksDone};
+  const bool small = groupNeedsSmallFont(g, kFooter[kBtnBack], kWords, 3);  // uma fonte só no rodapé
+  drawButtonOn(g, kFooter[kBtnPrev], str::kPrevPage, p.panel, page_ > 0, false, small);
+  drawButtonOn(g, kFooter[kBtnBack], str::kBack, p.panel, true, false, small);
   drawButtonOn(g, kFooter[kBtnDelete], deleting_ ? str::kBookmarksDone : str::kBookmarksDelete, p.panel,
-               deleting_ || list_->count > 0, deleting_);
-  drawButtonOn(g, kFooter[kBtnNext], str::kNextPage, p.panel, page_ + 1 < pageCount());
+               deleting_ || list_->count > 0, deleting_, small);
+  drawButtonOn(g, kFooter[kBtnNext], str::kNextPage, p.panel, page_ + 1 < pageCount(), false, small);
   useUiFont(g);
 }
 
@@ -129,6 +135,7 @@ int BookmarkView::onTap(int16_t x, int16_t y) {
   const int i = int(page_) * kRows + (y - kHeaderH) / kRowH;
   if (i >= list_->count) return kNone;
   if (!deleting_) return i;
+  if (x < kDeleteX || uint32_t(millis() - removedMs_) < kRemoveSettleMs) return kNone;
   list_->removeAt(uint8_t(i));
   if (store::saveBookmarks(ctx_.sd, id_, *list_) != Status::Ok) {
     // Não gravou: volta ao que está no cartão (a tela não mostra uma lista que não existe).
@@ -138,6 +145,7 @@ int BookmarkView::onTap(int16_t x, int16_t y) {
   if (page_ >= pageCount()) page_ = uint16_t(pageCount() - 1);
   if (list_->count == 0) deleting_ = false;
   draw();
+  removedMs_ = millis();
   return kNone;
 }
 

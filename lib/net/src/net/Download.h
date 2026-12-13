@@ -26,7 +26,10 @@ using ProgressFn = bool (*)(uint32_t done, uint32_t total, void* ctx);
 struct DownloadOptions {
   uint32_t maxBytes = 32u * 1024u * 1024u;  // teto do arquivo
   uint32_t freeBytes = 0;                   // espaço livre no cartão; 0 = desconhecido (não confere)
-  bool requireZip = true;                   // EPUB: começa com "PK\3\4"; HTML (portal cativo) é recusado
+  uint32_t reserveBytes = 256u * 1024u;     // folga deixada no cartão (a mesma do envio, recv::UploadLimits)
+  // EPUB: começa com "PK\3\4"; HTML (portal cativo) é recusado. Sem Content-Length nem chunked (corpo até o
+  // fechamento, que uma queda também produz), o fim precisa ser o registro final do ZIP ("PK\5\6").
+  bool requireZip = true;
   uint32_t progressStep = 8192;             // chama onProgress a cada N bytes (e no fim)
   ProgressFn onProgress = nullptr;
   void* ctx = nullptr;
@@ -58,7 +61,13 @@ class DownloadSink : public HttpBodySink {
   // NoMemory (TooLarge, NoSpace), IoError (WriteFailed, Exists, caminho longo), Empty (Cancelled).
 
  private:
+  // shortcut: comentário de ZIP > 42 B não cabe na cauda e o EPUB sem Content-Length é recusado; aumente kTail
+  // se aparecer um servidor assim.
+  static constexpr size_t kTail = 64;
+
   Status failWith(Status st, NetError e);
+  bool zipEnds() const;
+  bool fits(uint32_t bytes) const;
 
   store::FileSystem& fs_;
   DownloadOptions opts_;
@@ -69,11 +78,13 @@ class DownloadSink : public HttpBodySink {
   bool opened_ = false;
   bool committed_ = false;
   bool hasLength_ = false;
+  bool untilClose_ = false;  // sem Content-Length nem chunked
   NetError error_ = NetError::None;
   uint32_t total_ = 0;
   uint32_t written_ = 0;
   uint32_t nextProgress_ = 0;
   uint8_t magic_[4] = {0};
+  uint8_t tail_[kTail] = {0};  // últimos bytes gravados (registro final do ZIP)
 };
 
 }  // namespace cyd::net

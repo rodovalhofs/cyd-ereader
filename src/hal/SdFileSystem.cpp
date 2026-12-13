@@ -101,10 +101,11 @@ bool SdFileSystem::begin(uint8_t maxFiles) {
     g_vspi.begin(board::kSdSck, board::kSdMiso, board::kSdMosi, board::kSdCs);
     g_spiStarted = true;
   }
-  // 5 arquivos abertos ao mesmo tempo (fase 2c): a tarefa do EPUB (livro + .tmp do capítulo) enquanto a leitura
-  // tem o capítulo aberto e grava o progresso (troca segura), com folga para o "put" do console.
-  // O FatFs aloca de uma vez, na montagem, ~28 KB (FATFS + 5 FIL, cada um com cache de setor de 4 KB:
-  // CONFIG_FATFS_SECTOR_4096 + PER_FILE_CACHE no SDK do Arduino). Sem cuidado esse bloco sai do maior bloco
+  // 6 arquivos abertos ao mesmo tempo (fase 2c): a tarefa do EPUB (livro + .tmp do capítulo) enquanto a leitura
+  // tem o capítulo aberto e grava o progresso (troca segura), com folga para o "put" do console, e o WAV de
+  // ligar que a tarefa do som lê do cartão durante a abertura.
+  // O FatFs aloca de uma vez, na montagem, FATFS + 6 FIL, cada um com cache de setor de 4 KB (~28 KB medidos
+  // com 5; CONFIG_FATFS_SECTOR_4096 + PER_FILE_CACHE no SDK do Arduino). Sem cuidado esse bloco sai do maior bloco
   // livre (110 -> 82 KB medidos no boot). Se houver outro bloco que comporte a montagem com folga, o maior
   // fica segurado durante o SD.begin e a montagem vai para o outro; se não houver, monta como sempre.
   constexpr size_t kOtherMin = 48 * 1024;
@@ -148,7 +149,7 @@ uint64_t SdFileSystem::usedBytes() const { return mounted_ ? SD.usedBytes() : 0;
 std::unique_ptr<store::File> SdFileSystem::open(const char* path, store::OpenMode mode) {
   if (!mounted_ || !path || path[0] != '/') return nullptr;
   if (mode == store::OpenMode::Read) {
-    if (!SD.exists(path)) return nullptr;  // evita o log de erro do VFS para arquivo ausente
+    // Sem SD.exists antes: no core 3.3.12 o open de arquivo ausente só falha, sem log (o exists custava outro open).
     fs::File f = SD.open(path, FILE_READ);
     if (!f) return nullptr;
     if (f.isDirectory()) {
@@ -166,14 +167,21 @@ std::unique_ptr<store::File> SdFileSystem::open(const char* path, store::OpenMod
 
 Status SdFileSystem::list(const char* dir, bool (*onEntry)(const store::DirEntry&, void* ctx), void* ctx) {
   if (!mounted_) return Status::IoError;
-  if (!SD.exists(dir)) return Status::NotFound;
   fs::File d = SD.open(dir, FILE_READ);
-  if (!d) return Status::IoError;
+  if (!d) return Status::NotFound;  // ausente (o SD.exists de antes dava o mesmo, com outro open)
   if (!d.isDirectory()) {
     d.close();
     return Status::NotFound;
   }
   for (;;) {
+    if (!listSizes_) {
+      bool isDir = false;
+      const String full = d.getNextFileName(&isDir);  // só o readdir (o FAT sempre dá arquivo ou pasta)
+      if (full.isEmpty()) break;
+      const store::DirEntry de{full.c_str() + full.lastIndexOf('/') + 1, isDir, 0};
+      if (!onEntry(de, ctx)) break;
+      continue;
+    }
     fs::File e = d.openNextFile();
     if (!e) break;
     const char* full = e.name();
@@ -217,10 +225,11 @@ bool SdFileSystem::rename(const char* from, const char* to) {
 }
 
 bool SdFileSystem::remove(const char* path) {
-  if (!mounted_ || !path || !SD.exists(path)) return false;
+  if (!mounted_ || !path) return false;
   fs::File f = SD.open(path, FILE_READ);
-  const bool isDir = f && f.isDirectory();
-  if (f) f.close();
+  if (!f) return false;  // ausente
+  const bool isDir = f.isDirectory();
+  f.close();
   return isDir ? SD.rmdir(path) : SD.remove(path);
 }
 

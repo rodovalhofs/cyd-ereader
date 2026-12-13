@@ -13,6 +13,9 @@ class ProgressSaver {  // RF-08: grava <= 3 s depois da virada (prazo 2,5 s + ~0
   Position pending() const { return pos_; }
   uint16_t pendingPermille() const { return permille_; }
   void markSaved() { dirty_ = false; }
+  // A gravação falhou: a posição continua pendente (o flush ao fechar tenta de novo) e o prazo recomeça,
+  // para um cartão com defeito não ser tentado a cada volta do laço.
+  void retryLater(uint32_t nowMs) { shownAtMs_ = nowMs; }
   bool dirty() const { return dirty_; }  // há posição não gravada (para flush imediato antes de dormir)
 
  private:

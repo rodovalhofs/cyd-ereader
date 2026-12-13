@@ -35,8 +35,9 @@ class NetMode {
   NetMode(ui::UiContext& ctx, const char* version);
   ~NetMode();
 
-  // Aloca as estruturas, liga o Wi-Fi e começa a busca. false = sem memória ou Wi-Fi (mensagem já na tela).
-  bool begin(netmode::Target t);
+  // Aloca as estruturas, liga o Wi-Fi e começa a busca. nullptr = ok; senão o motivo (str::kNetNoMemory ou
+  // str::kNetWifiFail), sem desenhar: o NetApp mostra a mensagem e apaga o NetMode.
+  const char* begin(netmode::Target t);
   void tick(uint32_t nowMs);
   void onTap(int16_t x, int16_t y);
   void draw();  // vista atual inteira (também na captura "shot")
@@ -108,7 +109,7 @@ class NetMode {
   void drawError();
   void drawSearch(bool full);
   void drawReceive();
-  void drawBusy(const char* title, const char* label, bool cancel);
+  void drawBusy(const char* title, const char* label, bool cancel, uint8_t maxLines = 3);
   void drawProgress(uint32_t done, uint32_t total);
   void header(const char* title);
 
@@ -166,6 +167,12 @@ class NetMode {
   net::NetTransport* transport_ = nullptr;
   net::RecvServer* server_ = nullptr;
   uint8_t* buf_ = nullptr;  // pedido e leituras (kBuf)
+  bool pageDirty_ = false;  // um fetch começou a trocar o page_ (200) e não terminou: recarregar o topo
+  bool lost_ = false;       // o Wi-Fi caiu e a sessão busca a rede de novo (kNetLost na tela)
+  uint32_t forgetMs_ = 0;   // última rede esquecida: toques logo depois são ignorados (a lista sobe)
+  // Modelo de busca do último documento OpenSearch lido (por URL): a 2ª busca não baixa o OSD de novo.
+  char osdUrl_[net::kMaxUrl] = {0};
+  char osdTmpl_[net::kMaxUrl] = {0};
   char* url_ = nullptr;     // URL de trabalho (net::kMaxUrl): a do fetch em andamento (fica com a final)
   char* target_ = nullptr;  // URL pedida (net::kMaxUrl): "Tentar de novo"
   // 4 x net::kMaxUrl para montar URLs (próxima página, busca): fora da pilha do laço (8 KB, e o handshake

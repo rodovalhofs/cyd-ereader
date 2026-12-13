@@ -218,7 +218,7 @@ const PT = {
   "guide.menuAlt": "O menu de leitura: uma linha de título com o percentual e o capítulo, a barra de brilho, os botões A−, 15 px, A+ e Tema, depois Marcar e Marcadores, Sumário e Biblioteca, Ajustes, Dormir e Desligar",
   "guide.menuCap": "Redesenhado a partir da tela do firmware 0.6.0.",
   "guide.libTitle": "Na biblioteca",
-  "guide.lib": "Toque num livro para abrir e numa pasta para entrar. <span class=\"cyd-btn\" translate=\"no\" lang=\"pt-BR\">Subir</span> volta um nível; <span class=\"cyd-btn\" translate=\"no\" lang=\"pt-BR\">&lt;</span> e <span class=\"cyd-btn\" translate=\"no\" lang=\"pt-BR\">&gt;</span> mudam a página da lista; <span class=\"cyd-btn\" translate=\"no\" lang=\"pt-BR\">Menu</span> tem Ordem, Catálogos, Receber livros por Wi-Fi, Configurações, Dormir, Desligar, Diagnóstico e Fechar. EPUBs já abertos mostram título, autor e capa.",
+  "guide.lib": "Toque num livro para abrir e numa pasta para entrar. <span class=\"cyd-btn\" translate=\"no\" lang=\"pt-BR\">Subir</span> volta um nível; <span class=\"cyd-btn\" translate=\"no\" lang=\"pt-BR\">&lt;</span> e <span class=\"cyd-btn\" translate=\"no\" lang=\"pt-BR\">&gt;</span> mudam a página da lista; <span class=\"cyd-btn\" translate=\"no\" lang=\"pt-BR\">Menu</span> tem Ordem, Catálogos, Receber livros por Wi-Fi, Ajustes, Dormir, Desligar, Diagnóstico e Fechar. EPUBs já abertos mostram título, autor e capa.",
   "guide.libAlt": "A raiz da biblioteca: Continuar lendo no alto, com o último livro lido, acima das coleções; Subir, anterior, próximo e Menu embaixo",
   "guide.setTitle": "Nos ajustes",
   "guide.lookTitle": "Cores e temas",

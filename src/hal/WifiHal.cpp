@@ -175,7 +175,8 @@ bool WifiHal::loadSaved(netmode::Credentials& out) {
   bool ok = false;
   if (n > 0 && n <= sizeof blob && p.getBytes(kNvsKey, blob, n) == n) ok = out.decode(blob, n);
   p.end();
-  memset(blob, 0, sizeof blob);
+  volatile uint8_t* v = blob;  // um memset antes do fim do escopo pode ser eliminado pelo compilador
+  for (size_t i = 0; i < sizeof blob; ++i) v[i] = 0;
   return ok;
 }
 

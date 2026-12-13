@@ -17,6 +17,7 @@ constexpr size_t kThemeTxtMax = 2048;
 constexpr const char* kExt[] = {"", ".bmp", ".jpg"};  // índice = ImageFormat
 
 theme::ThemeSpec s_active = theme::builtin(0);
+uint16_t s_accentText = theme::legibleOn(s_active.pal.accent, s_active.pal);
 theme::ThemeSpec s_saved;  // tema real durante a prévia
 bool s_previewing = false;
 store::FileSystem* s_fs = nullptr;
@@ -89,9 +90,16 @@ void applyCardTxt(store::FileSystem* fs, theme::ThemeSpec& t) {
   }
 }
 
+// Toda troca do tema ativo passa por aqui (a cor de texto do destaque acompanha).
+void setActive(const theme::ThemeSpec& t) {
+  s_active = t;
+  s_accentText = theme::legibleOn(t.pal.accent, t.pal);
+}
+
 }  // namespace
 
 const theme::ThemeSpec& activeTheme() { return s_active; }
+uint16_t accentText() { return s_accentText; }
 
 theme::ThemeSpec cardTheme(size_t i) {
   theme::ThemeSpec t = theme::builtin(i);
@@ -121,22 +129,23 @@ void loadTheme(store::FileSystem* fs, const char* id) {
   if (s_previewing) endPreview();
   releaseThemeResources();
   s_fs = fs;
-  s_active = theme::builtinOrDefault(id);
+  theme::ThemeSpec t = theme::builtinOrDefault(id);
   for (auto& f : s_fmt) f = ImageFormat::None;
+  applyCardTxt(fs, t);  // sem cartão (fs nulo): só o embutido
+  setActive(t);
   if (!fs) return;
-  applyCardTxt(fs, s_active);
   for (size_t i = 0; i < theme::kSlotCount; ++i) s_fmt[i] = probeImage(ImageSlot(i));
 }
 
 void beginPreview(const theme::ThemeSpec& t) {
   if (!s_previewing) s_saved = s_active;
   s_previewing = true;
-  s_active = t;
+  setActive(t);
 }
 
 void endPreview() {
   if (!s_previewing) return;
-  s_active = s_saved;
+  setActive(s_saved);
   s_previewing = false;
 }
 

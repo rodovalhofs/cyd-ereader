@@ -65,6 +65,13 @@ constexpr Rect kBtnLibrary{124, kRow4, 108, 40};
 constexpr Rect kBtnSettings{8, kRow5, 69, 40};      // Ajustes | Dormir | Desligar
 constexpr Rect kBtnSleep{85, kRow5, 70, 40};
 constexpr Rect kBtnPowerOff{163, kRow5, 69, 40};
+// O menu abre sob o dedo: um toque duplo (ou repique) no terço central cairia no botão recém-desenhado.
+constexpr uint32_t kMenuSettleMs = 300;
+// Botões lado a lado com uma fonte só ("Marcadores" e "Desligar" não cabem na normal em alguns temas).
+bool markRowSmall(lgfx::LovyanGFX& g) {
+  static const char* const k[3] = {str::kMenuMark, str::kMenuUnmark, str::kMenuBookmarks};
+  return groupNeedsSmallFont(g, kBtnMark, k, 3);
+}
 constexpr uint32_t kCatalogDelayMs = 1000;  // o livro entra no catálogo (Recentes) com a página parada por 1 s
 
 const char* colorsName(store::ReadingColors c) {
@@ -756,6 +763,7 @@ Status ReaderScreen::benchTurn(bool forward, TurnTimes& out) {
 
 Nav ReaderScreen::onTap(int16_t x, int16_t y, uint32_t tapMs) {
   if (!session_) return Nav::Library;
+  if (menuOpen_ && uint32_t(tapMs - menuOpenedMs_) < kMenuSettleMs) return Nav::None;
   const bool inMenu = tocOpen_ || marksOpen_ || menuOpen_;
   if (inMenu && ctx_.feedback) ctx_.feedback->cue(feedback::Cue::Tap);  // na página, quem avisa é a virada
   if (tocOpen_) {
@@ -780,6 +788,7 @@ Nav ReaderScreen::onTap(int16_t x, int16_t y, uint32_t tapMs) {
   if (zone == reader::TapZone::Menu) {
     if (ctx_.feedback) ctx_.feedback->cue(feedback::Cue::Tap);
     menuOpen_ = true;
+    menuOpenedMs_ = tapMs;
     buildMenuHeader();
     menuMarked_ = pageMarked();
     drawMenu();
@@ -947,8 +956,9 @@ void ReaderScreen::drawMenuTitle() {
 }
 
 void ReaderScreen::drawMenuMark() {
-  drawButtonOn(ctx_.display.gfx(), kBtnMark, menuMarked_ ? str::kMenuUnmark : str::kMenuMark, pal().panel, true,
-               menuMarked_);
+  auto& g = ctx_.display.gfx();
+  drawButtonOn(g, kBtnMark, menuMarked_ ? str::kMenuUnmark : str::kMenuMark, pal().panel, true, menuMarked_,
+               markRowSmall(g));
 }
 
 void ReaderScreen::drawMenu() {
@@ -959,12 +969,14 @@ void ReaderScreen::drawMenu() {
   drawMenuBright();
   drawMenuSize();
   drawMenuMark();
-  drawButtonOn(g, kBtnBookmarks, str::kMenuBookmarks, p.panel);
+  drawButtonOn(g, kBtnBookmarks, str::kMenuBookmarks, p.panel, true, false, markRowSmall(g));
   drawButtonOn(g, kBtnToc, str::kMenuToc, p.panel, kind_ == Kind::Epub);
   drawButtonOn(g, kBtnLibrary, str::kMenuLibraryShort, p.panel);
-  drawButtonOn(g, kBtnSettings, str::kMenuSettings, p.panel);
-  drawButtonOn(g, kBtnSleep, str::kMenuSleep, p.panel);
-  drawButtonOn(g, kBtnPowerOff, str::kMenuPowerOff, p.panel);
+  static const char* const kRow5Labels[3] = {str::kMenuSettings, str::kMenuSleep, str::kMenuPowerOff};
+  const bool small = groupNeedsSmallFont(g, kBtnSettings, kRow5Labels, 3);
+  drawButtonOn(g, kBtnSettings, kRow5Labels[0], p.panel, true, false, small);
+  drawButtonOn(g, kBtnSleep, kRow5Labels[1], p.panel, true, false, small);
+  drawButtonOn(g, kBtnPowerOff, kRow5Labels[2], p.panel, true, false, small);
   useUiFont(g);
 }
 
@@ -1071,7 +1083,7 @@ void ReaderScreen::saveProgressNow() {
     saver_.markSaved();
   } else {
     log_w("progresso nao gravado");
-    saver_.markSaved();  // não insiste a cada laço; a próxima virada tenta de novo
+    saver_.retryLater(millis());  // continua pendente (fechar/dormir tenta de novo), sem insistir a cada laço
   }
 }
 
@@ -1199,8 +1211,29 @@ void ReaderScreen::pageSnippet(char* out, size_t cap) {
   }
   if (!session_ || !src_) return;
   const layout::Page& pg = session_->page();
-  if (src_->seek(pg.start) != Status::Ok) return;
   size_t n = 0;
+  // Página que começa no meio de uma palavra (hífen no fim da anterior): "…" antes do trecho. O item logo
+  // antes do início vem de uma passada desde o começo do bloco (limitada: bloco enorme fica sem a marca).
+  const flow::Offset block = src_->blockStartAtOrBefore(pg.start);
+  if (src_->lastError() == Status::Ok && block < pg.start && src_->seek(block) == Status::Ok) {
+    char32_t before = U' ';
+    bool reached = false;
+    for (uint16_t guard = 0; guard < 4096; ++guard) {
+      const flow::Item it = src_->next();
+      if (it.kind == flow::ItemKind::End) break;
+      if (it.offset >= pg.start) {
+        reached = true;
+        break;
+      }
+      before = it.kind == flow::ItemKind::Char ? it.cp : U' ';
+    }
+    const bool midWord = before > U' ' && before != 0x00A0 && before != 0x2028 && before != 0x2029;
+    if (reached && midWord && cap > 4) n = strlcpy(out, str::kMoreLabel, cap);  // "…"
+  }
+  if (src_->seek(pg.start) != Status::Ok) {
+    out[0] = '\0';
+    return;
+  }
   bool space = true;
   for (uint16_t guard = 0; guard < 400 && n + 1 < cap; ++guard) {
     const flow::Item it = src_->next();

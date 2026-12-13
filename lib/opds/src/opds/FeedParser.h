@@ -45,6 +45,7 @@ class FeedParser : private detail::XmlHandler {
   void startElementEnd(bool selfClosing) override;
   void endElement(const char* local) override;
   void text(const char* data, size_t n) override;
+  void entityText(const char* utf8, size_t n) override;
 
   void applyCharset(const char* name);
   void beginEntry();
@@ -64,6 +65,7 @@ class FeedParser : private detail::XmlHandler {
   Status result_ = Status::Ok;
   Charset charset_ = Charset::Utf8;
   bool charsetFromHttp_ = false;
+  bool entityUtf8_ = false;  // bytes vindos de uma entidade: já são UTF-8, mesmo num documento Latin-1
   bool badCharset_ = false;
   bool notOpds_ = false;
 

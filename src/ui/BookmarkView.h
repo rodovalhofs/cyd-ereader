@@ -1,7 +1,7 @@
 // Tela "Marcadores" (fase 5, issue #21): lista paginada dos marcadores do livro aberto — trecho do começo da
 // página e "percentual · capítulo". Tocar num marcador abre a página; "Apagar" liga o modo de apagar (cada toque
-// numa linha remove aquele marcador e grava) até "Pronto". A lista (store::BookmarkList, ~3,7 KB) fica no heap
-// só enquanto a tela está aberta.
+// no "x" de uma linha remove aquele marcador e grava) até "Pronto". A lista (store::BookmarkList, ~3,7 KB) fica
+// no heap só enquanto a tela está aberta.
 #pragma once
 #include <stdint.h>
 
@@ -39,6 +39,7 @@ class BookmarkView {
   store::BookId id_ = 0;
   uint16_t page_ = 0;
   bool deleting_ = false;
+  uint32_t removedMs_ = 0;  // última remoção (millis): trava o toque seguinte por um instante
 };
 
 }  // namespace cyd::ui

@@ -65,7 +65,6 @@ void Session::startConnect(const char* ssid, const char* pass, bool fromUser) {
 bool Session::nextCandidate() {
   if (candNext_ >= candCount_) return false;
   const SavedNetwork& c = cand_[candNext_++];
-  secure_ = c.pass[0] != '\0';
   startConnect(c.ssid, c.pass, false);
   return true;
 }
@@ -90,9 +89,10 @@ void Session::choose(const ScanItem& item, const Credentials& saved) {
   if (phase_ != Phase::Choosing) return;
   wipe(cand_, sizeof cand_);
   candCount_ = candNext_ = 0;
-  secure_ = item.secure;
   const int k = saved.find(item.ssid);
-  if (k >= 0) {
+  // A senha salva acabou de ser recusada nesta rede (mudou no roteador): pede a nova em vez de repetir a velha.
+  const bool rejected = fail_ == ConnectFail::WrongPassword && std::strcmp(failedSsid_, item.ssid) == 0;
+  if (k >= 0 && !rejected) {
     startConnect(item.ssid, saved.at(uint8_t(k)).pass, false);
   } else if (!item.secure) {
     startConnect(item.ssid, "", true);
@@ -105,7 +105,6 @@ void Session::choose(const ScanItem& item, const Credentials& saved) {
 void Session::join(const char* ssid, const char* pass) {
   wipe(cand_, sizeof cand_);
   candCount_ = candNext_ = 0;
-  secure_ = pass && *pass;
   fail_ = ConnectFail::None;
   startConnect(ssid, pass, true);
 }

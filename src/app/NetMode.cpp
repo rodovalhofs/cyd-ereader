@@ -1,6 +1,9 @@
 #include "app/NetMode.h"
 
 #include <Arduino.h>
+#include <esp_random.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -17,6 +20,7 @@
 #include "opds/OpenSearch.h"
 #include "qr/QrCode.h"
 #include "recv/Routes.h"
+#include "recv/Upload.h"
 #include "ui/KeyboardView.h"
 #include "ui/Strings.h"
 #include "ui/UiFont.h"
@@ -40,6 +44,9 @@ constexpr const char* kAcceptFeed =
 constexpr const char* kAcceptBook = "application/epub+zip, text/plain;q=0.9, */*;q=0.5";
 constexpr const char* kAcceptOsd = "application/opensearchdescription+xml, application/xml;q=0.9, */*;q=0.5";
 constexpr size_t kSearchMax = 64;
+// Teto do corpo do feed e do OSD: a página só guarda 32 entradas e 6 KB de textos; um servidor que manda
+// megabytes (ou não para) prenderia a tela. Passou do teto: fica o que já foi lido.
+constexpr uint32_t kMaxFeedBody = 1024u * 1024u;
 
 // Teclado: campo de texto e botão "Mostrar" acima dele (y < kbd::kTop).
 constexpr Rect kField{4, 40, 232, 36};
@@ -50,7 +57,8 @@ constexpr Rect kHubCatalogs{8, 112, 224, 40};
 constexpr Rect kHubReceive{8, 156, 224, 40};
 constexpr Rect kHubChange{8, 200, 224, 40};
 
-// Receber: QR (versão 2, 25 módulos + 2 de margem de cada lado, 4 px por módulo = 116 px).
+// Receber: QR (versão 2-L, 25 módulos + 2 de margem de cada lado, 4 px por módulo = 116 px). O endereço com o
+// código ("http://255.255.255.255/?k=1234", 30 B) cabe nos 32 B da 2-L; na M iria à versão 3 e invadiria o status.
 constexpr int16_t kQrTop = 98;
 constexpr int16_t kQrScale = 4;
 constexpr int16_t kRecvStatusY = 218;
@@ -188,6 +196,30 @@ const char* failName(netmode::ConnectFail f) {
   return "?";
 }
 
+// Motivo de um envio que falhou, em português (o código da API fica no log e na resposta JSON).
+const char* recvErrorText(recv::UploadError e) {
+  using recv::UploadError;
+  switch (e) {
+    case UploadError::None:
+    case UploadError::NoLength: return str::kRecvErrRequest;
+    case UploadError::Empty: return str::kRecvErrEmpty;
+    case UploadError::BadName:
+    case UploadError::PathTooLong: return str::kRecvErrName;
+    case UploadError::BadExtension: return str::kRecvErrFormat;
+    case UploadError::BadCollection: return str::kRecvErrCollection;
+    case UploadError::NameTaken: return str::kRecvErrNameTaken;
+    case UploadError::TooLarge: return str::kRecvErrTooLarge;
+    case UploadError::NoSpace: return str::kRecvErrCardFull;
+    case UploadError::Mkdir:
+    case UploadError::Open:
+    case UploadError::Write:
+    case UploadError::Rename: return str::kRecvErrCard;
+    case UploadError::Incomplete: return str::kRecvErrIncomplete;
+    case UploadError::Busy: return str::kRecvErrBusy;
+  }
+  return str::kRecvErrRequest;
+}
+
 // Corpo descartado, só contado (console "net get").
 class CountSink : public net::HttpBodySink {
  public:
@@ -252,7 +284,7 @@ NetMode::~NetMode() {
   free(scratch_);
 }
 
-bool NetMode::begin(netmode::Target t) {
+const char* NetMode::begin(netmode::Target t) {
   cats_ = new (std::nothrow) catalog::CatalogList();
   page_ = new (std::nothrow) opds::Page();
   parser_ = page_ ? new (std::nothrow) opds::FeedParser(*page_) : nullptr;
@@ -265,23 +297,21 @@ bool NetMode::begin(netmode::Target t) {
   scratch_ = static_cast<char*>(malloc(4 * net::kMaxUrl));
   if (!cats_ || !page_ || !parser_ || !http_ || !stack_ || !transport_ || !buf_ || !url_ || !target_ || !scratch_) {
     log_e("rede: sem memoria para as estruturas");
-    err_ = netmode::ErrorKind::None;
-    view_ = View::Status;
-    drawBusy(str::kNetTitle, str::kNetNoMemory, false);
-    return false;
+    return str::kNetNoMemory;
   }
   url_[0] = '\0';
   stack_->clear();
+  // Envio ou download cortado por queda de energia deixa o .part no cartão (nada transfere ainda).
+  const uint32_t t0 = millis();
+  const uint16_t stale = recv::removeStaleParts(ctx_.sd);
+  log_i("rede: %u .part esquecidos apagados em %lu ms", unsigned(stale), (unsigned long)(millis() - t0));
   hal::WifiHal::loadSaved(creds_);
-  if (!wifi_.start()) {
-    drawBusy(str::kNetTitle, str::kNetWifiFail, false);
-    return false;
-  }
+  if (!wifi_.start()) return str::kNetWifiFail;
   transport_->setAbort(&NetMode::cancelCheck, this);
   session_.enter(t);
   view_ = View::Status;
   draw();
-  return true;
+  return nullptr;
 }
 
 void NetMode::shutdown() {
@@ -332,6 +362,7 @@ void NetMode::pollScan() {
     return;
   }
   session_.scanDone(scan_, scanN_, creds_);
+  lost_ = false;
   listPage_ = 0;
   if (session_.phase() == netmode::Phase::Connecting) {
     connectNow();
@@ -389,6 +420,7 @@ void NetMode::pollLink() {
   } else if (ph == netmode::Phase::Online && link == hal::WifiLink::Failed) {
     if (server_) server_->end();
     session_.lost();
+    lost_ = true;
     scanRunning_ = false;
     view_ = View::Status;
     draw();
@@ -402,7 +434,7 @@ void NetMode::onOnline() {
   switch (session_.target()) {
     case netmode::Target::Receive: enterReceive(); return;
     case netmode::Target::Catalogs:
-      if (!stack_->empty() && page_->count) {  // reconectou no meio da navegação: a página continua
+      if (!stack_->empty() && page_->count && !pageDirty_) {  // reconectou no meio da navegação: a página continua
         view_ = View::Feed;
         draw();
         return;
@@ -504,14 +536,14 @@ void NetMode::draw() {
   }
 }
 
-void NetMode::drawBusy(const char* title, const char* label, bool cancel) {
+void NetMode::drawBusy(const char* title, const char* label, bool cancel, uint8_t maxLines) {
   auto& g = ctx_.display.gfx();
   ui::drawHeader(g, title);
   ui::drawBackdrop(g, Rect{0, kHeaderH, kScreenW, int16_t(kScreenH - kHeaderH - kFooterH)});
   const Rect card{12, 80, 216, 120};
   ui::drawCard(g, card);
   ui::useUiFont(g, ui::pal().fg, ui::pal().panel);
-  wrapLines(g, label, card.x + 10, card.y + 14, card.w - 20, 3, int16_t(ui::uiLineHeight() + 2));
+  wrapLines(g, label, card.x + 10, card.y + 14, card.w - 20, maxLines, int16_t(ui::uiLineHeight() + 2));
   footerBar(g);
   if (cancel) {
     Rect b[1];
@@ -551,7 +583,7 @@ void NetMode::drawStatus() {
   char line[96];
   const char* label = str::kNetPreparing;
   switch (session_.phase()) {
-    case netmode::Phase::Scanning: label = str::kNetScanning; break;
+    case netmode::Phase::Scanning: label = lost_ ? str::kNetLost : str::kNetScanning; break;
     case netmode::Phase::Connecting:
       snprintf(line, sizeof line, str::kNetConnectingFmt, session_.ssid());
       label = line;
@@ -583,7 +615,7 @@ void NetMode::drawNetworks() {
     }
     snprintf(msg, sizeof msg, fmt, session_.failedSsid());
     ui::drawCard(g, rowRect(0));
-    ui::useUiFont(g, p.accent, p.panel);
+    ui::useUiFont(g, ui::accentText(), p.panel);
     g.setFont(ui::uiFontSmall());
     wrapLines(g, msg, 10, kHeaderH + 4, 220, 2, 16);
   }
@@ -819,7 +851,7 @@ void NetMode::drawDetails() {
   } else {
     strlcpy(line, str::kCatNoDownload, sizeof line);
   }
-  g.setTextColor(p.accent, p.panel);
+  g.setTextColor(ui::accentText(), p.panel);
   y = wrapLines(g, line, 12, y + 4, 216, 2, 16);
   g.drawFastHLine(12, y + 3, 216, p.panelBorder);
   if (!e.summary.empty()) {
@@ -886,22 +918,26 @@ void NetMode::drawReceive() {
   g.fillRect(0, kHeaderH, kScreenW, kScreenH - kHeaderH - kFooterH, p.bg);
   ui::useUiFont(g, p.muted, p.bg);
   g.setFont(ui::uiFontSmall());
-  g.drawString(str::kRecvHint, 8, 40);
+  g.drawString(str::kRecvHintShort, 8, 40);
   char url[40];
   snprintf(url, sizeof url, "http://%s/", ip_);
-  ui::useUiFont(g, p.accent, p.bg);
+  ui::useUiFont(g, ui::accentText(), p.bg);
   g.setTextDatum(lgfx::textdatum_t::top_center);
+  // Código de acesso no endereço e no QR: sem ele o servidor recusa as rotas /api/*.
+  strlcat(url, "?k=", sizeof url);
+  strlcat(url, server_ ? server_->key() : "", sizeof url);
+  if (g.textWidth(url) > kScreenW - 8) g.setFont(ui::uiFontSmall());  // IP longo: na fonte grande não cabe
   g.drawString(url, kScreenW / 2, 56);
   g.setFont(ui::uiFontSmall());
   g.setTextColor(p.fg, p.bg);
   char mdns[40];
-  snprintf(mdns, sizeof mdns, "http://%s.local/", recv::kMdnsHost);
+  snprintf(mdns, sizeof mdns, "http://%s.local/?k=%s", recv::kMdnsHost, server_ ? server_->key() : "");
   g.drawString(mdns, kScreenW / 2, 78);
   g.setTextDatum(lgfx::textdatum_t::top_left);
   // QR do endereço por IP (o .local não resolve em todo celular). Módulos escuros sobre fundo branco sempre:
   // leitores de QR esperam o contraste padrão, qualquer que seja o tema.
   qr::QrCode code;
-  if (code.encodeText(url, qr::Ecc::M)) {
+  if (code.encodeText(url, qr::Ecc::L)) {
     const int16_t n = int16_t(code.size() + 4);
     const int16_t px = int16_t(n * kQrScale);
     const int16_t x0 = int16_t((kScreenW - px) / 2), y0 = kQrTop;
@@ -946,22 +982,25 @@ void NetMode::drawReceiveStatus() {
     g.setTextColor(p.muted, p.bg);
     g.drawString(str::kRecvWaiting, 8, y0 + 2);
   }
-  g.setTextColor(p.fg, p.bg);
-  snprintf(line, sizeof line, str::kRecvCountFmt, unsigned(server_->okCount()));
-  if (server_->okCount() && server_->lastKBps()) {
-    char sp[24];
-    snprintf(sp, sizeof sp, "  (%lu KB/s)", (unsigned long)server_->lastKBps());
-    strlcat(line, sp, sizeof line);
+  // 58 px até o rodapé: a contagem divide a 2ª linha com a barra (só uma aparece) e o último envio vai na 3ª.
+  if (!server_->receiving()) {
+    g.setTextColor(p.fg, p.bg);
+    snprintf(line, sizeof line, str::kRecvCountFmt, unsigned(server_->okCount()));
+    if (server_->okCount() && server_->lastKBps()) {
+      char sp[24];
+      snprintf(sp, sizeof sp, "  (%lu KB/s)", (unsigned long)server_->lastKBps());
+      strlcat(line, sp, sizeof line);
+    }
+    g.drawString(line, 8, y0 + 20);
   }
-  g.drawString(line, 8, y0 + 36);
   if (server_->recentCount()) {
     const net::RecvServer::Recent& r = server_->recent(0);
     if (r.ok) {
-      ui::drawClipped(g, r.name, 8, y0 + 52, 224);
+      ui::drawClipped(g, r.name, 8, y0 + 38, 224);
     } else {
-      snprintf(line, sizeof line, str::kRecvFailFmt, r.name, r.error);
-      g.setTextColor(p.accent, p.bg);
-      ui::drawClipped(g, line, 8, y0 + 52, 224);
+      snprintf(line, sizeof line, str::kRecvFailFmt, r.name, recvErrorText(r.error));
+      g.setTextColor(ui::accentText(), p.bg);
+      ui::drawClipped(g, line, 8, y0 + 38, 224);
     }
   }
   ui::useUiFont(g);
@@ -984,6 +1023,7 @@ void NetMode::onTap(int16_t x, int16_t y) {
         scanRunning_ = false;
       }
       session_.cancel();
+      lost_ = false;
       if (session_.phase() == netmode::Phase::Leaving) {
         leave(Exit::Leave);
         return;
@@ -1065,6 +1105,8 @@ void NetMode::tapSaved(int16_t x, int16_t y) {
   }
   const int r = rowAt(y);
   if (r < 0 || r >= creds_.count() || !forgetRect(uint8_t(r)).contains(x, y)) return;
+  if (forgetMs_ && millis() - forgetMs_ < 300) return;  // 2º toque rápido apagaria a rede que subiu na lista
+  forgetMs_ = millis();
   char ssid[netmode::kMaxSsid + 1];
   strlcpy(ssid, creds_.at(uint8_t(r)).ssid, sizeof ssid);
   creds_.forget(ssid);
@@ -1202,7 +1244,7 @@ void NetMode::tapFeed(int16_t x, int16_t y) {
       draw();
     } else if (!page_->nextHref.empty()) {
       char* next = scratch_;
-      if (net::resolveUrl(stack_->top(), page_->str(page_->nextHref), next, net::kMaxUrl) == Status::Ok) {
+      if (net::resolveLink(stack_->top(), page_->str(page_->nextHref), next, net::kMaxUrl) == Status::Ok) {
         openFeed(next, FeedMode::Push);
       }
     }
@@ -1225,7 +1267,7 @@ void NetMode::tapFeed(int16_t x, int16_t y) {
       return;
     case opds::EntryKind::Navigation: {
       char* next = scratch_;
-      if (net::resolveUrl(stack_->top(), page_->str(e.navHref), next, net::kMaxUrl) == Status::Ok) {
+      if (net::resolveLink(stack_->top(), page_->str(e.navHref), next, net::kMaxUrl) == Status::Ok) {
         openFeed(next, FeedMode::Push);
       }
       return;
@@ -1261,7 +1303,7 @@ void NetMode::tapError(int16_t x, int16_t y) {
   footer(2, b);
   if (b[0].contains(x, y)) {
     // A página do feed foi substituída se a resposta com erro já tinha começado (200): recarrega a do topo.
-    if (back_ == View::Feed && (errHttp_ == 200 || page_->count == 0)) {
+    if (back_ == View::Feed && (pageDirty_ || page_->count == 0)) {
       if (stack_->empty()) {
         view_ = View::Catalogs;
         draw();
@@ -1338,7 +1380,9 @@ net::FetchResult NetMode::fetchFeed(char* url, bool cancellable) {
   o.accept = kAcceptFeed;
   o.cancel = cancellable ? &NetMode::cancelCheck : nullptr;
   o.ctx = this;
+  o.maxBody = kMaxFeedBody;
   net::FetchResult r = net::fetch(*transport_, url, net::kMaxUrl, *http_, sink, buf_, kBuf, o);
+  if (r.httpStatus == 200) pageDirty_ = true;  // o FeedSink já limpou o page_ (fica até o openFeed dar certo)
   const net::TlsHeap& h = transport_->heap();
   log_i("feed: status=%u http=%u bytes=%lu tls_min=%lu big_antes=%lu", unsigned(r.status), unsigned(r.httpStatus),
         (unsigned long)r.bodyBytes, (unsigned long)h.minDuring, (unsigned long)h.bigBefore);
@@ -1364,14 +1408,14 @@ bool NetMode::openFeed(const char* url, FeedMode mode) {
   cancel_ = false;
   drawBusy(catIdx_ >= 0 ? cats_->at(uint8_t(catIdx_)).name : str::kCatTitle, str::kCatLoading, true);
   const net::FetchResult r = fetchFeed(url_, true);
+  waitRelease();  // toque que ficou na tela durante o fetch não vira toque na vista seguinte
   if (cancel_ || r.cancelled) {
-    waitRelease();
     cancel_ = false;
-    if (r.httpStatus == 200 && mode == FeedMode::Push && !stack_->empty()) {
+    if (pageDirty_ && mode == FeedMode::Push && !stack_->empty()) {
       reloadTop();  // a página já tinha começado a ser trocada
       return false;
     }
-    if (r.httpStatus == 200 || stack_->empty() || mode == FeedMode::Reload) {
+    if (pageDirty_ || stack_->empty() || mode == FeedMode::Reload) {
       if (mode == FeedMode::Reload) stack_->clear();
       view_ = stack_->empty() ? View::Catalogs : from;
     } else {
@@ -1388,6 +1432,7 @@ bool NetMode::openFeed(const char* url, FeedMode mode) {
     showError(k == netmode::ErrorKind::None ? netmode::ErrorKind::BadContent : k, r.httpStatus, back, Retry::Feed);
     return false;
   }
+  pageDirty_ = false;
   if (mode == FeedMode::Push) {
     if (!stack_->empty()) stack_->setTopPage(feedPage_);
     stack_->push(url_, 0);
@@ -1439,11 +1484,19 @@ void NetMode::runSearch(const char* terms) {
   } else if (page_->searchKind == opds::SearchKind::Template) {
     strlcpy(tmpl, page_->str(page_->searchHref), net::kMaxUrl);
   } else if (page_->searchKind == opds::SearchKind::Description) {
-    // Lê o documento OpenSearch para achar o modelo.
-    if (net::resolveUrl(stack_->top(), page_->str(page_->searchHref), url_, net::kMaxUrl) != Status::Ok) {
+    if (net::resolveLink(stack_->top(), page_->str(page_->searchHref), url_, net::kMaxUrl) != Status::Ok) {
       showError(netmode::ErrorKind::BadUrl, 0, View::Feed, Retry::None);
       return;
     }
+  }
+  // Documento OpenSearch: o modelo vem dele (guardado da busca anterior, se for o mesmo documento).
+  const bool fromOsd = !tmpl[0] && page_->searchKind == opds::SearchKind::Description;
+  if (fromOsd && osdTmpl_[0] && strcmp(url_, osdUrl_) == 0) {
+    strlcpy(tmpl, osdTmpl_, net::kMaxUrl);
+    strlcpy(base, osdUrl_, net::kMaxUrl);
+  } else if (fromOsd) {
+    strlcpy(osdUrl_, url_, net::kMaxUrl);
+    osdTmpl_[0] = '\0';
     auto* osd = new (std::nothrow) opds::OpenSearchParser();
     if (!osd) {
       showError(netmode::ErrorKind::TooLarge, 0, View::Feed, Retry::None);
@@ -1457,15 +1510,19 @@ void NetMode::runSearch(const char* terms) {
     o.accept = kAcceptOsd;
     o.cancel = &NetMode::cancelCheck;
     o.ctx = this;
+    o.maxBody = kMaxFeedBody;
     const net::FetchResult r = net::fetch(*transport_, url_, net::kMaxUrl, *http_, sink, buf_, kBuf, o);
+    waitRelease();
     Status fs = r.status == Status::Ok ? osd->finish() : r.status;
     if (fs == Status::Ok) {
       strlcpy(tmpl, osd->urlTemplate(), net::kMaxUrl);
       strlcpy(base, url_, net::kMaxUrl);  // o modelo pode ser relativo ao OSD
+      // shortcut: só guarda sem redirecionamento (a base seria a URL final, não a pedida); com redirect o OSD
+      // é baixado a cada busca. Guardar também a URL final se algum catálogo redirecionar o OSD.
+      if (!r.redirects) strlcpy(osdTmpl_, tmpl, net::kMaxUrl);
     }
     delete osd;
     if (cancel_ || r.cancelled) {
-      waitRelease();
       cancel_ = false;
       view_ = View::Feed;
       draw();
@@ -1484,7 +1541,7 @@ void NetMode::runSearch(const char* terms) {
     draw();
     return;
   }
-  if (es != Status::Ok || net::resolveUrl(base, expanded, full, net::kMaxUrl) != Status::Ok) {
+  if (es != Status::Ok || net::resolveLink(base, expanded, full, net::kMaxUrl) != Status::Ok) {
     showError(netmode::ErrorKind::BadUrl, 0, View::Feed, Retry::None);
     return;
   }
@@ -1508,7 +1565,7 @@ void NetMode::startDownload() {
   if (entry_ < 0 || entry_ >= page_->count) return;
   const opds::Entry& e = page_->entries[entry_];
   if (!e.acq.rank) return;
-  if (net::resolveUrl(stack_->top(), page_->str(e.acq.href), url_, net::kMaxUrl) != Status::Ok) {
+  if (net::resolveLink(stack_->top(), page_->str(e.acq.href), url_, net::kMaxUrl) != Status::Ok) {
     showError(netmode::ErrorKind::BadUrl, 0, View::Details, Retry::None);
     return;
   }
@@ -1530,7 +1587,7 @@ void NetMode::startDownload() {
   dlTotal_ = e.acq.length;
   cancel_ = false;
   lastProgressMs_ = 0;
-  drawBusy(str::kCatDownloading, title[0] ? title : str::kUntitled, true);
+  drawBusy(str::kCatDownloading, title[0] ? title : str::kUntitled, true, 2);  // a 3ª linha cairia na barra
   drawProgress(0, dlTotal_);
   net::DownloadSink sink(ctx_.sd, donePath_, o);
   net::FetchOptions fo;
@@ -1540,10 +1597,15 @@ void NetMode::startDownload() {
   fo.ctx = this;
   const uint32_t t0 = millis();
   net::FetchResult r = net::fetch(*transport_, url_, net::kMaxUrl, *http_, sink, buf_, kBuf, fo);
+  waitRelease();
   netmode::ErrorKind k = netmode::ErrorKind::None;
   if (r.status == Status::Ok && !cancel_) {
     const Status cs = sink.commit();
-    if (cs != Status::Ok) k = cs == Status::Truncated ? netmode::ErrorKind::Incomplete : netmode::ErrorKind::CardFull;
+    if (cs != Status::Ok) {  // o motivo real (EPUB que não é ZIP, cortado, cartão) vem do erro do sink
+      r.status = cs;
+      k = netmode::classify(r, sink.error(), wifi_.connected());
+      if (k == netmode::ErrorKind::None) k = netmode::ErrorKind::Incomplete;
+    }
   } else {
     sink.abort();
     k = netmode::classify(r, sink.error(), wifi_.connected());
@@ -1555,7 +1617,6 @@ void NetMode::startDownload() {
         (unsigned long)transport_->heap().minDuring, netmode::errorCode(k), donePath_);
   activity_ = true;
   if (cancel_ || r.cancelled) {
-    waitRelease();
     cancel_ = false;
     view_ = View::Details;
     draw();
@@ -1608,7 +1669,9 @@ const char* NetMode::errorText(netmode::ErrorKind k) const {
 void NetMode::enterReceive() {
   if (!server_) server_ = new (std::nothrow) net::RecvServer(ctx_.sd);
   wifi_.ipString(ip_, sizeof ip_);
-  if (!server_ || !server_->begin(ip_, version_)) {
+  char key[recv::kKeyLen + 1];  // código novo a cada abertura da tela (no endereço e no QR)
+  snprintf(key, sizeof key, "%04u", unsigned(esp_random() % 10000u));
+  if (!server_ || !server_->begin(ip_, version_, key)) {
     showError(netmode::ErrorKind::None, 0, View::Hub, Retry::None);
     return;
   }
@@ -1657,8 +1720,8 @@ void NetMode::cmdStatus() {
                 ip_[0] ? ip_ : "-", int(wifi_.rssi()), clock, unsigned(creds_.count()), viewName());
   printQuoted("ssid", wifi_.connected() ? wifi_.ssid() : "");
   if (server_ && server_->running()) {
-    Serial.printf(" servidor=http://%s/ recebidos=%u falhas=%u", ip_, unsigned(server_->okCount()),
-                  unsigned(server_->failCount()));
+    Serial.printf(" servidor=http://%s/?k=%s recebidos=%u falhas=%u", ip_, server_->key(),
+                  unsigned(server_->okCount()), unsigned(server_->failCount()));
   }
   Serial.println();
 }
@@ -1697,11 +1760,13 @@ void NetMode::cmdGet(const char* url) {
   const uint32_t ms = millis() - t0;
   const net::TlsHeap& h = transport_->heap();
   const netmode::ErrorKind k = netmode::classify(r, net::NetError::None, wifi_.connected());
+  // pilha_min: o menor espaço livre que a pilha do laço já teve (bytes); o handshake TLS roda nela.
   Serial.printf("NET status=%u http=%u bytes=%lu ms=%lu redirs=%u erro=%s heap_antes=%lu big_antes=%lu "
-                "heap_min_tls=%lu heap_min_global=%lu tls_erro=%ld",
+                "heap_min_tls=%lu heap_min_global=%lu tls_erro=%ld pilha_min=%u",
                 unsigned(r.status), unsigned(r.httpStatus), (unsigned long)sink.bytes, (unsigned long)ms,
                 unsigned(r.redirects), netmode::errorCode(k), (unsigned long)h.freeBefore, (unsigned long)h.bigBefore,
-                (unsigned long)h.minDuring, (unsigned long)h.minGlobal, long(h.tlsError));
+                (unsigned long)h.minDuring, (unsigned long)h.minGlobal, long(h.tlsError),
+                unsigned(uxTaskGetStackHighWaterMark(nullptr)));
   printQuoted("url_final", url_);
   Serial.println();
   activity_ = true;
@@ -1753,7 +1818,8 @@ void NetMode::cmdOpds(const char* url, uint16_t n) {
 void NetMode::cmdReceive() {
   if (session_.phase() == netmode::Phase::Online) {
     enterReceive();
-    Serial.printf("RECV %s url=http://%s/\n", server_ && server_->running() ? "ok" : "erro=servidor", ip_);
+    Serial.printf("RECV %s url=http://%s/?k=%s\n", server_ && server_->running() ? "ok" : "erro=servidor", ip_,
+                  server_ ? server_->key() : "");
   } else {
     // Ainda conectando: o alvo vira "Receber" e o servidor sobe quando a rede vier.
     session_.setTarget(netmode::Target::Receive);

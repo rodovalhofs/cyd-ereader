@@ -61,7 +61,9 @@ class App {
   // só a rotina da LovyanGFX bloqueia, e só com alguém tocando.
   void runCalibration();
   void waitTouchReleased(uint32_t maxMs);
-  [[noreturn]] void goToSleep();
+  // lowBattery: carga crítica (bateria.instalada=1) — sem aviso sonoro/vibração e sem despertar pelo toque
+  // (só BOOT/RST); o boot seguinte confere a carga antes da tela e do cartão.
+  [[noreturn]] void goToSleep(bool lowBattery = false);
   // "Desligar" (fase 2b): grava tudo, avisa na tela e dorme sem despertar pelo toque (só BOOT/RST).
   [[noreturn]] void powerOff();
   void loadReadingFont();

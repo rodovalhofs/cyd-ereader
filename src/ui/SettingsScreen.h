@@ -31,11 +31,15 @@ class SettingsScreen {
   void leaveSection();  // volta à raiz pedindo para gravar, se algo mudou
   void drawRoot();
   void drawBrightness();
+  void drawLevel();
   void drawReading();
+  void drawReadingRow(int16_t y);
   void drawAppearance();
   void drawPower();
+  void drawPowerRow(int16_t y);
   void drawSystem();
   void drawSound();
+  void drawSoundRow(int16_t y);
   void drawSensorLine();
   void drawPreview();
   Nav tapRoot(int16_t x, int16_t y);

@@ -30,6 +30,8 @@ class XmlHandler {
   virtual void startElementEnd(bool selfClosing) = 0;  // depois de selfClosing vem endElement
   virtual void endElement(const char* local) = 0;
   virtual void text(const char* data, size_t n) = 0;
+  // Texto de uma entidade já decodificada: sempre UTF-8, qualquer que seja a codificação do documento.
+  virtual void entityText(const char* utf8, size_t n) { text(utf8, n); }
 };
 
 class XmlScanner {
@@ -53,8 +55,6 @@ class XmlScanner {
   };
 
   Status fail(Status s) { st_ = St::Text; result_ = s; return s; }
-  void flushName(char* buf, uint8_t len);
-  bool entityChar(char c, XmlHandler& h);  // false = erro
   void emitEntity(XmlHandler& h);
 
   St st_ = St::Bom;

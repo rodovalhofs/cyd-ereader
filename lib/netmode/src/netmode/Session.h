@@ -4,7 +4,8 @@
 //
 //   Off --enter--> Scanning --scanDone--> Connecting (rede salva visível, a de melhor sinal primeiro)
 //                                     \-> Choosing   (nenhuma salva visível: lista de redes)
-//   Choosing --choose--> Connecting (salva ou aberta) | Password (protegida, não salva) --password--> Connecting
+//   Choosing --choose--> Connecting (salva ou aberta) | Password (protegida, não salva ou com a senha salva
+//            recusada na última tentativa) --password--> Connecting
 //   Connecting --connected--> Online (alvo: Catálogos ou Receber) ; --failed--> próxima salva | Choosing
 //   Online --changeNetwork--> Scanning ; Online --lost--> Connecting (a mesma rede de novo)
 //   qualquer --leave--> Leaving (o App grava a intenção e reinicia)
@@ -55,7 +56,6 @@ class Session {
   Target target() const { return target_; }
   const char* ssid() const { return ssid_; }
   const char* pass() const { return pass_; }  // só em Connecting
-  bool secure() const { return secure_; }
   // Depois de connected(): a senha veio do usuário (teclado ou console) e deve ser salva.
   bool shouldSave() const { return fromUser_; }
   ConnectFail lastFail() const { return fail_; }
@@ -72,7 +72,6 @@ class Session {
   Target target_ = Target::Catalogs;
   char ssid_[kMaxSsid + 1] = {0};
   char pass_[kMaxPass + 1] = {0};
-  bool secure_ = false;
   bool fromUser_ = false;
   bool manual_ = false;  // a busca veio do usuário (Buscar/Trocar rede): mostra a lista, sem conectar sozinho
   ConnectFail fail_ = ConnectFail::None;

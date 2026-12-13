@@ -88,7 +88,7 @@ void TocView::draw() {
     const bool cur = int32_t(page_) * kRows + r == current_;
     if (cur) g.fillRect(6, y + 6, 4, kRowH - 12, p.accent);  // capítulo corrente
     const int16_t indent = int16_t(12 * (row.level < 3 ? row.level : 3));
-    useUiFont(g, cur ? p.accent : p.fg, fill);
+    useUiFont(g, cur ? accentText() : p.fg, fill);
     drawClipped(g, row.title, 14 + indent, y + 2 + ty, 218 - indent);
   }
   g.fillRect(0, kScreenH - kFooterH, kScreenW, kFooterH, p.panel);

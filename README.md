@@ -54,7 +54,8 @@ every book.
   [docs/opds.md](docs/opds.md).
 - **Send books over Wi-Fi** (0.7.0): "Receber livros por Wi-Fi" shows an address (and a QR code) to open on
   any phone or computer on the same network; drag `.txt` and `.epub` files onto the page, pick a collection
-  and they go straight to the microSD. No app or internet connection needed.
+  and they go straight to the microSD. No app or internet connection needed. The address carries a 4-digit
+  code that changes every time the screen opens, so others on the network can't send or list books.
 - **Updates over USB** without pressing BOOT/RST, once the firmware is installed (see [Updating](#updating)).
 - **PC converter**: prepares a whole folder of EPUB, TXT and HTML files for the card in one go, repairing
   broken books and converting old TXT encodings: see [docs/converter.md](docs/converter.md).

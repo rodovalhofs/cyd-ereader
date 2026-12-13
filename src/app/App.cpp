@@ -2,6 +2,7 @@
 #include "ui/Intro.h"
 
 #include <Arduino.h>
+#include <esp_attr.h>
 #include <esp_system.h>
 #include <string.h>
 
@@ -38,6 +39,18 @@ constexpr uint32_t kDisplayErrSerialGraceMs = 30000;  // falha do display: adia 
 constexpr uint32_t kAccidentalWakeMs = 3000;
 constexpr uint32_t kLdrPeriodMs = power::AutoBrightness::kSampleMs;  // sensor de luz a 4 Hz (~0,2 ms cada)
 constexpr uint32_t kPowerOffNoticeMs = 1500;
+
+// Divisor da bateria de quando a placa dormiu por carga crítica (0 = dormiu por outro motivo). O settings.txt
+// só é lido depois de montar o cartão; com isto o boot confere a carga antes. RTC: sobrevive ao sono profundo.
+RTC_DATA_ATTR uint16_t s_lowBatteryDivider = 0;
+
+// Carga crítica numa janela inteira de leituras; sem divisor ligado a entrada flutua (não plausível) e não conta.
+bool batteryCritical(hal::PowerHal& p, uint16_t dividerX1000) {
+  power::BatteryGauge g(dividerX1000, kBatteryLowMv, kBatteryCriticalMv);
+  power::BatteryReading r{};
+  for (uint8_t i = 0; i < power::BatteryGauge::kWindow; ++i) r = g.update(p.readBatteryAdcMv());
+  return r.critical && g.plausible();
+}
 
 // s -> ms saturando (Settings já limita a 86.400 s; isto só protege contra estouro do uint32).
 uint32_t secondsToMs(uint32_t s) { return s > 0xFFFFFFFFu / 1000u ? 0xFFFFFFFFu : s * 1000u; }
@@ -86,6 +99,14 @@ void App::setup() {
   power_.begin();
   pinMode(board::kTouchIrq, INPUT);
   const hal::WakeCause wake = power_.wakeCause(resume_, hasResume_);
+  // Dormiu por carga crítica e o BOOT acordou: ainda crítica -> volta a dormir antes da tela e do cartão.
+  if (s_lowBatteryDivider) {
+    if (batteryCritical(power_, s_lowBatteryDivider)) {
+      log_w("bateria critica: dormindo de novo (so o BOOT acorda)");
+      power_.deepSleep(hasResume_ ? &resume_ : nullptr, false);
+    }
+    s_lowBatteryDivider = 0;
+  }
   if (hasResume_) {
     Serial.printf("SONO volta id=%08lx%08lx cap=%u off=%lu len=%u caminho=\"%s\"\n",
                   (unsigned long)(resume_.bookId >> 32), (unsigned long)resume_.bookId, unsigned(resume_.chapter),
@@ -136,6 +157,7 @@ void App::setup() {
   display_.setBacklight(settings_.brightness);  // backlight só depois do primeiro quadro (§9)
   if (!calibrated || (touch_.pressed() && heldFor(touch_, kHoldToCalibrateMs))) runCalibration();
 
+  sd_.setListSizes(false);  // a biblioteca não usa o tamanho: listar não abre cada arquivo
   if (mountCard()) {
     afterMount();
   } else {
@@ -173,6 +195,7 @@ bool App::mountCard() {
   // (modo SD) é fechada. A embutida (flash) e a cópia na RAM ficam: realocar ~40-77 KB a cada remontagem
   // fragmenta o heap. applyReadingFont só recarrega se a fonte pedida mudou.
   if (readingFont_.needsCard()) readingFont_.unload();
+  feedback_.stop();  // o WAV de ligar pode estar sendo lido do cartão (begin() remonta)
   const bool ok = sd_.begin();
   if (!ok) log_w("SD: nao montou");
   return ok;
@@ -235,7 +258,10 @@ void App::ldrTick(uint32_t nowMs) {
   ctx_.ldrRaw = power_.readLdrRaw();
   if (++ldrTicks_ >= 4) {
     ldrTicks_ = 0;
-    if (settings_.batteryInstalled) battery_.update(power_.readBatteryAdcMv());
+    if (settings_.batteryInstalled && battery_.update(power_.readBatteryAdcMv()).critical && battery_.plausible()) {
+      log_w("bateria critica: dormindo (so o BOOT acorda)");
+      goToSleep(true);
+    }
   }
   if (settings_.autoBrightness) {
     autoBright_.sample(ctx_.ldrRaw);
@@ -458,7 +484,7 @@ void App::navigate(ui::Nav nav, uint32_t tapMs) {
       }
       return;
     case ui::Nav::Diagnostic:
-      diag_.enter(reader_.isOpen());
+      diag_.enter(reader_.isOpen(), 0, screen_ == Screen::Settings);
       screen_ = Screen::Diagnostic;
       return;
     case ui::Nav::Calibrate:
@@ -467,7 +493,7 @@ void App::navigate(ui::Nav nav, uint32_t tapMs) {
         settingsScreen_.draw();
         return;
       }
-      diag_.enter(reader_.isOpen(), 2);
+      diag_.enter(reader_.isOpen(), 2, diag_.fromSettings());
       screen_ = Screen::Diagnostic;
       return;
     case ui::Nav::Sleep:
@@ -475,6 +501,11 @@ void App::navigate(ui::Nav nav, uint32_t tapMs) {
     case ui::Nav::PowerOff:
       powerOff();
     case ui::Nav::Settings:
+      if (screen_ == Screen::Diagnostic) {  // "Voltar" do Diagnóstico aberto por Configurações > Sistema
+        settingsScreen_.draw();
+        screen_ = Screen::Settings;
+        return;
+      }
       library_.closeMenu();
       settingsScreen_.enter(screen_ == Screen::Reader && reader_.isOpen());
       screen_ = Screen::Settings;
@@ -651,7 +682,7 @@ void App::autoTurnTick(uint32_t nowMs) {
   if (n >= metrics_.autoTurnsTarget) stopAutoTurn(true);
 }
 
-void App::goToSleep() {
+void App::goToSleep(bool lowBattery) {
   confirmImageOnce();  // chegou ao "Dormir": a imagem funciona (rollback do OTA)
   hal::RtcResume r{};
   const bool has = reader_.isOpen();
@@ -662,7 +693,7 @@ void App::goToSleep() {
     r.offset = pos.offset;
     strncpy(r.path, reader_.path(), sizeof r.path - 1);
   }
-  feedback_.cue(feedback::Cue::Sleep);
+  if (!lowBattery) feedback_.cue(feedback::Cue::Sleep);  // carga crítica: motor e alto-falante não, a gravação sim
   reader_.close();  // grava o progresso e apaga a guarda de boot (ADR-0010 §11)
   saveSettingsNow();
   heap_.mark("H6");
@@ -679,8 +710,10 @@ void App::goToSleep() {
   while (touch_.pressed() && millis() - t1 < 50) delay(1);
   readingFont_.unload();
   feedback_.waitIdle(1000);
+  feedback_.stop();
   sd_.end();
-  power_.deepSleep(has ? &r : nullptr, !touch_.pressed());
+  s_lowBatteryDivider = lowBattery ? settings_.batteryDividerX1000 : 0;
+  power_.deepSleep(has ? &r : nullptr, !lowBattery && !touch_.pressed());
 }
 
 void App::powerOff() {
@@ -700,6 +733,7 @@ void App::powerOff() {
   touch_.prepareForDeepSleep();
   readingFont_.unload();
   feedback_.waitIdle(1000);
+  feedback_.stop();
   sd_.end();
   log_i("desligado: so o BOOT/RST liga de novo");
   power_.deepSleep(nullptr, false);  // sem ext0 no toque: só o BOOT (ext1, GPIO0) ou o RST
@@ -775,6 +809,7 @@ void App::enterNetApp(hal::NetTarget t) {
   hal::saveRestartIntent(in);
   confirmImageOnce();
   readingFont_.unload();
+  feedback_.stop();
   sd_.end();
   const char* why = hal::apps::switchTo(hal::apps::Role::Net);  // só volta em erro
   hal::RestartIntent drop;

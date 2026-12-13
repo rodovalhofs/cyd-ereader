@@ -40,14 +40,31 @@ Status DownloadSink::failWith(Status st, NetError e) {
   return st;
 }
 
+// Cabe no cartão deixando a reserva (freeBytes 0 = desconhecido: não confere).
+bool DownloadSink::fits(uint32_t bytes) const {
+  return opts_.freeBytes == 0 || uint64_t(bytes) + opts_.reserveBytes <= opts_.freeBytes;
+}
+
+// Registro final do ZIP (EOCD: "PK\5\6", 22 B + comentário) terminando exatamente no último byte.
+bool DownloadSink::zipEnds() const {
+  const size_t n = written_ < kTail ? written_ : kTail;
+  for (size_t i = n >= 22 ? n - 22 + 1 : 0; i-- > 0;) {
+    if (tail_[i] != 'P' || tail_[i + 1] != 'K' || tail_[i + 2] != 5 || tail_[i + 3] != 6) continue;
+    const size_t comment = size_t(tail_[i + 20]) | (size_t(tail_[i + 21]) << 8);
+    if (i + 22 + comment == n) return true;
+  }
+  return false;
+}
+
 Status DownloadSink::onHead(const HttpHead& head) {
   if (isRedirectStatus(head.status)) return Status::End;
   if (head.status != 200) return failWith(Status::Unsupported, NetError::HttpStatus);
   if (isHtml(head.contentType)) return failWith(Status::Unsupported, NetError::UnexpectedContent);
   hasLength_ = head.hasContentLength && !head.chunked;
+  untilClose_ = !head.hasContentLength && !head.chunked;
   total_ = hasLength_ ? head.contentLength : 0;
   if (hasLength_ && total_ > opts_.maxBytes) return failWith(Status::NoMemory, NetError::TooLarge);
-  if (hasLength_ && opts_.freeBytes != 0 && total_ > opts_.freeBytes) return failWith(Status::NoMemory, NetError::NoSpace);
+  if (hasLength_ && !fits(total_)) return failWith(Status::NoMemory, NetError::NoSpace);
   if (!pathOk_) return failWith(Status::IoError, NetError::WriteFailed);
   if (fs_.exists(final_)) return failWith(Status::IoError, NetError::Exists);
 
@@ -71,6 +88,7 @@ Status DownloadSink::onHead(const HttpHead& head) {
 Status DownloadSink::onBody(const uint8_t* data, size_t n) {
   if (!file_) return failWith(Status::IoError, NetError::WriteFailed);
   if (n > opts_.maxBytes - written_) return failWith(Status::NoMemory, NetError::TooLarge);
+  if (!fits(written_ + uint32_t(n))) return failWith(Status::NoMemory, NetError::NoSpace);  // sem tamanho anunciado
   // Os 4 primeiros bytes podem chegar em pedaços.
   for (size_t i = 0; written_ + i < 4 && i < n; ++i) magic_[written_ + i] = data[i];
   if (opts_.requireZip) {
@@ -79,6 +97,14 @@ Status DownloadSink::onBody(const uint8_t* data, size_t n) {
   }
   const int32_t w = file_->write(data, n);
   if (w < 0 || static_cast<size_t>(w) != n) return failWith(Status::IoError, NetError::WriteFailed);
+  const size_t have = written_ < kTail ? written_ : kTail;
+  if (n >= kTail) {
+    std::memcpy(tail_, data + n - kTail, kTail);
+  } else {
+    const size_t keep = have + n > kTail ? kTail - n : have;
+    std::memmove(tail_, tail_ + have - keep, keep);
+    std::memcpy(tail_ + keep, data, n);
+  }
   written_ += static_cast<uint32_t>(n);
   const bool done = hasLength_ && written_ == total_;
   if (opts_.onProgress && (written_ >= nextProgress_ || done)) {
@@ -94,6 +120,7 @@ Status DownloadSink::commit() {
   if ((hasLength_ && written_ != total_)) return failWith(Status::Truncated, NetError::Incomplete);
   if (opts_.requireZip && (written_ < 4 || std::memcmp(magic_, kZipMagic, 4) != 0))
     return failWith(Status::Unsupported, NetError::UnexpectedContent);
+  if (opts_.requireZip && untilClose_ && !zipEnds()) return failWith(Status::Truncated, NetError::Incomplete);
   // Cartão cheio/defeituoso por trás de um buffer pode "aceitar" o write e gravar menos: confere o tamanho.
   if (!file_->flush() || file_->size() != written_) return failWith(Status::IoError, NetError::WriteFailed);
   file_.reset();  // fecha antes de renomear (FatFs)

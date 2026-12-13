@@ -179,6 +179,27 @@ void test_resolve_real_catalog_links() {
   TEST_ASSERT_EQUAL_STRING("https://H/x", resolve("http://a/", "HTTPS://H/x").c_str());
 }
 
+// Link http:// num feed https:// vira https:// no mesmo host, porta padrão (RNF-16); o resto não muda.
+void test_resolve_link_upgrades_http_under_https() {
+  auto link = [](const char* base, const char* ref) {
+    char out[kMaxUrl];
+    TEST_ASSERT_EQUAL(Status::Ok, resolveLink(base, ref, out, sizeof out));
+    return std::string(out);
+  };
+  const char* feed = "https://www.gutenberg.org/ebooks/search.opds/";
+  TEST_ASSERT_EQUAL_STRING("https://www.gutenberg.org/ebooks/1.epub.noimages?x=1",
+                           link(feed, "http://www.gutenberg.org/ebooks/1.epub.noimages?x=1#f").c_str());
+  TEST_ASSERT_EQUAL_STRING("https://cdn.example/a", link(feed, "http://cdn.example:8080/a").c_str());
+  TEST_ASSERT_EQUAL_STRING("https://[::1]/a", link(feed, "http://[::1]:80/a").c_str());
+  TEST_ASSERT_EQUAL_STRING("https://[::1]/a", link(feed, "http://[::1]/a").c_str());
+  TEST_ASSERT_EQUAL_STRING("https://www.gutenberg.org/ebooks/2", link(feed, "/ebooks/2").c_str());
+  // Base http (calibre na rede local): nada muda; https explícito com porta fica como veio.
+  TEST_ASSERT_EQUAL_STRING("http://192.168.0.10:8080/opds/x", link("http://192.168.0.10:8080/opds/", "x").c_str());
+  TEST_ASSERT_EQUAL_STRING("https://h:8443/a", link(feed, "https://h:8443/a").c_str());
+  // resolveUrl continua sem trocar (redirecionamentos têm a regra própria: InsecureRedirect).
+  TEST_ASSERT_EQUAL_STRING("http://h/a", resolve(feed, "http://h/a").c_str());
+}
+
 void test_resolve_escapes_spaces_and_non_ascii_in_hrefs() {
   TEST_ASSERT_EQUAL_STRING("http://h/livros/a%C3%A7%C3%A3o%20x", resolve("http://h/", "  livros/ação x ").c_str());
   TEST_ASSERT_EQUAL_STRING("http://h/a%25b", resolve("http://h/", "a%25b").c_str());  // % já codificado fica
@@ -696,6 +717,72 @@ void test_download_size_limits_and_free_space() {
   TEST_ASSERT_EQUAL_UINT(0, fs.fileCount());
 }
 
+// O cartão fica com a mesma folga do envio (256 KB), com e sem Content-Length.
+void test_download_keeps_card_reserve() {
+  MemFileSystem fs;
+  {
+    DownloadOptions o;
+    o.freeBytes = 300u * 1024u;
+    DownloadSink sink(fs, kDest, o);
+    HttpResponseParser p;
+    TEST_ASSERT_EQUAL(Status::NoMemory, run(p, sink, response200(zipBody(50u * 1024u)), 4096));
+    TEST_ASSERT_TRUE(sink.error() == NetError::NoSpace);
+  }
+  {
+    DownloadOptions o;  // sem tamanho anunciado: corta ao invadir a reserva
+    o.freeBytes = 300u * 1024u;
+    DownloadSink sink(fs, kDest, o);
+    HttpResponseParser p;
+    TEST_ASSERT_EQUAL(Status::NoMemory, run(p, sink, "HTTP/1.0 200 OK\r\n\r\n" + zipBody(50u * 1024u), 4096));
+    TEST_ASSERT_TRUE(sink.error() == NetError::NoSpace);
+  }
+  TEST_ASSERT_EQUAL_UINT(0, fs.fileCount());
+  DownloadOptions o;
+  o.freeBytes = 300u * 1024u;
+  DownloadSink sink(fs, kDest, o);
+  HttpResponseParser p;
+  TEST_ASSERT_EQUAL(Status::End, run(p, sink, response200(zipBody(40u * 1024u)), 4096));
+  TEST_ASSERT_EQUAL(Status::Ok, sink.commit());
+}
+
+// Corpo até o fechamento (sem Content-Length nem chunked): só o registro final do ZIP prova que o EPUB chegou
+// inteiro; uma queda também fecha a conexão.
+void test_download_until_close_needs_zip_end() {
+  const std::string eocd = std::string("PK\x05\x06", 4) + std::string(16, '\0');
+  const std::string whole = zipBody(3000) + eocd + std::string("\x00\x00", 2);
+  const std::string commented = zipBody(3000) + eocd + std::string("\x05\x00", 2) + "abcde";
+  struct Case { std::string body; Status st; };
+  const Case cases[] = {
+      {whole, Status::Ok},
+      {commented, Status::Ok},
+      {whole.substr(0, whole.size() - 1), Status::Truncated},  // cortou no meio do registro final
+      {zipBody(3000), Status::Truncated},                      // cortou no meio do arquivo
+  };
+  for (const Case& c : cases) {
+    for (size_t step : {1u, 7u, 100u, 4096u}) {
+      MemFileSystem fs;
+      DownloadSink sink(fs, kDest, DownloadOptions{});
+      HttpResponseParser p;
+      TEST_ASSERT_EQUAL(Status::End, run(p, sink, "HTTP/1.0 200 OK\r\n\r\n" + c.body, step));
+      TEST_ASSERT_EQUAL(c.st, sink.commit());
+      TEST_ASSERT_EQUAL(c.st == Status::Ok, fs.exists(kDest));
+      TEST_ASSERT_FALSE(fs.exists(kPart));
+      if (c.st != Status::Ok) TEST_ASSERT_TRUE(sink.error() == NetError::Incomplete);
+    }
+  }
+  // Com Content-Length o tamanho já confere; TXT não tem como conferir.
+  MemFileSystem fs;
+  DownloadSink withLength(fs, kDest, DownloadOptions{});
+  HttpResponseParser p;
+  TEST_ASSERT_EQUAL(Status::End, run(p, withLength, response200(zipBody(3000)), 512));
+  TEST_ASSERT_EQUAL(Status::Ok, withLength.commit());
+  DownloadOptions txt;
+  txt.requireZip = false;
+  DownloadSink plain(fs, "/books/Downloads/a.txt", txt);
+  TEST_ASSERT_EQUAL(Status::End, run(p, plain, "HTTP/1.0 200 OK\r\n\r\ntexto", 2));
+  TEST_ASSERT_EQUAL(Status::Ok, plain.commit());
+}
+
 void test_download_rejects_http_errors_and_html() {
   MemFileSystem fs;
   struct Case { std::string raw; Status st; NetError err; };
@@ -794,6 +881,7 @@ int main(int, char**) {
   RUN_TEST(test_parse_url_rejects_bad_input);
   RUN_TEST(test_resolve_rfc3986_table);
   RUN_TEST(test_resolve_real_catalog_links);
+  RUN_TEST(test_resolve_link_upgrades_http_under_https);
   RUN_TEST(test_resolve_escapes_spaces_and_non_ascii_in_hrefs);
   RUN_TEST(test_resolve_rejects_unsupported_and_bad_base);
   RUN_TEST(test_resolve_truncates_cleanly);
@@ -821,6 +909,8 @@ int main(int, char**) {
   RUN_TEST(test_download_commit_checks_content_length);
   RUN_TEST(test_download_cancel_from_progress);
   RUN_TEST(test_download_size_limits_and_free_space);
+  RUN_TEST(test_download_keeps_card_reserve);
+  RUN_TEST(test_download_until_close_needs_zip_end);
   RUN_TEST(test_download_rejects_http_errors_and_html);
   RUN_TEST(test_download_write_failures_clean_up);
   RUN_TEST(test_download_existing_destination_and_stale_part);

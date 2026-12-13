@@ -24,6 +24,40 @@ All notable changes to the cyd-ereader firmware are documented here. The format 
 - Shorter default catalog names, so they fit the list ("Gutenberg português", "Gutenberg completo").
 - In the Rede, the arrow buttons in 4-button footers are narrower, so "Voltar" and "Buscar" are no
   longer cut to "Volt…" and "Bus…".
+- Wi-Fi receive (issue #41): the address and QR code carry a 4-digit code that changes every time the screen
+  opens; the upload API answers 403 without it. Idle browser pre-connections no longer stall the server for
+  15 s, and refused uploads show the real reason in the browser and on the screen.
+- `energia.dormir_s` defaults to 600 (sleep after 10 idle minutes, as ADR-0010 says); existing
+  `settings.txt` files keep their value.
+- Text in the accent color, secondary text and selections reach a 4.5:1 contrast in every built-in theme;
+  custom themes get a readable accent text color derived from theirs. Side-by-side buttons share one font
+  size. "Configurações" is now "Ajustes" everywhere.
+- Bookmark snippets start with "…" when the page begins in the middle of a word.
+
+### Fixed
+
+- The Rede no longer gets stuck on its error screen when Wi-Fi or memory fails at start; it shows why and
+  goes back to the reader. Cancel also works while connecting.
+- A malformed `/.cyd/sons/inicio.wav` no longer hangs the boot in a watchdog loop. The turn-on sound stops
+  before the card is unmounted or when sound is turned off, and the sleep sound is no longer cut short.
+- Keyboard function keys (Shift, ?123, áé, delete) were invisible in the Metro and Natal themes.
+- A saved network whose password changed now asks for the new one instead of retrying the old one.
+- Catalogs: pages with long summaries no longer drop entries; ISO-8859-1 feeds no longer turn entities into
+  "Ã©"; `http` links inside an `https` catalog are opened over HTTPS; a feed is capped at 1 MB.
+- Downloads keep 256 KB free on the card, reject an EPUB cut short when the server closes early, and
+  leftover `.part` files from a power loss are removed when the Rede starts.
+- `/api/info` could return invalid JSON with long collection names; an invalid `col` is refused (400)
+  instead of falling back to the root.
+- Taps: a quick double tap no longer hits a button of the reading menu that just opened; bookmarks are
+  deleted only from the "x"; a finger still down after a long network operation no longer taps the next
+  screen.
+- A hand-edited `settings.txt` over 1 KB keeps the settings that fit instead of resetting all of them; a
+  failed progress save is retried; pending settings are saved before a serial OTA/REBOOT.
+- With `bateria.instalada=1`, a critical battery puts the board to sleep (only BOOT wakes it).
+- Diagnostics opened from Ajustes > Sistema goes back there; long values no longer overlap their labels.
+  The "large folder" notice has its own row, and the library says why a too-deep or too-long item cannot
+  be opened. The Receber hint, the auto-brightness hint, the Aqua title and the network screens without
+  the sprite (flat band behind text) are fixed, and background ornaments no longer peek out between cards.
 
 ## [1.0.0-rc.1] — 12/12/2026
 

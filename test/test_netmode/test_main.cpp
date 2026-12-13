@@ -265,6 +265,38 @@ void test_session_wrong_password_from_user_does_not_retry_others() {
   TEST_ASSERT_TRUE(s.phase() == Phase::Leaving);  // "Voltar" na lista sai do modo rede
 }
 
+// Rede salva cuja senha mudou no roteador: a salva é recusada; escolhida de novo na lista, pede a senha nova
+// (e não repete a velha); a nova substitui a salva ao conectar.
+void test_session_saved_password_rejected_asks_again() {
+  Credentials saved;
+  saved.remember("Casa", "velha");
+  Session s;
+  s.enter(Target::Catalogs);
+  ScanItem it[2] = {item("Casa", -50, true), item("Outra", -60, true)};
+  s.scanDone(it, 2, saved);
+  TEST_ASSERT_TRUE(s.phase() == Phase::Connecting);
+  TEST_ASSERT_EQUAL_STRING("velha", s.pass());
+  s.failed(ConnectFail::WrongPassword);
+  TEST_ASSERT_TRUE(s.phase() == Phase::Choosing);
+  s.choose(it[0], saved);
+  TEST_ASSERT_TRUE(s.phase() == Phase::Password);
+  TEST_ASSERT_EQUAL_STRING("Casa", s.ssid());
+  s.password("nova");
+  TEST_ASSERT_TRUE(s.phase() == Phase::Connecting);
+  TEST_ASSERT_EQUAL_STRING("nova", s.pass());
+  TEST_ASSERT_TRUE(s.shouldSave());
+  s.connected();
+  // Outro motivo (fora de alcance) ou outra rede: a salva continua valendo.
+  s.changeNetwork();
+  s.scanDone(it, 2, saved);
+  s.choose(it[0], saved);
+  TEST_ASSERT_TRUE(s.phase() == Phase::Connecting);
+  s.failed(ConnectFail::Timeout);
+  s.choose(it[0], saved);
+  TEST_ASSERT_TRUE(s.phase() == Phase::Connecting);
+  TEST_ASSERT_EQUAL_STRING("velha", s.pass());
+}
+
 void test_session_join_lost_and_leave() {
   Credentials saved;
   saved.remember("Casa", "c");
@@ -300,7 +332,6 @@ void test_url_stack() {
     TEST_ASSERT_TRUE(st.push(u.c_str(), uint8_t(i)));
   }
   TEST_ASSERT_EQUAL(UrlStack::kDepth, st.size());
-  TEST_ASSERT_EQUAL(2, st.dropped());
   TEST_ASSERT_EQUAL_STRING("https://x/9", st.top());
   st.setTopPage(4);
   TEST_ASSERT_EQUAL(4, st.topPage());
@@ -419,7 +450,7 @@ void test_fetch_cancel_in_the_middle() {
   t.chunk = 100;
   t.replies.push_back({okEpub(epubBody(5000))});
   CancelAt c;
-  c.at = 5;  // 1 consulta antes de conectar + 4 leituras
+  c.at = 5;  // 2 consultas (antes e depois de conectar) + 3 leituras
   char url[net::kMaxUrl];
   net::DownloadSink sink(fs, "/books/Downloads/L.epub", net::DownloadOptions{});
   const net::FetchResult r = runDownload(t, fs, "https://h/x.epub", sink, url, &c);
@@ -427,6 +458,26 @@ void test_fetch_cancel_in_the_middle() {
   TEST_ASSERT_TRUE(classify(r, sink.error(), true) == ErrorKind::Cancelled);
   TEST_ASSERT_FALSE(t.open);
   sink.abort();
+  TEST_ASSERT_EQUAL(0, fs.fileCount());
+}
+
+// A conexão bloqueia (DNS, TCP, TLS) sem consultar o toque: o Cancelar apertado nela vale assim que ela volta,
+// inclusive se ela falhou (a mensagem é "cancelado", não a do erro de conexão).
+void test_fetch_cancel_right_after_connect() {
+  store::MemFileSystem fs;
+  char url[net::kMaxUrl];
+  for (TransportError ce : {TransportError::None, TransportError::Tls}) {
+    FakeTransport t;
+    t.replies.push_back({okEpub(epubBody(500)), ce});
+    CancelAt c;
+    c.at = 1;  // a consulta antes de conectar passa; a de depois cancela
+    net::DownloadSink sink(fs, "/books/Downloads/L.epub", net::DownloadOptions{});
+    const net::FetchResult r = runDownload(t, fs, "https://h/x.epub", sink, url, &c);
+    TEST_ASSERT_TRUE(r.cancelled);
+    TEST_ASSERT_TRUE(classify(r, sink.error(), true) == ErrorKind::Cancelled);
+    TEST_ASSERT_FALSE(t.open);
+    TEST_ASSERT_EQUAL(0, t.requests.size());
+  }
   TEST_ASSERT_EQUAL(0, fs.fileCount());
 }
 
@@ -519,6 +570,35 @@ void test_fetch_feed_through_feed_sink() {
   delete page;
 }
 
+// Feed sem fim (ou enorme): ao passar do teto o fetch para e devolve Ok com o que veio; as entradas completas
+// ficam (finish = Truncated, que a tela aceita com entradas).
+void test_fetch_body_ceiling_keeps_what_arrived() {
+  std::string xml = "<feed xmlns=\"http://www.w3.org/2005/Atom\"><title>Grande</title>";
+  for (int i = 0; i < 400; ++i)
+    xml += "<entry><title>Livro " + std::to_string(i) + "</title><link rel=\"subsection\" "
+           "type=\"application/atom+xml\" href=\"/l/" + std::to_string(i) + "\"/></entry>";
+  xml += "</feed>";
+  FakeTransport t;
+  t.chunk = 512;
+  t.replies.push_back({"HTTP/1.1 200 OK\r\nContent-Type: application/atom+xml\r\n\r\n" + xml});
+  auto* page = new opds::Page;
+  opds::FeedParser parser(*page);
+  opds::FeedSink sink(parser);
+  char url[net::kMaxUrl] = "https://h/feed";
+  net::HttpResponseParser http;
+  uint8_t buf[1024];
+  net::FetchOptions o;
+  o.maxBody = 4000;
+  const net::FetchResult r = net::fetch(t, url, sizeof url, http, sink, buf, sizeof buf, o);
+  TEST_ASSERT_EQUAL(Status::Ok, r.status);
+  TEST_ASSERT_TRUE(r.bodyBytes >= 4000 && r.bodyBytes < 4000 + 512);
+  TEST_ASSERT_FALSE(t.open);
+  TEST_ASSERT_EQUAL(Status::Truncated, sink.finish());
+  TEST_ASSERT_TRUE(page->count > 10);
+  TEST_ASSERT_EQUAL_STRING("Livro 0", page->str(page->entries[0].title));
+  delete page;
+}
+
 }  // namespace
 
 void setUp() {}
@@ -545,15 +625,18 @@ int main(int, char**) {
   RUN_TEST(test_session_auto_connects_best_saved_then_falls_back);
   RUN_TEST(test_session_manual_choice_password_and_save);
   RUN_TEST(test_session_wrong_password_from_user_does_not_retry_others);
+  RUN_TEST(test_session_saved_password_rejected_asks_again);
   RUN_TEST(test_session_join_lost_and_leave);
   RUN_TEST(test_url_stack);
   RUN_TEST(test_classify);
   RUN_TEST(test_fetch_download_with_redirect_any_chunk);
   RUN_TEST(test_fetch_cut_anywhere_leaves_nothing);
   RUN_TEST(test_fetch_cancel_in_the_middle);
+  RUN_TEST(test_fetch_cancel_right_after_connect);
   RUN_TEST(test_fetch_card_full_mid_download);
   RUN_TEST(test_fetch_transport_errors_and_redirect_limits);
   RUN_TEST(test_fetch_feed_through_feed_sink);
+  RUN_TEST(test_fetch_body_ceiling_keeps_what_arrived);
   RUN_TEST(test_session_set_target_keeps_phase);
   return UNITY_END();
 }

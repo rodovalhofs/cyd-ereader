@@ -99,6 +99,7 @@ char s_prevPath[ui::ReaderScreen::kPathMax];  // livro aberto antes da bancada (
 void App::beforeRestart(void* self) {
   App* app = static_cast<App*>(self);
   app->reader_.close();  // grava o progresso pendente e apaga a guarda de boot antes do reinício
+  app->saveSettingsNow();  // ajustes ainda não gravados (como na troca para a Rede)
 }
 
 void App::noteSerialActivity(SerialScope scope) {

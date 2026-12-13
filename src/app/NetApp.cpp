@@ -3,6 +3,8 @@
 #include <Arduino.h>
 #include <esp_heap_caps.h>
 #include <esp_system.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/time.h>
@@ -126,8 +128,12 @@ void NetApp::setup() {
     return;
   }
   net_ = new (std::nothrow) NetMode(ctx_, CYD_FW_VERSION);
-  if (!net_ || !net_->begin(targetFrom(target))) {
-    showFatal(ui::str::kNetNoMemory);
+  const char* why = net_ ? net_->begin(targetFrom(target)) : ui::str::kNetNoMemory;
+  if (why) {
+    // Sem o NetMode, a mensagem volta sozinha ao Leitor (kFatalBackMs); com ele, a tela ficava presa.
+    delete net_;
+    net_ = nullptr;
+    showFatal(why);
     return;
   }
 }
@@ -459,9 +465,11 @@ void NetApp::printHeap() {
   // de 32 bits (~36 KB que nunca servem a esses buffers). Sem "min8" de propósito: o mínimo do IDF soma o mínimo de
   // CADA região, de momentos diferentes, e a montagem do SD segura o maior bloco de propósito (SdFileSystem) — a
   // soma dá ~2,4 KB sem o heap ter chegado perto disso (medido em 07/12/2026: ver o mínimo local no net get).
-  Serial.printf("HEAP agora free=%lu min=%lu big=%lu free8=%lu t=%lu app=rede tema=%s\n", (unsigned long)s.freeB,
-                (unsigned long)s.minFreeB, (unsigned long)s.largestB,
-                (unsigned long)heap_caps_get_free_size(MALLOC_CAP_8BIT), (unsigned long)s.atMs, ui::activeTheme().id);
+  // pilha_min: o menor espaço livre (bytes) que a pilha do laço já teve; o handshake TLS roda nela.
+  Serial.printf("HEAP agora free=%lu min=%lu big=%lu free8=%lu t=%lu app=rede tema=%s pilha_min=%u\n",
+                (unsigned long)s.freeB, (unsigned long)s.minFreeB, (unsigned long)s.largestB,
+                (unsigned long)heap_caps_get_free_size(MALLOC_CAP_8BIT), (unsigned long)s.atMs, ui::activeTheme().id,
+                unsigned(uxTaskGetStackHighWaterMark(nullptr)));
 }
 
 const char* NetApp::screenName() const {

@@ -39,8 +39,12 @@ struct FetchOptions {
   const char* version = "0.0.0";  // vai no User-Agent
   const char* accept = "*/*";
   uint8_t maxRedirects = kMaxRedirects;
-  CancelFn cancel = nullptr;  // consultado antes de conectar e a cada leitura
+  // Consultado antes e logo depois de conectar (a conexão bloqueia: DNS, TCP, TLS) e a cada leitura.
+  CancelFn cancel = nullptr;
   void* ctx = nullptr;
+  // Teto do corpo (feeds, OpenSearch): ao chegar nele para de ler e devolve Ok com o que já veio (o sink decide
+  // se basta). 0 = sem teto (o download tem o seu, DownloadOptions::maxBytes).
+  uint32_t maxBody = 0;
 };
 
 struct FetchResult {

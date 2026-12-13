@@ -413,16 +413,25 @@ void test_upload_never_overwrites() {
 // ---- Rotas e utilidades -------------------------------------------------------------------------------
 
 void test_routes() {
-  TEST_ASSERT_EQUAL(Route::Page, route(Method::Get, "/"));
-  TEST_ASSERT_EQUAL(Route::Page, route(Method::Head, "/?x=1"));
-  TEST_ASSERT_EQUAL(Route::Info, route(Method::Get, "/api/info"));
-  TEST_ASSERT_EQUAL(Route::List, route(Method::Get, "/api/list?col=a"));
-  TEST_ASSERT_EQUAL(Route::Upload, route(Method::Put, "/api/upload?col=&name=a.txt"));
-  TEST_ASSERT_EQUAL(Route::MethodNotAllowed, route(Method::Post, "/api/upload"));
-  TEST_ASSERT_EQUAL(Route::MethodNotAllowed, route(Method::Put, "/"));
-  TEST_ASSERT_EQUAL(Route::Favicon, route(Method::Get, "/favicon.ico"));
-  TEST_ASSERT_EQUAL(Route::NotFound, route(Method::Get, "/../sd/x"));
-  TEST_ASSERT_EQUAL(Route::NotFound, route(Method::Get, "/api/info/"));
+  const char* k = "0427";
+  TEST_ASSERT_EQUAL(Route::Page, route(Method::Get, "/", k));
+  TEST_ASSERT_EQUAL(Route::Page, route(Method::Head, "/?x=1", k));
+  TEST_ASSERT_EQUAL(Route::Page, route(Method::Get, "/?k=0427", k));
+  TEST_ASSERT_EQUAL(Route::Info, route(Method::Get, "/api/info?k=0427", k));
+  TEST_ASSERT_EQUAL(Route::List, route(Method::Get, "/api/list?k=0427&col=a", k));
+  TEST_ASSERT_EQUAL(Route::Upload, route(Method::Put, "/api/upload?col=&name=a.txt&k=0427", k));
+  TEST_ASSERT_EQUAL(Route::MethodNotAllowed, route(Method::Post, "/api/upload", k));
+  TEST_ASSERT_EQUAL(Route::MethodNotAllowed, route(Method::Put, "/", k));
+  TEST_ASSERT_EQUAL(Route::Favicon, route(Method::Get, "/favicon.ico", k));
+  TEST_ASSERT_EQUAL(Route::NotFound, route(Method::Get, "/../sd/x", k));
+  TEST_ASSERT_EQUAL(Route::NotFound, route(Method::Get, "/api/info/", k));
+  // Sem o código certo, nenhuma rota /api/* responde (outro aparelho da rede local não grava nem lista).
+  TEST_ASSERT_EQUAL(Route::Forbidden, route(Method::Get, "/api/info", k));
+  TEST_ASSERT_EQUAL(Route::Forbidden, route(Method::Get, "/api/list?col=a&k=0426", k));
+  TEST_ASSERT_EQUAL(Route::Forbidden, route(Method::Put, "/api/upload?k=04270&name=a.txt", k));
+  TEST_ASSERT_EQUAL(Route::Forbidden, route(Method::Put, "/api/upload?k=&name=a.txt", k));
+  TEST_ASSERT_EQUAL(Route::Forbidden, route(Method::Get, "/api/info?k=", ""));
+  TEST_ASSERT_EQUAL(Route::Forbidden, route(Method::Get, "/api/info?k=0427", nullptr));
   const char* q = nullptr;
   TEST_ASSERT_EQUAL(9, splitTarget("/api/list?col=a", &q));
   TEST_ASSERT_EQUAL_STRING("col=a", q);
@@ -457,6 +466,46 @@ void test_query_and_decode() {
   TEST_ASSERT_FALSE(queryParam("name=0123456789", "name", out, 5));     // não cabe
   TEST_ASSERT_TRUE(percentDecode("a+b%2B", 6, out, sizeof out, false));
   TEST_ASSERT_EQUAL_STRING("a+b+", out);
+  // Opcional: ausente vale (""), inválido ou longo demais não cai no padrão em silêncio.
+  std::strcpy(out, "lixo");
+  TEST_ASSERT_TRUE(optionalParam("name=a.txt", "col", out, sizeof out));
+  TEST_ASSERT_EQUAL_STRING("", out);
+  TEST_ASSERT_TRUE(optionalParam(nullptr, "col", out, sizeof out));
+  TEST_ASSERT_TRUE(optionalParam("collection=x&col=Contos", "col", out, sizeof out));
+  TEST_ASSERT_EQUAL_STRING("Contos", out);
+  TEST_ASSERT_FALSE(optionalParam("col=%0a", "col", out, sizeof out));
+  const std::string longCol = "name=a&col=" + std::string(80, 'x');  // não cabe em out
+  TEST_ASSERT_FALSE(optionalParam(longCol.c_str(), "col", out, sizeof out));
+}
+
+// .part esquecido por uma queda de energia some; o resto (livros, .part fora de /books, pastas ocultas, nomes
+// parecidos) fica.
+void test_remove_stale_parts() {
+  store::MemFileSystem fs;
+  fs.put("/books/a.epub.part", "x");
+  fs.put("/books/a.epub", "livro");
+  fs.put("/books/Downloads/Dom Casmurro.epub.part", "x");
+  fs.put("/books/Downloads/Dom Casmurro.epub", "livro");
+  fs.put("/books/C1/C2/C3/C4/fundo.txt.part", "x");     // 4 níveis de coleção: alcançado
+  fs.put("/books/C1/C2/C3/C4/C5/alem.txt.part", "x");  // passou do limite: fica
+  fs.put("/books/.oculta/x.part", "x");
+  fs.put("/books/partes.txt", "livro");
+  fs.put("/books/.part", "x");
+  fs.put("/books/b.part.txt", "livro");
+  fs.put("/outra/z.part", "x");
+  for (int i = 0; i < 5; ++i) fs.put("/books/Muitos/" + std::to_string(i) + ".txt.part", "x");  // mais que uma volta
+  TEST_ASSERT_EQUAL_UINT16(8, removeStaleParts(fs));
+  TEST_ASSERT_FALSE(fs.exists("/books/a.epub.part"));
+  TEST_ASSERT_FALSE(fs.exists("/books/Downloads/Dom Casmurro.epub.part"));
+  TEST_ASSERT_FALSE(fs.exists("/books/C1/C2/C3/C4/fundo.txt.part"));
+  TEST_ASSERT_FALSE(fs.exists("/books/Muitos/4.txt.part"));
+  for (const char* keep : {"/books/a.epub", "/books/Downloads/Dom Casmurro.epub", "/books/C1/C2/C3/C4/C5/alem.txt.part",
+                           "/books/.oculta/x.part", "/books/partes.txt", "/books/.part", "/books/b.part.txt",
+                           "/outra/z.part"})
+    TEST_ASSERT_TRUE_MESSAGE(fs.exists(keep), keep);
+  TEST_ASSERT_EQUAL_UINT16(0, removeStaleParts(fs));
+  store::MemFileSystem empty;  // sem /books: nada a fazer
+  TEST_ASSERT_EQUAL_UINT16(0, removeStaleParts(empty));
 }
 
 void test_json_escape() {
@@ -564,6 +613,7 @@ int main(int, char**) {
   RUN_TEST(test_routes);
   RUN_TEST(test_host_allowed);
   RUN_TEST(test_query_and_decode);
+  RUN_TEST(test_remove_stale_parts);
   RUN_TEST(test_json_escape);
   RUN_TEST(test_embedded_page_matches_source);
   return UNITY_END();

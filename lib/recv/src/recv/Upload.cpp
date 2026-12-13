@@ -49,6 +49,62 @@ const char* errorCode(UploadError e) {
   return "erro";
 }
 
+namespace {
+
+constexpr uint8_t kMaxStale = 2;  // por volta; o FatFs não apaga com segurança no meio da listagem
+constexpr size_t kPathCap = kMaxUploadPath + 8;
+
+struct Stale {
+  char found[kMaxStale][kPathCap];
+  uint8_t n = 0;
+  bool more = false;
+};
+
+struct Level {
+  store::FileSystem& fs;
+  Stale& stale;
+  const char* dir;
+  uint8_t depth;
+};
+
+bool visitStale(const store::DirEntry& e, void* p);
+
+void sweep(store::FileSystem& fs, Stale& s, const char* dir, uint8_t depth) {
+  Level l{fs, s, dir, depth};
+  fs.list(dir, visitStale, &l);
+}
+
+bool visitStale(const store::DirEntry& e, void* p) {
+  auto* l = static_cast<Level*>(p);
+  if (e.name[0] == '.') return true;  // ".", "..", pastas e arquivos ocultos
+  char path[kPathCap];
+  const int pn = std::snprintf(path, sizeof path, "%s/%s", l->dir, e.name);
+  if (pn < 0 || size_t(pn) >= sizeof path) return true;
+  if (e.isDir) {
+    if (l->depth < kMaxCollectionDepth) sweep(l->fs, l->stale, path, uint8_t(l->depth + 1));
+    return true;
+  }
+  const size_t n = std::strlen(e.name);
+  if (n <= 5 || std::strcmp(e.name + n - 5, ".part") != 0) return true;
+  if (l->stale.n < kMaxStale) std::memcpy(l->stale.found[l->stale.n++], path, size_t(pn) + 1);
+  else l->stale.more = true;
+  return true;
+}
+
+}  // namespace
+
+uint16_t removeStaleParts(store::FileSystem& fs) {
+  uint16_t removed = 0;
+  for (uint8_t round = 0; round < 8; ++round) {  // teto: um .part que não apaga não prende o laço
+    Stale s;
+    sweep(fs, s, kBooksRoot, 0);
+    for (uint8_t i = 0; i < s.n; ++i)
+      if (fs.remove(s.found[i])) ++removed;
+    if (!s.more) break;
+  }
+  return removed;
+}
+
 Upload::Upload(store::FileSystem& fs, uint8_t* stage, size_t stageCap) : fs_(fs), stage_(stage), stageCap_(stage ? stageCap : 0) {}
 
 Upload::~Upload() {

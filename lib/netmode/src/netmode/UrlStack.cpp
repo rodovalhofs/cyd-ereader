@@ -11,7 +11,6 @@ bool UrlStack::push(const char* url, uint8_t page) {
   if (count_ == kDepth) {  // cheia: a mais antiga sai
     head_ = uint8_t((head_ + 1) % kDepth);
     --count_;
-    ++dropped_;
   }
   const uint8_t s = slot(count_);
   std::memcpy(urls_[s], url, n + 1);
