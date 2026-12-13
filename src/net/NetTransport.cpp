@@ -7,6 +7,14 @@
 #include <WiFi.h>
 #include <esp_heap_caps.h>
 #include <lwip/sockets.h>
+#include <sdkconfig.h>
+
+// O framework recompilado com o custom_sdkconfig do platformio.ini (PR #42) pode ser trocado em silêncio pelo de
+// fábrica (pacote reinstalado, sdkconfig.defaults velho na raiz): sem isto o build passaria com a janela de 5,7 KB.
+static_assert(CONFIG_LWIP_TCP_WND_DEFAULT == 16384,
+              "framework sem a janela TCP de 16 KB: apague sdkconfig.defaults e sdkconfig.cyd2usb* e compile de novo");
+static_assert(CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN == 4096,
+              "framework sem o buffer de saida TLS de 4 KB: apague sdkconfig.defaults e sdkconfig.cyd2usb* e compile de novo");
 
 namespace cyd::net {
 

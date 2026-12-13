@@ -320,8 +320,9 @@ void App::afterMount(bool allowRemount) {
     if (hasIntent_) {
       hasIntent_ = false;
       if (intent_.kind == handoff::IntentKind::Book) {
-        openBook(intent_.path, intent_.useOffset, reader::Position{intent_.chapter, intent_.offset}, bootStartMs_,
-                 true);
+        // Não recusa livro marcado: ele estava aberto (ou acabou de ser baixado) antes da troca, que é reset por
+        // software; se travar agora, a guarda de boot marca e a intenção já foi apagada, então não há laço.
+        openBook(intent_.path, intent_.useOffset, reader::Position{intent_.chapter, intent_.offset}, bootStartMs_);
         if (screen_ == Screen::Reader) return;
         // Não abriu: a biblioteca fica na pasta do livro (a mensagem de erro, se houver, volta para lá).
         char* slash = strrchr(intent_.path, '/');
