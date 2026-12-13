@@ -51,6 +51,7 @@ void Session::enter(Target t) {
   fail_ = ConnectFail::None;
   failedSsid_[0] = '\0';
   manual_ = false;
+  rescans_ = 0;
   phase_ = Phase::Scanning;
 }
 
@@ -82,7 +83,13 @@ void Session::scanDone(const ScanItem* items, uint8_t n, const Credentials& save
     const int k = saved.find(items[i].ssid);
     if (k >= 0) cand_[candCount_++] = saved.at(uint8_t(k));
   }
-  if (!nextCandidate()) phase_ = Phase::Choosing;
+  if (nextCandidate()) return;
+  // Salva fora da busca: a 1ª depois de ligar o rádio às vezes não a vê. O App começa outra busca (assíncrona).
+  if (saved.count() > 0 && rescans_ < kAutoRescans) {
+    ++rescans_;
+    return;
+  }
+  phase_ = Phase::Choosing;
 }
 
 void Session::choose(const ScanItem& item, const Credentials& saved) {
@@ -148,6 +155,7 @@ void Session::failed(ConnectFail why) {
 void Session::lost() {
   if (phase_ != Phase::Online) return;
   manual_ = false;
+  rescans_ = 0;
   phase_ = Phase::Scanning;  // busca de novo: a mesma rede (salva) volta pelo scanDone
 }
 

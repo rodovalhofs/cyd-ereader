@@ -401,8 +401,9 @@ void NetApp::runCommand(diag::Command& c) {
       }
       char hhmm[6];
       const bool valid = hal::wallclock::hhmm(hhmm, sizeof hhmm);
-      Serial.printf("HORA ok valida=%d agora=%s epoch=%lu\n", int(valid), valid ? hhmm : "-",
-                    (unsigned long)time(nullptr));
+      // ntp=1: a hora veio do NTP e o TLS confere a validade do certificado (NetTransport::certDatesOk).
+      Serial.printf("HORA ok valida=%d agora=%s epoch=%lu ntp=%d\n", int(valid), valid ? hhmm : "-",
+                    (unsigned long)time(nullptr), int(hal::WifiHal::clockSynced()));
       return;
     }
     case diag::CmdKind::Wifi:

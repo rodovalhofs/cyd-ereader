@@ -5,9 +5,12 @@
 // ao abrir e o reinício devolve o heap inteiro.
 //
 // Uma tela só, com vistas internas (View). Operações longas (feed,
-// download) bloqueiam o laço, com progresso na tela e "Cancelar" consultado pelo toque durante a transferência.
+// download) bloqueiam o laço, com progresso na tela e "Cancelar" vigiado por um timer durante a transferência.
 #pragma once
+#include <esp_timer.h>
 #include <stdint.h>
+
+#include <atomic>
 
 #include "catalog/Catalogs.h"
 #include "hal/WifiHal.h"
@@ -74,6 +77,7 @@ class NetMode {
   // Wi-Fi e sessão.
   void startScanIfNeeded();
   void pollScan();
+  void afterScan();  // depois do scanDone: conectar, buscar de novo ou mostrar a lista
   void pollLink();
   void connectNow();
   void onOnline();
@@ -128,6 +132,11 @@ class NetMode {
   static bool cancelCheck(void* self);
   static bool downloadProgress(uint32_t done, uint32_t total, void* self);
   bool cancelTouched();
+  // Vigia do Cancelar (timer de 10 ms, outra tarefa): DNS, TCP e TLS bloqueiam até 8 s cada sem olhar o toque, e
+  // um toque curto nesse meio se perdia. Ligada depois de desenhar a tela ocupada; waitRelease() desliga.
+  void startCancelWatch();
+  void stopCancelWatch();
+  static void watchTouch(void* self);
   void waitRelease();
   void leave(Exit e);
 
@@ -150,6 +159,9 @@ class NetMode {
   bool activity_ = false;
   bool swallow_ = false;
   bool cancel_ = false;  // o usuário tocou em Cancelar durante a transferência
+  esp_timer_handle_t watch_ = nullptr;
+  // Com a vigia ligada só ela lê o toque (o SPI do toque é por software, sem trava): o laço lê só cancelHit_.
+  std::atomic<bool> watching_{false}, inWatch_{false}, cancelHit_{false};
   uint8_t listPage_ = 0;
   bool showPass_ = false;
   kbd::Keyboard kb_;

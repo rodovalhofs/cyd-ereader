@@ -38,6 +38,8 @@ void clearScreen(lgfx::LovyanGFX& g);  // cor de fundo do tema
 // Fundo decorado (biblioteca, configurações): imagem "fundo" do tema, se houver, senão o fundo desenhado
 // por código (theme::Backdrop) ou a cor de fundo. Só na área r.
 void drawBackdrop(lgfx::LovyanGFX& g, const Rect& r);
+// Fundo de uma lista: cor sólida sob as `usedH` px de cima (as linhas com card) e o decorado só no resto.
+void drawListBackdrop(lgfx::LovyanGFX& g, const Rect& r, int16_t usedH);
 void drawHeader(lgfx::LovyanGFX& g, const char* title, const char* right = nullptr);
 // Barra de título no estilo do tema em qualquer retângulo (janelas, prévia).
 void drawTitleBar(lgfx::LovyanGFX& g, const Rect& r, const char* title, const char* right = nullptr);

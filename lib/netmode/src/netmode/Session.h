@@ -3,6 +3,7 @@
 // avisa aqui; aqui se decide o que vem depois e qual tela mostrar.
 //
 //   Off --enter--> Scanning --scanDone--> Connecting (rede salva visível, a de melhor sinal primeiro)
+//                                     \-> Scanning   (há salvas mas nenhuma visível: até kAutoRescans buscas)
 //                                     \-> Choosing   (nenhuma salva visível: lista de redes)
 //   Choosing --choose--> Connecting (salva ou aberta) | Password (protegida, não salva ou com a senha salva
 //            recusada na última tentativa) --password--> Connecting
@@ -27,6 +28,7 @@ struct ScanItem {
 };
 
 constexpr uint8_t kMaxScan = 16;
+constexpr uint8_t kAutoRescans = 2;  // buscas a mais quando nenhuma rede salva aparece (enter ou lost)
 
 // 0..4 barras pelo RSSI (dBm): >= -55: 4, >= -65: 3, >= -75: 2, >= -85: 1, abaixo: 0.
 uint8_t signalBars(int8_t rssi);
@@ -74,6 +76,7 @@ class Session {
   char pass_[kMaxPass + 1] = {0};
   bool fromUser_ = false;
   bool manual_ = false;  // a busca veio do usuário (Buscar/Trocar rede): mostra a lista, sem conectar sozinho
+  uint8_t rescans_ = 0;  // buscas automáticas já repetidas desde enter/lost
   ConnectFail fail_ = ConnectFail::None;
   char failedSsid_[kMaxSsid + 1] = {0};
   // Salvas visíveis ainda não tentadas, em ordem de sinal (índices em `saved`), e cópia das senhas delas.

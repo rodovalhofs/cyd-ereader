@@ -578,7 +578,6 @@ h3.h3 { font: var(--md-sys-typescale-title-medium); }
 .cyd-menu__grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; padding: 0 5px; }
 .cyd-menu__grid--4 { grid-template-columns: auto 1fr auto auto; align-items: center; }
 .cyd-menu__grid + .cyd-menu__grid { margin-top: 5px; }
-.cyd-menu__grid--3 { grid-template-columns: repeat(3, 1fr); }
 .cyd-menu__grid .cyd-btn { display: block; text-align: center; padding: 6px 4px; font-size: 15px; line-height: 1.2; }
 .cyd-menu__grid--4 > span:not(.cyd-btn) { text-align: center; }
 

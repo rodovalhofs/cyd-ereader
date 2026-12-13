@@ -58,23 +58,21 @@ static_assert(sizeof(library::Entry) <= 12, "Entry cresceu: 256 entradas estatic
 
 enum FooterBtn : uint8_t { kBtnUp, kBtnPrev, kBtnNext, kBtnMenu, kBtnCount };
 
-// Janela do menu da biblioteca: 6 linhas de botões de 40 px (RNF-12); as duas últimas são divididas ao meio
-// (metades de 104 px: "Diagnóstico" mede 91 px na Noto Sans 16).
-//   y:  42 Ordem | 86 Catálogos | 130 Receber livros por Wi-Fi | 174 Ajustes
-//       218 Dormir (x 14..117) / Desligar (x 122..225) | 262 Diagnóstico (x 14..117) / Fechar (x 122..225)
+// Janela do menu da biblioteca: 5 linhas de botões de 48 px a cada 54 (RNF-12 pede 40); as duas últimas são
+// divididas ao meio (metades de 104 px: "Diagnóstico" mede 91 px na Noto Sans 16).
+//   y:  42 Ordem | 96 Livros por Wi-Fi | 150 Ajustes
+//       204 Dormir (x 14..117) / Desligar (x 122..225) | 258 Diagnóstico (x 14..117) / Fechar (x 122..225)
 constexpr Rect kMenuWin{8, 8, 224, 304};
-enum MenuItem : uint8_t {
-  kMiSort, kMiCatalogs, kMiReceive, kMiSettings, kMiSleep, kMiPowerOff, kMiDiag, kMiClose, kMiCount
-};
+enum MenuItem : uint8_t { kMiSort, kMiWifi, kMiSettings, kMiSleep, kMiPowerOff, kMiDiag, kMiClose, kMiCount };
 Rect menuButton(uint8_t i) {
   const int16_t x = int16_t(kMenuWin.x + 6), w = int16_t(kMenuWin.w - 12), half = int16_t(w / 2 - 2);
-  auto row = [](uint8_t r) { return int16_t(kMenuWin.y + 34 + r * 44); };
+  auto row = [](uint8_t r) { return int16_t(kMenuWin.y + 34 + r * 54); };
   switch (i) {
-    case kMiSleep: return Rect{x, row(4), half, 40};
-    case kMiPowerOff: return Rect{int16_t(x + w / 2 + 2), row(4), half, 40};
-    case kMiDiag: return Rect{x, row(5), half, 40};
-    case kMiClose: return Rect{int16_t(x + w / 2 + 2), row(5), half, 40};
-    default: return Rect{x, row(i), w, 40};
+    case kMiSleep: return Rect{x, row(3), half, 48};
+    case kMiPowerOff: return Rect{int16_t(x + w / 2 + 2), row(3), half, 48};
+    case kMiDiag: return Rect{x, row(4), half, 48};
+    case kMiClose: return Rect{int16_t(x + w / 2 + 2), row(4), half, 48};
+    default: return Rect{x, row(i), w, 48};
   }
 }
 
@@ -259,9 +257,13 @@ void LibraryScreen::draw() {
   snprintf(pg, sizeof pg, str::kPageFmt, unsigned(page_ + 1), unsigned(pageCount()));
   drawHeader(g, title, pg);
   const int16_t listY = kHeaderH, listH = kScreenH - kHeaderH - kFooterH;
-  drawBackdrop(g, Rect{0, listY, kScreenW, listH});
-
   const uint8_t rows = rowsPerPage();
+  const size_t first = size_t(page_) * rows;
+  size_t used = slotCount() > first ? slotCount() - first : 0;
+  if (used > rows) used = rows;
+  if (lastStatus_ == Status::Truncated) used = rows + 1;  // a nota fica na linha livre embaixo
+  drawListBackdrop(g, Rect{0, listY, kScreenW, listH}, int16_t(used * kRowH));
+
   const int16_t ty = (kRowH - 4 - uiLineHeight()) / 2;
   loadCards();
   if (listing_.count() == 0) {
@@ -398,12 +400,12 @@ void LibraryScreen::drawMenu() {
   drawWindow(g, kMenuWin, str::kMenuTitle);
   char sortLabel[32];
   snprintf(sortLabel, sizeof sortLabel, str::kSortFmt, sortName(ctx_.settings.librarySort));
-  const char* const labels[kMiCount] = {sortLabel,         str::kMenuCatalogs, str::kMenuReceive,
-                                        str::kSettingsTitle, str::kMenuSleep,  str::kMenuPowerOff,
-                                        str::kBtnDiagnostic, str::kMenuClose};
+  const char* const labels[kMiCount] = {sortLabel,          str::kMenuWifiBooks, str::kSettingsTitle,
+                                        str::kMenuSleep,    str::kMenuPowerOff,  str::kBtnDiagnostic,
+                                        str::kMenuClose};
   for (uint8_t i = 0; i < kMiCount; ++i) {
     // Metades lado a lado (Dormir | Desligar, Diagnóstico | Fechar): uma fonte só por linha.
-    const bool small = i >= kMiSleep && groupNeedsSmallFont(g, menuButton(i), &labels[i & ~1u], 2);
+    const bool small = i >= kMiSleep && groupNeedsSmallFont(g, menuButton(i), &labels[i - (i - kMiSleep) % 2], 2);
     drawButtonOn(g, menuButton(i), labels[i], pal().panel, true, false, small);
   }
   useUiFont(g);
@@ -445,8 +447,7 @@ Nav LibraryScreen::menuTap(int16_t x, int16_t y) {
     if (!menuButton(i).contains(x, y)) continue;
     menuOpen_ = false;
     switch (i) {
-      case kMiCatalogs: return Nav::Catalogs;
-      case kMiReceive: return Nav::Receive;
+      case kMiWifi: return Nav::WifiBooks;
       case kMiSort:
         sortOpen_ = true;
         draw();  // a lista por baixo, sem o menu; a janela "Ordenar por" por cima

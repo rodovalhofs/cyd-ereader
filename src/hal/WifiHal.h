@@ -39,6 +39,9 @@ class WifiHal {
   bool startMdns();  // http://cyd-ereader.local/ (serviço _http._tcp na porta 80)
   // NTP em segundo plano, fuso de Brasília (core::kTimezone). A hora se lê por hal::wallclock (WallClock.h).
   void startClock(const char* server);
+  // A hora do sistema veio do NTP nesta sessão (não do comando "hora" nem do boot): só então o transporte
+  // confere a validade (datas) do certificado do servidor.
+  static bool clockSynced();
 
  private:
   bool on_ = false;

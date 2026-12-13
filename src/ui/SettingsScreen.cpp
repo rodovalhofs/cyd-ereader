@@ -203,7 +203,7 @@ void SettingsScreen::drawRoot() {
   auto& g = ctx_.display.gfx();
   const theme::Palette& p = pal();
   drawHeader(g, str::kSettingsTitle);
-  drawBackdrop(g, Rect{0, kHeaderH, kScreenW, int16_t(kScreenH - kHeaderH - kFooterH)});
+  drawListBackdrop(g, Rect{0, kHeaderH, kScreenW, int16_t(kScreenH - kHeaderH - kFooterH)}, kRootCount * 40);
   static const char* const kNames[kRootCount] = {str::kSecBrightness, str::kSecReading, str::kSecAppearance,
                                                  str::kSecSound, str::kSecPower, str::kSecSystemCfg};
   for (uint8_t i = 0; i < kRootCount; ++i) {
@@ -294,6 +294,10 @@ Nav SettingsScreen::tapBrightness(int16_t x, int16_t y) {
   }
   if (kBrightSlider.contains(x, y) || (y >= kTop && y < kBrightSlider.y)) {
     setBrightness(ctx_, sliderValue(kBrightSlider, x));
+    dirty();
+    ctx_.changes |= chg::kBrightness;
+    drawLevel();  // só o "Nível" e a barra: o resto da tela não muda
+    return Nav::None;
   } else if (kAutoRow.contains(x, y)) {
     s.autoBrightness = !s.autoBrightness;
   } else if (s.autoBrightness && kBtnResetAuto.contains(x, y)) {  // volta à curva de fábrica
