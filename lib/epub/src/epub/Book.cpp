@@ -598,7 +598,8 @@ bool scanVisit(const char* name, size_t len, const zip::Entry& e, void* p) {
       return false;
     }
     c->s.found[i / 8] = static_cast<uint8_t>(c->s.found[i / 8] | (1u << (i % 8)));
-    c->total += e.uncompressedSize;
+    // Tamanhos declarados (EPUB hostil) podem somar mais de 4 GiB: satura em vez de dar a volta.
+    c->total = e.uncompressedSize > 0xFFFFFFFFu - c->total ? 0xFFFFFFFFu : c->total + e.uncompressedSize;
   }
   if (c->wantCover && !c->haveCover && h == c->coverHash) {
     c->cover = e;

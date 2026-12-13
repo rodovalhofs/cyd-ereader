@@ -520,6 +520,27 @@ void test_corrupted_index_is_rejected() {
   TEST_ASSERT_EQUAL(static_cast<int>(Status::Corrupt), static_cast<int>(bi.open(cut, info)));
 }
 
+// Diretório central hostil: capítulos de 2 GiB declarados somam mais de 4 GiB; o total satura (antes dava a volta).
+void test_total_uncompressed_saturates() {
+  std::vector<uint8_t> d = readFile("test/fixtures/epub/v01_epub2_ncx.epub");
+  int patched = 0;
+  for (size_t i = 0; i + 46 <= d.size(); ++i) {
+    if (d[i] != 'P' || d[i + 1] != 'K' || d[i + 2] != 1 || d[i + 3] != 2) continue;  // registro central
+    const size_t nameLen = size_t(d[i + 28] | d[i + 29] << 8);
+    if (i + 46 + nameLen > d.size()) continue;
+    if (std::string(reinterpret_cast<const char*>(&d[i + 46]), nameLen).find("capitulo") == std::string::npos) continue;
+    const uint8_t twoGiB[4] = {0, 0, 0, 0x80};
+    std::memcpy(&d[i + 24], twoGiB, 4);  // tamanho descomprimido
+    ++patched;
+  }
+  TEST_ASSERT_EQUAL(3, patched);
+  FixedFile epub(d), idx(1u << 20);
+  BookInfo info;
+  const IndexResult r = indexBook(epub, idx, W().ws, W().win(), info);
+  TEST_ASSERT_EQUAL(static_cast<int>(Status::Ok), static_cast<int>(r.status));
+  TEST_ASSERT_EQUAL_UINT32(0xFFFFFFFFu, info.totalUncompressed);
+}
+
 void test_chapter_degradations() {
   auto bomb = openBook("d12_zip_bomb_30mb.epub");
   ChapterResult r;
@@ -664,6 +685,7 @@ int main() {
   RUN_TEST(test_missing_and_ghost_spine_items);
   RUN_TEST(test_toc_falls_back_when_nav_broken);
   RUN_TEST(test_corrupted_index_is_rejected);
+  RUN_TEST(test_total_uncompressed_saturates);
   RUN_TEST(test_chapter_degradations);
   RUN_TEST(test_corpus_outcomes_match_manifest);
   RUN_TEST(test_memory_budget);
