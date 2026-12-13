@@ -12,7 +12,7 @@ memória são liberadas: o desempenho da leitura e a memória livre são os mesm
 
 ## Temas embutidos
 
-Escolha em **Configurações > Aparência**. Toque num tema para ver a página inteira nele e depois toque em
+Escolha em **Ajustes > Aparência**. Toque num tema para ver a página inteira nele e depois toque em
 **Aplicar**.
 
 | Pasta (id) | Nome na tela | Estilo | Cores de leitura sugeridas |
@@ -102,7 +102,7 @@ leitura.cores=sepia
 As cores são `#RRGGBB` ou `RRGGBB` em hexadecimal. A tela usa cor de 16 bits (RGB565): tons muito
 próximos podem sair iguais.
 
-As cores de leitura sugeridas valem quando **Configurações > Leitura > Cores** está em **Tema** (o padrão).
+As cores de leitura sugeridas valem quando **Ajustes > Leitura > Cores** está em **Tema** (o padrão).
 Escolher Claro, Sépia ou Escuro ali, ou no menu de leitura, passa por cima da sugestão.
 
 ### Imagens
@@ -124,7 +124,7 @@ Escolher Claro, Sépia ou Escuro ali, ou no menu de leitura, passa por cima da s
   80) deixa isso rápido; um BMP de 240 KB demora mais para ser lido do cartão.
 - Os dois ícones ficam na memória (cerca de 1 KB cada) enquanto a biblioteca está na tela e são liberados
   ao abrir um livro ou trocar de tema.
-- A lista e a prévia em **Configurações > Aparência** já usam o `nome`, as cores e os estilos do `theme.txt`;
+- A lista e a prévia em **Ajustes > Aparência** já usam o `nome`, as cores e os estilos do `theme.txt`;
   as imagens aparecem depois de tocar em **Aplicar**.
 
 ## Onde fica gravado

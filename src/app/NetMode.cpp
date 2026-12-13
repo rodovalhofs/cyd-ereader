@@ -982,22 +982,25 @@ void NetMode::drawReceiveStatus() {
     g.setTextColor(p.muted, p.bg);
     g.drawString(str::kRecvWaiting, 8, y0 + 2);
   }
-  g.setTextColor(p.fg, p.bg);
-  snprintf(line, sizeof line, str::kRecvCountFmt, unsigned(server_->okCount()));
-  if (server_->okCount() && server_->lastKBps()) {
-    char sp[24];
-    snprintf(sp, sizeof sp, "  (%lu KB/s)", (unsigned long)server_->lastKBps());
-    strlcat(line, sp, sizeof line);
+  // 58 px até o rodapé: a contagem divide a 2ª linha com a barra (só uma aparece) e o último envio vai na 3ª.
+  if (!server_->receiving()) {
+    g.setTextColor(p.fg, p.bg);
+    snprintf(line, sizeof line, str::kRecvCountFmt, unsigned(server_->okCount()));
+    if (server_->okCount() && server_->lastKBps()) {
+      char sp[24];
+      snprintf(sp, sizeof sp, "  (%lu KB/s)", (unsigned long)server_->lastKBps());
+      strlcat(line, sp, sizeof line);
+    }
+    g.drawString(line, 8, y0 + 20);
   }
-  g.drawString(line, 8, y0 + 36);
   if (server_->recentCount()) {
     const net::RecvServer::Recent& r = server_->recent(0);
     if (r.ok) {
-      ui::drawClipped(g, r.name, 8, y0 + 52, 224);
+      ui::drawClipped(g, r.name, 8, y0 + 38, 224);
     } else {
       snprintf(line, sizeof line, str::kRecvFailFmt, r.name, recvErrorText(r.error));
       g.setTextColor(ui::accentText(), p.bg);
-      ui::drawClipped(g, line, 8, y0 + 52, 224);
+      ui::drawClipped(g, line, 8, y0 + 38, 224);
     }
   }
   ui::useUiFont(g);

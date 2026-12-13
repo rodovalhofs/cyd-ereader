@@ -80,7 +80,7 @@ constexpr const char* kMenuMark = "Marcar";
 constexpr const char* kMenuUnmark = "Desmarcar";
 constexpr const char* kMenuBookmarks = "Marcadores";
 constexpr const char* kBookmarksTitle = "Marcadores";
-constexpr const char* kBookmarksDeleteTitle = "Toque para apagar";
+constexpr const char* kBookmarksDeleteTitle = "Apagar: toque no x";
 constexpr const char* kBookmarksEmpty = "Nenhum marcador. No menu de leitura, toque em Marcar para guardar a página.";
 constexpr const char* kBookmarksDelete = "Apagar";
 constexpr const char* kBookmarksDone = "Pronto";
@@ -322,7 +322,6 @@ constexpr const char* kErrNetIncomplete = "A conexão caiu no meio. Tente de nov
 constexpr const char* kErrNetCancelled = "Cancelado.";
 
 constexpr const char* kRecvTitle = "Receber livros";
-constexpr const char* kRecvHint = "No computador ou celular, na mesma rede, abra:";
 constexpr const char* kRecvWaiting = "Aguardando arquivos...";
 constexpr const char* kRecvReceivingFmt = "Recebendo %s";
 constexpr const char* kRecvCountFmt = "Recebidos: %u";
