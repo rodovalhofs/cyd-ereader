@@ -42,6 +42,12 @@ struct UploadLimits {
   uint32_t reserveBytes = 256u * 1024u;      // folga deixada no cartão (cache dos livros, progresso)
 };
 
+// Apaga os "*.part" que uma queda de energia deixou sob /books (envio ou download do catálogo interrompidos):
+// só arquivos terminados em ".part", até kMaxCollectionDepth níveis de coleção, sem entrar em pastas ocultas
+// nem passar de kMaxUploadPath (os nossos sempre cabem). Devolve quantos apagou. Rode sem transferência em
+// andamento (o .part dela também seria apagado).
+uint16_t removeStaleParts(store::FileSystem& fs);
+
 class Upload {
  public:
   // stage/stageCap: bloco de trabalho do chamador (ex.: 4 KB). As escritas no cartão saem em blocos

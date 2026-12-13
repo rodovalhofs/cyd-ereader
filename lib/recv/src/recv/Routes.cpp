@@ -33,8 +33,9 @@ size_t splitTarget(const char* target, const char** query) {
   return q ? size_t(q - target) : std::strlen(target);
 }
 
-Route route(Method m, const char* target) {
-  const size_t n = splitTarget(target, nullptr);
+Route route(Method m, const char* target, const char* key) {
+  const char* query = nullptr;
+  const size_t n = splitTarget(target, &query);
   const bool get = m == Method::Get || m == Method::Head;
   struct R {
     const char* path;
@@ -47,8 +48,12 @@ Route route(Method m, const char* target) {
   };
   for (const R& r : kRoutes) {
     if (!pathIs(target, n, r.path)) continue;
-    if (r.put ? m == Method::Put : get) return r.r;
-    return Route::MethodNotAllowed;
+    if (!(r.put ? m == Method::Put : get)) return Route::MethodNotAllowed;
+    if (r.r == Route::Info || r.r == Route::List || r.r == Route::Upload) {
+      char k[kKeyLen + 2];
+      if (!key || !*key || !queryParam(query, "k", k, sizeof k) || std::strcmp(k, key) != 0) return Route::Forbidden;
+    }
+    return r.r;
   }
   return Route::NotFound;
 }
@@ -116,6 +121,21 @@ bool queryParam(const char* query, const char* key, char* out, size_t cap) {
     p = amp + 1;
   }
   return false;
+}
+
+bool optionalParam(const char* query, const char* key, char* out, size_t cap) {
+  if (queryParam(query, key, out, cap)) return true;
+  // Ausente = ok; presente (com ou sem "=") = o valor era inválido ou longo demais.
+  const size_t kn = std::strlen(key);
+  for (const char* p = query ? query : ""; *p;) {
+    const char* amp = std::strchr(p, '&');
+    const size_t len = amp ? size_t(amp - p) : std::strlen(p);
+    if (len >= kn && std::memcmp(p, key, kn) == 0 && (len == kn || p[kn] == '=')) return false;
+    if (!amp) break;
+    p = amp + 1;
+  }
+  if (cap) out[0] = '\0';
+  return true;
 }
 
 size_t jsonEscape(const char* in, char* out, size_t cap) {
