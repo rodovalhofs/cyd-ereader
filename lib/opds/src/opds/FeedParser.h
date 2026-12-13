@@ -132,7 +132,6 @@ class FeedSink : public net::HttpBodySink {
   Status onBody(const uint8_t* data, size_t n) override;
   Status finish();  // chame depois do End do HttpResponseParser
   net::NetError error() const { return error_; }
-  FeedFormat format() const { return format_; }
 
  private:
   Status useOpds2();

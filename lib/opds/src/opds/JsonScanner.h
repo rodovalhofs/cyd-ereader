@@ -38,7 +38,6 @@ class JsonScanner {
   Status feed(const uint8_t* data, size_t n, JsonHandler& h);
   // Ok se o valor raiz terminou; Empty se só veio branco; Truncated se parou no meio.
   Status finish(JsonHandler& h);
-  uint8_t depth() const { return depth_; }
 
  private:
   enum class St : uint8_t { Value, FirstValue, FirstKey, Key, Colon, Next, Str, Esc, Hex, Num, Lit, Done };

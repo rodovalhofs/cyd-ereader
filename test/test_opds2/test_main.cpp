@@ -299,6 +299,11 @@ void test_spec_pagination_search_and_acquisition() {
   TEST_ASSERT_EQUAL_UINT(394, e.summary.len);  // inteira (cabe em kMaxSummary)
   TEST_ASSERT_EQUAL_INT(0, s(e.summary).find("The story involves German professor"));
   TEST_ASSERT_TRUE(s(e.summary).find("Snæfellsjökull") != std::string::npos);
+  // Modelo no estilo OpenSearch (fora da especificação, mas o Atom aceita): fica como veio.
+  TEST_ASSERT_EQUAL(Status::Ok, parse(R"({"metadata":{"title":"S"},"links":[{"rel":"search","href":"s?q={searchTerms}",)"
+                                      R"("type":"application/opds+json","templated":true}],"publications":[]})", 5));
+  TEST_ASSERT_TRUE(page.searchKind == SearchKind::Template);
+  TEST_ASSERT_EQUAL_STRING("s?q={searchTerms}", page.str(page.searchHref));
 }
 
 // ------------------------------------------------- amostras reais (cortadas), baixadas em 13/12/2026
@@ -620,7 +625,8 @@ void test_feed_sink_switches_parser_by_format() {
   const std::string withType = "HTTP/1.1 200 OK\r\nContent-Type: application/opds+json\r\nContent-Length: " +
                                std::to_string(ia.size()) + "\r\n\r\n" + ia;
   const std::string sniffed = "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n \r\n" + ia;
-  for (const std::string* raw : {&withType, &sniffed})
+  const std::string bom = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n\r\n\n\xEF\xBB\xBF" + ia;
+  for (const std::string* raw : {&withType, &sniffed, &bom})
     for (size_t step : {size_t(1), size_t(100), raw->size()}) {
       FeedSink sink(atom, &parser);
       TEST_ASSERT_EQUAL(Status::End, fetchRaw(*raw, sink, step));

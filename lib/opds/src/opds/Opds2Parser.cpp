@@ -403,6 +403,11 @@ void Opds2Parser::emitHref(bool search) {
       return;
     }
     if (open > p) atom_.attrData(p, static_cast<size_t>(open - p));
+    if (close - open == 12 && std::memcmp(open + 1, "searchTerms", 11) == 0) {  // modelo OpenSearch: fica como veio
+      atom_.attrData(open, 13);
+      p = close + 1;
+      continue;
+    }
     const char* v = open + 1;
     const char op = std::strchr("+#./;?&", *v) ? *v++ : 0;
     bool query = false;

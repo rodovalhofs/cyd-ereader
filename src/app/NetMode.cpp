@@ -816,9 +816,7 @@ void NetMode::drawFeed() {
   listBackdrop(g, size_t(n) - size_t(feedPage_) * kRows);
   if (n == 0) {
     ui::useUiFont(g, p.muted, p.bg);
-    char why[96];
-    if (page_->noDownload) snprintf(why, sizeof why, str::kCatNoDownloadFmt, unsigned(page_->noDownload));
-    wrapLines(g, page_->noDownload ? why : str::kCatEmptyFeed, 12, kHeaderH + 12, 216, 3,
+    wrapLines(g, page_->noDownload ? str::kCatNoDownloadPage : str::kCatEmptyFeed, 12, kHeaderH + 12, 216, 3,
               int16_t(ui::uiLineHeight() + 2));
   }
   const int16_t lh = int16_t(ui::uiLineHeight());

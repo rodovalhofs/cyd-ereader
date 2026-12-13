@@ -631,6 +631,8 @@ Status FeedSink::onHead(const net::HttpHead& head) {
 Status FeedSink::onBody(const uint8_t* data, size_t n) {
   if (done_) return Status::Ok;  // raiz já fechou: o resto é ignorado
   if (format_ == FeedFormat::Unknown) {
+    // Brancos e BOM antes do 1º byte útil: o formato não depende de onde a resposta foi cortada.
+    while (n && (isWs(static_cast<char>(*data)) || *data == 0xEF || *data == 0xBB || *data == 0xBF)) ++data, --n;
     format_ = detectFeedFormat("", data, n);
     if (format_ == FeedFormat::Unknown) return Status::Ok;  // só brancos: os dois parsers os ignoram
     if (format_ == FeedFormat::Opds2 && useOpds2() != Status::Ok) return Status::Unsupported;

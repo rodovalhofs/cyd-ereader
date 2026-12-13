@@ -37,7 +37,7 @@ disso, sem hora certa, confere só a cadeia de CAs.
 
 O aparelho lê **OPDS 1.x (Atom/XML)** e **OPDS 2 (JSON)**; o formato vem do `Content-Type` ou do primeiro caractere
 da resposta. Os dois chegam ao mesmo modelo e à mesma tela. No OPDS 2, só entram os livros com aquisição
-direta em EPUB ou TXT; se a página só tem empréstimo, PDF ou áudio, a tela diz quantos ficaram de fora.
+direta em EPUB ou TXT; se nenhum livro da página tem um deles, a tela avisa.
 
 **Padrões** (o `/.cyd/catalogs.txt` que o aparelho grava; nome na lista entre aspas):
 
