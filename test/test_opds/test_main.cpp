@@ -59,8 +59,7 @@ std::string s(Text t) { return std::string(page.str(t), t.len); }
 
 // Representação textual da página inteira (para comparar resultados entre tamanhos de pedaço).
 std::string dump(const Page& pg) {
-  std::string out = "T=" + std::string(pg.str(pg.title)) + "|N=" + pg.str(pg.nextHref) + "|P=" + pg.str(pg.prevHref) +
-                    "|S=" + pg.str(pg.searchHref) + "|k=" + std::to_string(static_cast<int>(pg.searchKind)) +
+  std::string out = "T=" + std::string(pg.str(pg.title)) + "|N=" + pg.str(pg.nextHref) + "|S=" + pg.str(pg.searchHref) + "|k=" + std::to_string(static_cast<int>(pg.searchKind)) +
                     "|c=" + std::to_string(pg.count) + "|d=" + std::to_string(pg.dropped) + "\n";
   for (uint8_t i = 0; i < pg.count; ++i) {
     const Entry& e = pg.entries[i];
@@ -160,20 +159,18 @@ void test_gutenberg_portuguese_search_page_1() {
   TEST_ASSERT_EQUAL_STRING("Iracema (Portuguese)", page.str(page.entries[5].title));  // tinha quebra de linha
   TEST_ASSERT_EQUAL_STRING("O Mulato (Portuguese)", page.str(page.entries[24].title));
   TEST_ASSERT_EQUAL_STRING("/ebooks/search.opds/?query=l.pt&start_index=26", page.str(page.nextHref));
-  TEST_ASSERT_TRUE(page.prevHref.empty());
   TEST_ASSERT_TRUE(page.kind() == FeedKind::Navigation);
   TEST_ASSERT_TRUE(page.arenaUsed() < kArenaBytes / 2);
   checkPageSane(page);
 }
 
-void test_gutenberg_portuguese_search_page_2_has_prev_and_next() {
+void test_gutenberg_portuguese_search_page_2_has_next() {
   FeedParser p(page);
   TEST_ASSERT_EQUAL(Status::Ok, parse(p, fixture("gutenberg_like/search_pt_p2.xml"), 512));
   TEST_ASSERT_EQUAL_UINT8(25, page.count);
   TEST_ASSERT_EQUAL_STRING("Iaiá Garcia (Portuguese)", page.str(page.entries[0].title));
   TEST_ASSERT_EQUAL_STRING("Claridades do Sul (Portuguese)", page.str(page.entries[24].title));
   TEST_ASSERT_EQUAL_STRING("/ebooks/search.opds/?query=l.pt&start_index=51", page.str(page.nextHref));
-  TEST_ASSERT_EQUAL_STRING("/ebooks/search.opds/?query=l.pt", page.str(page.prevHref));
   checkPageSane(page);
 }
 
@@ -281,7 +278,6 @@ void test_calibre_acquisition_feed_rules() {
   FeedParser p(page);
   TEST_ASSERT_EQUAL(Status::Ok, parse(p, fixture("crafted/calibre_acq.xml"), 17));
   TEST_ASSERT_EQUAL_STRING("/opds/navcatalog/4f6e6577?offset=2&library_id=Livros", page.str(page.nextHref));
-  TEST_ASSERT_EQUAL_STRING("/opds/navcatalog/4f6e6577?offset=0&library_id=Livros", page.str(page.prevHref));
   TEST_ASSERT_EQUAL_UINT8(4, page.count);
   const Entry& a = page.entries[0];
   TEST_ASSERT_EQUAL_STRING("Memórias Póstumas de Brás Cubas", page.str(a.title));
@@ -332,6 +328,14 @@ void test_charsets_latin1_and_invalid_utf8() {
   TEST_ASSERT_EQUAL_STRING("Catálogo em Latin-1", page.str(page.title));
   TEST_ASSERT_EQUAL_STRING("Os Lusíadas", page.str(page.entries[0].title));
   TEST_ASSERT_EQUAL_STRING("Luís de Camões", page.str(page.entries[0].author));
+  // Entidades num documento Latin-1 já saem em UTF-8: não passam de novo pela conversão (virariam "Ã©").
+  for (size_t step : {1u, 5u, 4096u}) {
+    TEST_ASSERT_EQUAL(Status::Ok, parse(p, fixture("crafted/latin1_entities.xml"), step));
+    TEST_ASSERT_EQUAL_STRING("Crônicas de São Paulo", page.str(page.title));
+    TEST_ASSERT_EQUAL_STRING("Memórias é café", page.str(page.entries[0].title));
+    TEST_ASSERT_EQUAL_STRING("José de Alencar", page.str(page.entries[0].author));
+    TEST_ASSERT_EQUAL_STRING("Romance é \xC2\xA0" "clássico", page.str(page.entries[0].summary));
+  }
   // UTF-8 declarado com bytes inválidos: cada erro vira U+FFFD (como no RF-05); o emoji válido passa.
   TEST_ASSERT_EQUAL(Status::Ok, parse(p, fixture("crafted/invalid_utf8.xml"), 1));
   TEST_ASSERT_EQUAL_STRING(
@@ -452,6 +456,26 @@ void test_arena_exhaustion_drops_entries_not_memory() {
   TEST_ASSERT_EQUAL_STRING("\xE2\x80\xA6", page.str(page.entries[0].title) + page.entries[0].title.len - 3);
 }
 
+// Resumos longos não tiram entradas da página: o resumo só usa a arena além da reserva para o essencial das
+// entradas seguintes (cortado com "…" ou omitido); a entrada fica, com o link de download.
+void test_long_summaries_never_drop_entries() {
+  FeedParser p(page);
+  TEST_ASSERT_EQUAL(Status::Ok, parse(p, fixture("crafted/long_summaries.xml"), 333));
+  TEST_ASSERT_EQUAL_UINT8(25, page.count);
+  TEST_ASSERT_EQUAL_UINT16(0, page.dropped);
+  TEST_ASSERT_FALSE(page.arenaFull);
+  TEST_ASSERT_EQUAL_STRING("/resumos?pagina=2", page.str(page.nextHref));
+  for (uint8_t i = 0; i < page.count; ++i) {
+    const Entry& e = page.entries[i];
+    TEST_ASSERT_EQUAL_STRING(("Livro sintético " + std::to_string(i + 1)).c_str(), page.str(e.title));
+    TEST_ASSERT_EQUAL_STRING(("Autora " + std::to_string(i + 1)).c_str(), page.str(e.author));
+    TEST_ASSERT_EQUAL_STRING(("/ebooks/" + std::to_string(90100 + i) + ".epub.noimages").c_str(), page.str(e.acq.href));
+    TEST_ASSERT_TRUE(e.summary.len < kMaxSummary);
+  }
+  TEST_ASSERT_TRUE(page.entries[0].summary.len > 400);  // as primeiras com o resumo inteiro
+  checkPageSane(page);
+}
+
 void test_truncation_respects_utf8_boundaries() {
   std::string title;
   for (int i = 0; i < 200; ++i) title += "ã";  // 2 bytes cada
@@ -529,7 +553,7 @@ int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_gutenberg_root_is_navigation_with_three_entries);
   RUN_TEST(test_gutenberg_portuguese_search_page_1);
-  RUN_TEST(test_gutenberg_portuguese_search_page_2_has_prev_and_next);
+  RUN_TEST(test_gutenberg_portuguese_search_page_2_has_next);
   RUN_TEST(test_gutenberg_book_page_prefers_noimages);
   RUN_TEST(test_real_fixtures_same_result_for_any_split);
   RUN_TEST(test_feed_sink_over_http_parser);
@@ -544,6 +568,7 @@ int main(int, char**) {
   RUN_TEST(test_deep_nesting_is_rejected_cleanly);
   RUN_TEST(test_enormous_entry_count_is_capped);
   RUN_TEST(test_arena_exhaustion_drops_entries_not_memory);
+  RUN_TEST(test_long_summaries_never_drop_entries);
   RUN_TEST(test_truncation_respects_utf8_boundaries);
   RUN_TEST(test_link_ranking_variants);
   RUN_TEST(test_opensearch_description_picks_opds_atom_template);

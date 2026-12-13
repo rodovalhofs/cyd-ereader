@@ -7,8 +7,14 @@ namespace {
 
 constexpr char kEllipsis[] = "\xE2\x80\xA6";
 constexpr char kReplacement[] = "\xEF\xBF\xBD";
-// Final da arena reservado para os links do feed (next/previous/search), que podem vir depois das entradas.
+// Final da arena reservado para os links do feed (next/search), que podem vir depois das entradas.
 constexpr size_t kFeedReserve = 2 * kMaxHref;
+// O resumo é o campo dispensável: só usa a arena além de uma reserva para o essencial (título, autor, links)
+// das entradas que ainda cabem na página. Sem ela, resumos longos enchiam a arena e as entradas seguintes eram
+// descartadas inteiras, inalcançáveis (a próxima página do servidor começa depois delas). Resumo sem lugar
+// para pelo menos kMinSummary bytes fica de fora; o que não couber inteiro é cortado com "…".
+constexpr size_t kEssentialPerEntry = 96;
+constexpr size_t kMinSummary = 64;
 constexpr char kAcqRel[] = "http://opds-spec.org/acquisition";
 
 bool is(const char* a, const char* b) { return std::strcmp(a, b) == 0; }
@@ -60,7 +66,7 @@ void FeedParser::reset() {
   xml_.reset();
   result_ = Status::Ok;
   charset_ = Charset::Utf8;
-  charsetFromHttp_ = badCharset_ = notOpds_ = false;
+  charsetFromHttp_ = badCharset_ = notOpds_ = entityUtf8_ = false;
   pending_ = Elem::Other;
   inEntry_ = skipEntry_ = entryOverflow_ = inAuthor_ = htmlContent_ = false;
   depth_ = entryDepth_ = entryMark_ = 0;
@@ -280,6 +286,12 @@ void FeedParser::text(const char* data, size_t n) {
   if (field_ != Field::None) captureBytes(data, n);
 }
 
+void FeedParser::entityText(const char* utf8, size_t n) {
+  entityUtf8_ = true;
+  text(utf8, n);
+  entityUtf8_ = false;
+}
+
 // ---------------------------------------------------------------------------------- links
 
 size_t FeedParser::arenaLimit() const {
@@ -358,8 +370,6 @@ void FeedParser::endLink() {
   if (depth_ != 2) return;
   if (is(rel_, "next")) {
     if (page_.nextHref.empty()) storeHref(h, hn, page_.nextHref);
-  } else if (is(rel_, "previous") || is(rel_, "prev")) {
-    if (page_.prevHref.empty()) storeHref(h, hn, page_.prevHref);
   } else if (is(rel_, "search")) {
     bool tmpl = false;
     for (size_t i = 0; i + 13 <= hn && !tmpl; ++i) tmpl = std::memcmp(h + i, "{searchTerms}", 13) == 0;
@@ -375,12 +385,17 @@ void FeedParser::endLink() {
 
 void FeedParser::beginCapture(Field f, Text* target, size_t max) {
   if (inEntry_ && skipEntry_) return;
+  size_t arena = arenaLimit();
+  if (f == Field::Summary) {
+    const size_t later = (kMaxEntries - 1 - page_.count) * kEssentialPerEntry;  // count < kMaxEntries aqui
+    arena = arena > later ? arena - later : 0;
+    if (arena < kMinSummary) return;
+  }
   field_ = f;
   target_ = target;
   capDepth_ = depth_;
   capStart_ = page_.used;
   capLen_ = 0;
-  const size_t arena = arenaLimit();
   capByArena_ = arena < max - 1;
   capLimit_ = static_cast<uint16_t>(capByArena_ ? arena : max - 1);
   capTruncated_ = false;
@@ -406,7 +421,7 @@ void FeedParser::emitUtf8(const char* p, size_t n) {
 }
 
 void FeedParser::captureByte(uint8_t b) {
-  if (charset_ == Charset::Latin1 && b >= 0x80) {
+  if (charset_ == Charset::Latin1 && b >= 0x80 && !entityUtf8_) {
     char buf[2] = {static_cast<char>(0xC0 | (b >> 6)), static_cast<char>(0x80 | (b & 0x3F))};
     emitUtf8(buf, 2);
     return;
@@ -473,7 +488,10 @@ void FeedParser::htmlByte(uint8_t b) {
       const size_t n = detail::decodeEntity(htmlBuf_, htmlLen_, buf);
       htmlInEnt_ = false;
       if (n) {
+        const bool was = entityUtf8_;
+        entityUtf8_ = true;
         for (size_t i = 0; i < n; ++i) captureByte(static_cast<uint8_t>(buf[i]));
+        entityUtf8_ = was;
       } else {
         captureByte('&');
         for (uint8_t i = 0; i < htmlLen_; ++i) captureByte(static_cast<uint8_t>(htmlBuf_[i]));
@@ -515,7 +533,7 @@ void FeedParser::commitCapture() {
     emitUtf8(kReplacement, 3);
   }
   if (capTruncated_) {
-    if (capByArena_) {
+    if (capByArena_ && field_ != Field::Summary) {  // resumo cortado pela reserva: a entrada fica
       page_.arenaFull = true;
       if (inEntry_) entryOverflow_ = true;
     }
@@ -544,7 +562,7 @@ void FeedParser::commitCapture() {
 // ------------------------------------------------------------------------------------ Page
 
 void Page::clear() {
-  title = nextHref = prevHref = searchHref = Text{};
+  title = nextHref = searchHref = Text{};
   searchKind = SearchKind::None;
   count = 0;
   dropped = 0;

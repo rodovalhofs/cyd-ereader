@@ -61,8 +61,7 @@ enum class SearchKind : uint8_t { None, Description, Template };  // OSD a busca
 
 struct Page {
   Text title;
-  Text nextHref;
-  Text prevHref;
+  Text nextHref;  // a página anterior volta pela pilha de URLs da interface (o rel="previous" não é guardado)
   Text searchHref;
   SearchKind searchKind = SearchKind::None;
   uint8_t count = 0;
