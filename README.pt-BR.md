@@ -49,7 +49,7 @@ cada livro.
 - **Wi-Fi configurado no aparelho** (0.7.0): escolha a rede numa lista com a força do sinal, digite a senha
   num teclado na tela com acentos e símbolos, e até três redes ficam salvas. As funções de Wi-Fi ficam num
   firmware separado na mesma placa (veja [A Rede](#a-rede)); ao sair, você volta para onde estava.
-- **Catálogos OPDS** (0.7.0): navegue pelo Project Gutenberg (em português e completo), por livros em espanhol e em francês (dois catálogos) ou pelos seus
+- **Catálogos OPDS** (0.7.0; OPDS 2 na 1.1.0): navegue pelo Project Gutenberg (em português e completo), por livros em espanhol e em francês (dois catálogos) ou pelos seus
   catálogos (o calibre, por exemplo) listados em `/.cyd/catalogs.txt`, busque, veja o resumo e o tamanho e
   baixe o livro direto para `/books/Downloads`, com barra de progresso. O HTTPS é sempre verificado. Veja
   [docs/opds.md](docs/opds.md).

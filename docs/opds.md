@@ -35,7 +35,9 @@ disso, sem hora certa, confere só a cadeia de CAs.
 
 ## 1. Catálogos suportados
 
-O aparelho lê **OPDS 1.x (Atom/XML)**. OPDS 2 (JSON) não é suportado.
+O aparelho lê **OPDS 1.x (Atom/XML)** e **OPDS 2 (JSON)**; o formato vem do `Content-Type` ou do primeiro caractere
+da resposta. Os dois chegam ao mesmo modelo e à mesma tela. No OPDS 2, só entram os livros com aquisição
+direta em EPUB ou TXT; se a página só tem empréstimo, PDF ou áudio, a tela diz quantos ficaram de fora.
 
 **Padrões** (o `/.cyd/catalogs.txt` que o aparelho grava; nome na lista entre aspas):
 
@@ -241,7 +243,7 @@ traz `pilha_min` (bytes livres mínimos da pilha do laço).
 | Módulo | O que faz | Testes |
 |---|---|---|
 | `lib/net` | `Url` (análise, resolução RFC 3986, percent-encoding), `HttpResponseParser` (HTTP/1.1 em streaming, chunked, redirecionamentos, `NetError` para as mensagens do RF-27), `buildGetRequest`, `DownloadSink` (`.part` + renomeação) | `test/test_net` |
-| `lib/opds` | `FeedParser` → `Page` (OPDS 1.x em streaming, tokenizador XML próprio), `FeedSink`, `OpenSearchParser`, `expandSearchTemplate` | `test/test_opds` |
+| `lib/opds` | `FeedParser` → `Page` (OPDS 1.x em streaming, tokenizador XML próprio), `Opds2Parser` (OPDS 2 em streaming sobre `JsonScanner`, memória fixa), `FeedSink`, `OpenSearchParser`, `expandSearchTemplate` | `test/test_opds`, `test/test_opds2` |
 | `lib/catalog` | `loadCatalogs` / `writeDefaultCatalogs` (`/.cyd/catalogs.txt`), `makeDownloadPath` (nome FAT32) | `test/test_catalog` |
 | `lib/net` (`Fetch`) | Um GET completo sobre `net::Transport` (conexão, pedido, redirecionamentos, cancelamento) | `test/test_netmode` |
 | `lib/netmode` | Máquina de estados do Wi-Fi (`Session`), redes salvas (`Credentials`), pilha de URLs, classificação dos erros (RF-27) | `test/test_netmode` |
