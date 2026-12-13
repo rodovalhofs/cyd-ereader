@@ -98,7 +98,7 @@ bool parseCoord(const char* b, const char* e, uint32_t lim, int16_t& out) {
   return true;
 }
 
-// tap <x> <y>
+// tap <x> <y> [ms]: ms = tempo com o dedo na tela (tocar e segurar); sem ele, toque curto.
 bool parseTap(const char* b, const char* e, Command& out) {
   e = trimEnd(b, e);
   const char* xe = b;
@@ -107,7 +107,10 @@ bool parseTap(const char* b, const char* e, Command& out) {
   while (yb < e && isSpace(*yb)) ++yb;
   const char* ye = yb;
   while (ye < e && !isSpace(*ye)) ++ye;
-  if (ye != e) return false;  // sobrou texto
+  const char* mb = ye;
+  while (mb < e && isSpace(*mb)) ++mb;
+  out.holdMs = 0;
+  if (mb != e && (!parseU32(mb, e, out.holdMs) || out.holdMs == 0 || out.holdMs > Command::kHoldMax)) return false;
   return parseCoord(b, xe, Command::kScreenW, out.x) && parseCoord(yb, ye, Command::kScreenH, out.y);
 }
 

@@ -21,6 +21,7 @@
 #include "store/FileSystem.h"
 #include "ui/BookmarkView.h"
 #include "ui/EpubBook.h"
+#include "ui/Illustrations.h"
 #include "ui/PageRenderer.h"
 #include "ui/TocView.h"
 #include "ui/UiContext.h"
@@ -79,6 +80,9 @@ class ReaderScreen {
   Status redraw();
   // tapMs = instante em que o toque foi solto (tempo de virada).
   Nav onTap(int16_t x, int16_t y, uint32_t tapMs);
+  // Tocar e segurar (issue #45): sobre uma ilustração da página, mostra a imagem em tela cheia (o próximo toque
+  // volta à página). true = tratado (a soltura não pode virar a página).
+  bool onHold(int16_t x, int16_t y);
   // Grava o progresso quando o ProgressSaver mandar. idle (tela de leitura, sem toque): com a página parada
   // há kBackPrefetchDelayMs, calcula UMA página anterior por chamada (ReaderSession::extendBack) até haver
   // kBackPrefetchPages no histórico — voltar logo depois de abrir o livro não paga o pageBackward.
@@ -165,6 +169,11 @@ class ReaderScreen {
   void drawMenuTitle();
   void drawMenuMark();
   void drawCoverPage(lgfx::LovyanGFX& g, uint16_t maxY);  // página da capa (fundo de leitura + cover.jpg)
+  // Ilustrações (issue #45): tabela do capítulo corrente nos Params, e o desenho por cima da página.
+  void loadIllustrations();
+  static void onPageOverlay(void* self, const layout::Page& page, uint16_t maxY);
+  void drawIllustrations(const layout::Page& page, uint16_t maxY);
+  void makeRoomForPng(bool png);
   uint16_t bookPermille() const;                    // percentual do livro (0..1000)
   uint8_t percentShown() const;                     // percentual do livro inteiro (cabeçalho do menu)
   void buildMenuHeader();
@@ -194,6 +203,8 @@ class ReaderScreen {
   bool menuMarked_ = false;               // a página do menu aberto tem marcador ("Desmarcar")
   bool catalogPending_ = false;           // abrir o livro ainda não entrou no catálogo da biblioteca (Recentes)
   bool coverPage_ = false;                // capítulo corrente é a capa (só imagem): desenhada no lugar do texto
+  Illustrations illus_;                   // ilustrações do capítulo corrente (vazia: desligadas ou nenhuma)
+  int16_t fullImage_ = -1;                // ilustração em tela cheia (tocar e segurar); -1 = página
   bool overlayDirty_ = false;             // a tela de progresso cobriu a página (redesenhar mesmo sem virar)
   char progLabel_[48] = {0};
   int16_t skipped_ = -1;                  // 1º capítulo pulado na última travessia (aviso)

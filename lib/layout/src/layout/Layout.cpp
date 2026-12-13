@@ -44,10 +44,12 @@ struct VGeom {
     if (adv == 0) adv = 1;
     params = &p;
   }
-  // Acréscimo de altura ao pôr `cur` depois de uma linha do bloco `prev` na mesma página.
-  uint32_t step(flow::BlockKind prev, const Line& cur) const {
-    return adv + gapBefore(*params, static_cast<uint16_t>(lh), prev, cur);
+  // Acréscimo de altura ao pôr `cur` depois de uma linha do bloco `prev` (de altura prevH: > 0 é ilustração)
+  // na mesma página.
+  uint32_t step(flow::BlockKind prev, uint16_t prevH, const Line& cur) const {
+    return (prevH ? prevH : adv) + gapBefore(*params, static_cast<uint16_t>(lh), prev, cur);
   }
+  uint32_t height(uint16_t h) const { return h ? h : lh; }
   const Params* params;
 };
 
@@ -78,6 +80,36 @@ Status atFlowEnd(flow::FlowSource& f, flow::Offset pos, bool& atEnd) {
   return Status::Ok;
 }
 
+// Início do bloco que contém pos; dentro de uma legenda absorvida, o da imagem dona (a unidade é um bloco só).
+flow::Offset blockStart(flow::FlowSource& f, const Params& p, flow::Offset pos) {
+  const flow::Offset b = f.blockStartAtOrBefore(pos);
+  return p.images ? p.images->ownerOf(b) : b;
+}
+
+// Linha de ilustração: consome o bloco de imagem e a legenda absorvida (até o BlockEnd em capEnd).
+Status imageLine(flow::FlowSource& f, const flow::Item& first, const ImageBox& box, Line& out) {
+  out.start = first.offset;
+  out.block = first.block;
+  out.width = box.w;
+  out.height = box.h ? box.h : 1;
+  out.lastOfBlock = true;
+  for (;;) {
+    const flow::Item it = f.next();
+    if (it.kind == flow::ItemKind::End) {
+      if (f.lastError() != Status::Ok) return f.lastError();
+      out.end = it.offset;
+      return Status::Ok;
+    }
+    if (it.kind == flow::ItemKind::BlockEnd && it.offset >= box.capEnd) {
+      flow::Item n;
+      const Status st = firstNonSpace(f, n);
+      if (st != Status::Ok) return st;
+      out.end = n.offset;
+      return Status::Ok;
+    }
+  }
+}
+
 // true se não há conteúdo antes de `start` (0, BOM ou só linhas em branco no começo do arquivo).
 Status atFlowStart(flow::FlowSource& f, flow::Offset start, bool& atStart) {
   atStart = start == 0;
@@ -92,6 +124,17 @@ Status atFlowStart(flow::FlowSource& f, flow::Offset start, bool& atStart) {
 }
 
 }  // namespace
+
+ImageFit fitImage(uint16_t natW, uint16_t natH, uint16_t maxW, uint16_t maxH) {
+  if (!natW || !natH || !maxW || !maxH) return ImageFit{0, 0};
+  uint32_t w = 2u * natW < maxW ? 2u * natW : maxW;
+  uint32_t h = (uint32_t(natH) * w + natW / 2u) / natW;
+  if (h > maxH) {
+    h = maxH;
+    w = (uint32_t(natW) * h + natH / 2u) / natH;
+  }
+  return ImageFit{static_cast<uint16_t>(w ? w : 1), static_cast<uint16_t>(h ? h : 1)};
+}
 
 uint16_t glyphAdvance(const font::FontMetrics& fm, char32_t cp, bool bold) {
   if (cp == kSoftHyphen) return 0;
@@ -220,6 +263,9 @@ Status nextLine(flow::FlowSource& f, const font::FontMetrics& fm, const Params& 
       continue;
     }
     if (!started) {
+      ImageBox box;
+      if (firstOfBlock && p.images && it.block == flow::BlockKind::Image && p.images->boxAt(it.offset, box))
+        return imageLine(f, it, box, out);
       started = true;
       out.start = it.offset;
       out.block = it.block;
@@ -361,8 +407,9 @@ Status pageFrom(flow::FlowSource& f, const font::FontMetrics& fm, const Params& 
       break;
     }
     if (out.count > 0) {
-      const uint32_t ny = y + g.step(out.lines[out.count - 1].block, l);
-      if (ny - g.top + g.lh > g.avail) {
+      const Line& prev = out.lines[out.count - 1];
+      const uint32_t ny = y + g.step(prev.block, prev.height, l);
+      if (ny - g.top + g.height(l.height) > g.avail) {
         nextExists = true;
         break;
       }
@@ -407,10 +454,11 @@ Status pageBackward(flow::FlowSource& f, const font::FontMetrics& fm, const Para
   bool ringFob[kMaxLines];
   flow::BlockKind ringKind[kMaxLines];
   bool ringCont[kMaxLines];
+  uint16_t ringH[kMaxLines];
 
   flow::Offset target = end;   // fim efetivo (= end se end for início de linha normalizado)
   flow::Offset spanEnd = end;  // as linhas do trecho em análise começam antes de spanEnd
-  flow::Offset b = f.blockStartAtOrBefore(end - 1);
+  flow::Offset b = blockStart(f, p, end - 1);
   if (f.lastError() != Status::Ok) return f.lastError();
   bool firstSpan = true;
 
@@ -444,6 +492,7 @@ Status pageBackward(flow::FlowSource& f, const font::FontMetrics& fm, const Para
       ringFob[c % kMaxLines] = l.firstOfBlock;
       ringKind[c % kMaxLines] = l.block;
       ringCont[c % kMaxLines] = l.continuation;
+      ringH[c % kMaxLines] = l.height;
       ++c;
       cur = l.end;
       fob = l.lastOfBlock;
@@ -456,9 +505,9 @@ Status pageBackward(flow::FlowSource& f, const font::FontMetrics& fm, const Para
       const uint32_t idx = (c - 1 - k) % kMaxLines;
       if (n == 0) {
         n = 1;
-        h = g.lh;
+        h = g.height(ringH[idx]);
       } else {
-        const uint32_t nh = h + g.step(ringKind[idx], sLine);  // a antiga 1ª linha ganha o seu espaçamento
+        const uint32_t nh = h + g.step(ringKind[idx], ringH[idx], sLine);  // a antiga 1ª linha ganha o seu espaçamento
         if (n >= kMaxLines || nh > g.avail) {
           done = true;
           break;
@@ -474,7 +523,7 @@ Status pageBackward(flow::FlowSource& f, const font::FontMetrics& fm, const Para
     }
     if (done || n >= kMaxLines || b == 0) break;
     spanEnd = b;
-    b = f.blockStartAtOrBefore(b - 1);
+    b = blockStart(f, p, b - 1);
     if (f.lastError() != Status::Ok) return f.lastError();
   }
   if (n == 0) return Status::End;
@@ -489,7 +538,7 @@ Status lineStartContaining(flow::FlowSource& f, const font::FontMetrics& fm, con
   // ADR-0005 §4 "Abrir em pos": volta ao início do bloco e gera linhas até a que contém pos.
   // pos num trecho sem item (espaços, linhas em branco) -> a linha seguinte; depois da última linha ->
   // a última linha. Nenhuma linha -> End.
-  flow::Offset cur = f.blockStartAtOrBefore(pos);
+  flow::Offset cur = blockStart(f, p, pos);
   if (f.lastError() != Status::Ok) return f.lastError();
   lineStart = cur;
   bool fob = true;
@@ -499,7 +548,7 @@ Status lineStartContaining(flow::FlowSource& f, const font::FontMetrics& fm, con
     Status st = nextLine(f, fm, p, hy, cur, fob, l);
     if (st == Status::End && !found && cur > 0) {
       // Só espaço em branco do início do bloco até o fim do texto: a última linha do bloco anterior.
-      const flow::Offset prev = f.blockStartAtOrBefore(cur - 1);
+      const flow::Offset prev = blockStart(f, p, cur - 1);
       if (f.lastError() != Status::Ok) return f.lastError();
       if (prev >= cur) return Status::Corrupt;
       cur = prev;

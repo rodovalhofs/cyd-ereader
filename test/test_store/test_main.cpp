@@ -651,6 +651,24 @@ void test_settings_clock_keys() {
   TEST_ASSERT_EQUAL_STRING("pool.ntp.org", b.ntpServer);
 }
 
+// Issue #45: leitura.ilustracoes — padrão sim; ida e volta; valor inválido fica no padrão.
+void test_settings_illustrations_key() {
+  TEST_ASSERT_TRUE(defaultSettings().illustrations);
+  MemFileSystem fs;
+  Settings a = defaultSettings();
+  a.illustrations = false;
+  TEST_ASSERT_EQUAL((int)Status::Ok, (int)saveSettings(fs, a));
+  Settings b{};
+  TEST_ASSERT_EQUAL((int)Status::Ok, (int)loadSettings(fs, b));
+  TEST_ASSERT_FALSE(b.illustrations);
+  fs.put("/.cyd/settings.txt", "versao=1\nleitura.ilustracoes=talvez\n");
+  TEST_ASSERT_EQUAL((int)Status::Ok, (int)loadSettings(fs, b));
+  TEST_ASSERT_TRUE(b.illustrations);
+  fs.put("/.cyd/settings.txt", "versao=1\nleitura.ilustracoes=0\n");
+  TEST_ASSERT_EQUAL((int)Status::Ok, (int)loadSettings(fs, b));
+  TEST_ASSERT_FALSE(b.illustrations);
+}
+
 void test_settings_unknown_keys_ignored_missing_keys_default() {
   MemFileSystem fs;
   fs.put("/.cyd/settings.txt", "versao=1\nfuturo.chave=9\nbrilho.nivel=55\nlinha ruim\n");
@@ -1037,6 +1055,7 @@ int main() {
   RUN_TEST(test_settings_missing_gives_defaults_and_notfound);
   RUN_TEST(test_settings_roundtrip);
   RUN_TEST(test_settings_clock_keys);
+  RUN_TEST(test_settings_illustrations_key);
   RUN_TEST(test_settings_unknown_keys_ignored_missing_keys_default);
   RUN_TEST(test_settings_invalid_values_keep_default);
   RUN_TEST(test_settings_energy_timeouts_limited_to_one_day);

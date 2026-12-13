@@ -2,7 +2,7 @@
 //   bench  <caminho> <n> [deslocamento]  abre o livro e vira n páginas para a frente
 //   benchb <caminho> <n> [deslocamento]  idem e depois n para trás
 //   heap | irq | sleep | help
-//   tap <x> <y>                          toque injetado, pelo mesmo caminho do toque real
+//   tap <x> <y> [ms]                     toque injetado (ms = segurar), pelo mesmo caminho do toque real
 //   shot                                 captura da tela (linhas SHOT; tools/ota/shot.py monta o PNG)
 //   put <caminho> <bytes> <md5>          grava um arquivo no cartão (blocos com ACK, como o OTA)
 //   ldr                                  leitura do sensor de luz e brilho automático
@@ -168,12 +168,12 @@ void App::runCommand(const diag::Command& c) {
     case diag::CmdKind::Help:
       Serial.println(
           "comandos: bench <caminho> <n> [deslocamento] | benchb <caminho> <n> [deslocamento] | heap | irq | sleep "
-          "| tap <x> <y> | shot | put <caminho> <bytes> <md5> | ldr | fonte <flash|ram> | glifos <rapido|lgfx> "
+          "| tap <x> <y> [ms] | shot | put <caminho> <bytes> <md5> | ldr | fonte <flash|ram> | glifos <rapido|lgfx> "
           "| bm add|list|go <n>|del <n> | lib sort <recent|title|author> | lib list | fim | help");
       Serial.println("  bench: abre o livro (deslocamento 0 = inicio) e vira n paginas (n <= 65535); benchb volta n");
       Serial.println("  a bancada nao grava progresso nem last.txt e volta a tela anterior no fim");
       Serial.println("  irq: nivel do GPIO36 (PENIRQ do toque); sleep: o mesmo que \"Dormir\" no menu");
-      Serial.println("  tap <x> <y>: toque injetado em coordenadas de tela (0-239, 0-319); responde TAP ok e TAP fim");
+      Serial.println("  tap <x> <y> [ms]: toque injetado em coordenadas de tela (0-239, 0-319), ms = segurar; TAP ok e TAP fim");
       Serial.println("  shot: captura a tela (SHOT BEGIN/linhas/END crc32; tools/ota/shot.py monta o PNG)");
       Serial.println("  put <caminho> <bytes> <md5>: grava arquivo no cartao (PUT READY/ACK/OK; serial_ota.py put)");
       Serial.println("  ldr: sensor de luz (GPIO34) e brilho automatico; fonte <flash|ram>: memoria da fonte (A/B)");
@@ -185,7 +185,7 @@ void App::runCommand(const diag::Command& c) {
       Serial.println("  wifi/net/opds/recv/hora: so na Rede (APP rede)");
       return;
     case diag::CmdKind::Tap:
-      injectTap(c.x, c.y);
+      injectTap(c.x, c.y, c.holdMs);
       return;
     case diag::CmdKind::Shot:
       runShot();
@@ -401,8 +401,8 @@ const char* App::screenName() const {
 // O dedo "fica" no ponto por kInjectDownMs e depois "solta": o pollTouch vê pressed + ponto válido, o
 // TapGate emite Press (política de energia, toque que só acorda a tela) e, após a confirmação da soltura,
 // Tap (handleTap da tela atual) — exatamente o caminho do toque real, só sem o SPI do XPT2046.
-void App::injectTap(int16_t x, int16_t y) {
-  constexpr uint32_t kInjectDownMs = 40;
+void App::injectTap(int16_t x, int16_t y, uint32_t holdMs) {
+  const uint32_t kInjectDownMs = holdMs ? holdMs : 40;
   if (screen_ == Screen::None) {
     Serial.println("TAP erro=sem_tela");
     return;

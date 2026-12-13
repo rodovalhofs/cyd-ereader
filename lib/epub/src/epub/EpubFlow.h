@@ -91,4 +91,9 @@ class EpubFlow : public flow::FlowSource {
   uint32_t bytesRead_ = 0, loads_ = 0;
 };
 
+// Legenda de uma ilustração (issue #45), UTF-8 sem estilos: o texto da <figcaption> absorvida (os blocos depois
+// do bloco da imagem, até capEnd) ou, sem ela (ou vazia), o alt de "[imagem: alt]". Espaços colapsados; corta
+// numa fronteira de caractere. Devolve o tamanho (0 = sem legenda).
+size_t imageCaption(flow::FlowSource& f, flow::Offset start, flow::Offset capEnd, char* out, size_t cap);
+
 }  // namespace cyd::epub

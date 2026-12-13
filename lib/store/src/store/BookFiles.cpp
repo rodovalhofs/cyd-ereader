@@ -164,6 +164,21 @@ void chapterAnchorPath(BookId id, uint32_t flowVersion, uint16_t chapter, char o
   flowDirPath(id, flowVersion, dir);
   std::snprintf(out, kBookPathMax, "%s/ch%04u.anc", dir, static_cast<unsigned>(chapter));
 }
+void chapterImagesPath(BookId id, uint32_t flowVersion, uint16_t chapter, char out[kBookPathMax]) {
+  char dir[kBookPathMax];
+  flowDirPath(id, flowVersion, dir);
+  std::snprintf(out, kBookPathMax, "%s/ch%04u.img", dir, static_cast<unsigned>(chapter));
+}
+void bookImageDirPath(BookId id, char out[kBookPathMax]) {
+  char dir[kBookPathMax];
+  bookDirPath(id, dir);
+  std::snprintf(out, kBookPathMax, "%s/img", dir);
+}
+void bookImagePath(BookId id, uint32_t key, char out[kBookPathMax]) {
+  char dir[kBookPathMax];
+  bookImageDirPath(id, dir);
+  std::snprintf(out, kBookPathMax, "%s/%08lx.bin", dir, static_cast<unsigned long>(key));
+}
 void bookCoverPath(BookId id, char out[kBookPathMax]) {
   char dir[kBookPathMax];
   bookDirPath(id, dir);

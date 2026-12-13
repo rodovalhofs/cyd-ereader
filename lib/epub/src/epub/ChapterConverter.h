@@ -19,6 +19,21 @@
 // declarados no <?xml?> são convertidos (tabela CP1252); UTF-8 inválido -> U+FFFD.
 namespace cyd::epub {
 constexpr uint8_t kMaxDepth = 48;
+constexpr size_t kMaxPath = 256;  // caminho dentro do ZIP (zip::kMaxName)
+
+// Caminhos dentro do ZIP (Book.cpp). resolveHref: href relativo a baseDir ("" ou terminado em '/') -> caminho
+// normalizado; false para esquema (http:, data:), fuga da raiz, vazio, longo demais ou nome inseguro.
+bool resolveHref(const char* baseDir, const char* href, char out[kMaxPath]);
+void dirOf(const char* path, char out[kMaxPath]);  // "OEBPS/c.xhtml" -> "OEBPS/"
+uint32_t pathHash(const char* s, size_t n);         // FNV-1a do caminho (SpineItem::hrefHash, ImageRef::key)
+
+// Ilustração encontrada na conversão (issue #45): um <img> com src resolvível, na ordem do fluxo.
+struct ImageRef {
+  uint32_t start;   // 1º caractere do bloco de imagem ("[imagem")
+  uint32_t capEnd;  // fim da <figcaption> logo depois da imagem (sem texto entre as duas): marcador do bloco
+                    // seguinte (ou fim do fluxo); 0 = sem legenda própria (vale o alt)
+  uint32_t key;     // pathHash do src resolvido relativo ao capítulo
+};
 
 class ChapterConverter : public inflate::Sink, private xml::Handler {
  public:
@@ -41,6 +56,15 @@ class ChapterConverter : public inflate::Sink, private xml::Handler {
     anchorOff_ = off;
     anchorN_ = off ? n : 0;
   }
+  // Ilustrações: até cap ImageRef em out; src resolvido relativo a baseDir usando path (kMaxPath bytes) como
+  // rascunho. out = nullptr desliga. Antes de begin(); imageCount() depois de finish().
+  void setImages(ImageRef* out, uint16_t cap, const char* baseDir, char* path) {
+    imgs_ = out;
+    imgCap_ = out ? cap : 0;
+    imgDir_ = baseDir;
+    imgPath_ = path;
+  }
+  uint16_t imageCount() const { return imgN_; }
 
  private:
   struct Frame {
@@ -69,6 +93,15 @@ class ChapterConverter : public inflate::Sink, private xml::Handler {
   void popTo(int idx);
   void noteAnchors(const char* name, const xml::Attr* attrs, size_t count);
   void resolveAnchors(uint32_t at);
+  void noteImage(const xml::Attr* src, uint32_t start);
+
+  ImageRef* imgs_ = nullptr;
+  const char* imgDir_ = nullptr;
+  char* imgPath_ = nullptr;
+  uint16_t imgCap_ = 0, imgN_ = 0;
+  uint32_t imgText_ = 0;  // textChars_ quando a última ImageRef foi anotada
+  bool imgOpen_ = false;  // a última ImageRef ainda pode receber a <figcaption> seguinte
+  uint8_t capDepth_ = 0;  // 1 + índice na pilha da <figcaption> que vira legenda; 0 = nenhuma
 
   const uint32_t* want_ = nullptr;
   uint32_t* anchorOff_ = nullptr;

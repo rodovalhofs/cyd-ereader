@@ -82,7 +82,7 @@ Status spineSizes(store::FileSystem& fs, store::BookId id, uint32_t* sizes, uint
   return Status::Ok;
 }
 
-bool chapterReady(store::FileSystem& fs, store::BookId id, uint16_t ch, const SpineItem& item) {
+bool chapterReady(store::FileSystem& fs, store::BookId id, uint16_t ch, const SpineItem& item, bool images) {
   char path[store::kBookPathMax];
   store::chapterFlowPath(id, kFlowVersion, ch, path);
   auto f = fs.open(path, store::OpenMode::Read);
@@ -99,6 +99,10 @@ bool chapterReady(store::FileSystem& fs, store::BookId id, uint16_t ch, const Sp
       fh.sourceCrc != item.entry.crc32)
     return false;
   f.reset();
+  if (images) {
+    store::chapterImagesPath(id, kFlowVersion, ch, path);
+    if (!fs.exists(path)) return false;
+  }
   uint16_t n = 0;
   return loadAnchors(fs, id, ch, nullptr, 0, n) == Status::Ok;  // sem as âncoras (cache antigo): reconverter
 }
@@ -225,8 +229,177 @@ Status anchorOffset(store::FileSystem& fs, store::BookId id, uint16_t ch, uint32
   return Status::NotFound;
 }
 
+namespace {
+constexpr uint32_t kImageLimit = 2u << 20;  // ilustração extraída (como a capa)
+constexpr uint32_t kImagesHeader = 8, kImageRecord = 20;
+
+void put16le(uint8_t* p, uint16_t v) {
+  p[0] = static_cast<uint8_t>(v);
+  p[1] = static_cast<uint8_t>(v >> 8);
+}
+uint16_t get16le(const uint8_t* p) { return static_cast<uint16_t>(p[0] | (p[1] << 8)); }
+
+// Diretório do capítulo no ZIP (base dos src das imagens): a entrada do spine é achada pelo localOffset.
+bool chapterDirVisit(const char* name, size_t, const zip::Entry& e, void* p) {
+  auto* s = static_cast<ImageScratch*>(p);
+  if (e.localOffset != s->entry[0].localOffset) return true;
+  dirOf(name, s->dir);
+  return false;
+}
+struct EntryCtx {
+  ImageScratch* s;
+  uint16_t n;
+};
+bool imageEntryVisit(const char* name, size_t len, const zip::Entry& e, void* p) {
+  auto* c = static_cast<EntryCtx*>(p);
+  const uint32_t h = pathHash(name, len);
+  for (uint16_t i = 0; i < c->n; ++i) {
+    if (c->s->refs[i].key != h || ((c->s->found[i / 8] >> (i % 8)) & 1)) continue;  // nome repetido: vale o 1º
+    c->s->entry[i] = e;
+    c->s->found[i / 8] = static_cast<uint8_t>(c->s->found[i / 8] | (1u << (i % 8)));
+  }
+  return true;
+}
+
+// Uma ilustração: lê o cabeçalho do cache ou extrai do ZIP (via .tmp; só fica a que serve). Falso só com erro
+// de E/S (cartão ou cancelamento pelo gancho): imagem ruim vira ImageFormat::None.
+bool prepareImage(store::FileSystem& fs, store::BookId id, store::File& epub, Workspace& ws,
+                  const inflate::Window& win, uint16_t i, uint32_t (*clockMs)()) {
+  ImageScratch& s = ws.images;
+  s.fmt[i] = static_cast<uint8_t>(ImageFormat::None);
+  s.w[i] = s.h[i] = s.ms[i] = 0;
+  for (uint16_t j = 0; j < i; ++j) {  // a mesma imagem de novo no capítulo
+    if (s.refs[j].key != s.refs[i].key) continue;
+    s.fmt[i] = s.fmt[j];
+    s.w[i] = s.w[j];
+    s.h[i] = s.h[j];
+    return true;
+  }
+  if (!((s.found[i / 8] >> (i % 8)) & 1)) return true;  // ausente do ZIP
+  char path[store::kBookPathMax], tmp[store::kBookPathMax + 8];
+  store::bookImagePath(id, s.refs[i].key, path);
+  if (auto f = fs.open(path, store::OpenMode::Read)) {
+    ImageProbe probe(nullptr);
+    uint8_t buf[128];
+    for (int32_t r; !probe.done() && (r = f->read(buf, sizeof buf)) > 0 && probe.write(buf, static_cast<size_t>(r));) {
+    }
+    s.fmt[i] = static_cast<uint8_t>(probe.format());
+    s.w[i] = probe.width();
+    s.h[i] = probe.height();
+    return true;
+  }
+  const uint32_t t0 = clockMs ? clockMs() : 0;
+  store::tempPathOf(path, tmp, sizeof tmp);
+  zip::ExtractResult r{};
+  ImageFormat fmt = ImageFormat::None;
+  uint16_t w = 0, h = 0;
+  bool written = false;
+  {
+    auto out = fs.open(tmp, store::OpenMode::WriteTruncate);
+    if (!out) return false;
+    FileSink sink(*out);
+    ImageProbe probe(&sink);
+    zip::Limits lim;
+    lim.maxOutput = kImageLimit;
+    r = zip::extract(epub, s.entry[i], ws.inflater, win, probe, lim);
+    fmt = probe.format();
+    w = probe.width();
+    h = probe.height();
+    // Parou com a imagem servindo: quem falhou foi a escrita no cartão.
+    if (r.status == zip::ExtractStatus::IoError || (r.status == zip::ExtractStatus::Stopped && probe.usable())) {
+      out.reset();
+      fs.remove(tmp);
+      return false;
+    }
+    written = r.status == zip::ExtractStatus::Ok && fmt != ImageFormat::None && out->flush();
+  }
+  if (!written) {
+    fs.remove(tmp);
+    return true;
+  }
+  if (store::commitTemp(fs, tmp, path) != Status::Ok) return false;
+  s.fmt[i] = static_cast<uint8_t>(fmt);
+  s.w[i] = w;
+  s.h[i] = h;
+  const uint32_t ms = clockMs ? clockMs() - t0 : 0;
+  s.ms[i] = static_cast<uint16_t>(ms > 0xFFFF ? 0xFFFF : ms ? ms : 1);
+  return true;
+}
+
+// Ilustrações do capítulo recém-convertido -> chNNNN.img (via .tmp). Falso só com erro de E/S.
+bool writeImages(store::FileSystem& fs, store::BookId id, uint16_t ch, store::File& epub, Workspace& ws,
+                 const inflate::Window& win, bool zipOk, uint32_t (*clockMs)()) {
+  ImageScratch& s = ws.images;
+  const uint16_t n = ws.converter.imageCount();
+  std::memset(s.found, 0, sizeof s.found);
+  if (n && zipOk) {  // ZIP sem diretório legível: todas ficam no texto
+    EntryCtx c{&s, n};
+    if (ws.zip.scan(imageEntryVisit, &c) == Status::IoError) return false;
+    char dir[store::kBookPathMax];
+    store::bookImageDirPath(id, dir);
+    if (!fs.mkdirs(dir)) return false;
+  }
+  for (uint16_t i = 0; i < n; ++i)
+    if (!prepareImage(fs, id, epub, ws, win, i, clockMs)) return false;
+  char path[store::kBookPathMax], tmp[store::kBookPathMax + 8];
+  store::chapterImagesPath(id, kFlowVersion, ch, path);
+  store::tempPathOf(path, tmp, sizeof tmp);
+  bool ok = false;
+  {
+    auto out = fs.open(tmp, store::OpenMode::WriteTruncate);
+    if (!out) return false;
+    uint8_t h[kImagesHeader] = {'C', 'Y', 'D', 'G', 1, 0, 0, 0};
+    put16le(h + 6, n);
+    ok = out->write(h, sizeof h) == static_cast<int32_t>(sizeof h);
+    for (uint16_t i = 0; ok && i < n; ++i) {
+      uint8_t rec[kImageRecord] = {};
+      put32le(rec, s.refs[i].start);
+      put32le(rec + 4, s.refs[i].capEnd);
+      put32le(rec + 8, s.refs[i].key);
+      put16le(rec + 12, s.w[i]);
+      put16le(rec + 14, s.h[i]);
+      put16le(rec + 16, s.ms[i]);
+      rec[18] = s.fmt[i];
+      ok = out->write(rec, sizeof rec) == static_cast<int32_t>(sizeof rec);
+    }
+    ok = ok && out->flush();
+  }
+  if (!ok) {
+    fs.remove(tmp);
+    return false;
+  }
+  return store::commitTemp(fs, tmp, path) == Status::Ok;
+}
+}  // namespace
+
+Status loadImages(store::FileSystem& fs, store::BookId id, uint16_t ch, ChapterImage* out, uint16_t cap, uint16_t& n) {
+  n = 0;
+  char path[store::kBookPathMax];
+  store::chapterImagesPath(id, kFlowVersion, ch, path);
+  auto f = fs.open(path, store::OpenMode::Read);
+  if (!f) return Status::NotFound;
+  uint8_t h[kImagesHeader];
+  if (!readFull(*f, h, sizeof h) || std::memcmp(h, "CYDG", 4) != 0 || get16le(h + 4) != 1) return Status::Corrupt;
+  const uint16_t count = get16le(h + 6);
+  if (f->size() != kImagesHeader + count * kImageRecord) return Status::Corrupt;
+  for (uint16_t i = 0; i < count && n < cap; ++i) {
+    uint8_t r[kImageRecord];
+    if (!readFull(*f, r, sizeof r)) return Status::IoError;
+    ChapterImage& im = out[n++];
+    im.start = get32le(r);
+    im.capEnd = get32le(r + 4);
+    im.key = get32le(r + 8);
+    im.w = get16le(r + 12);
+    im.h = get16le(r + 14);
+    im.extMs = get16le(r + 16);
+    im.fmt = r[18] <= static_cast<uint8_t>(ImageFormat::Png) ? static_cast<ImageFormat>(r[18]) : ImageFormat::None;
+  }
+  return Status::Ok;
+}
+
 ChapterResult buildChapter(store::FileSystem& fs, store::BookId id, store::File& epub, uint16_t ch,
-                           const SpineItem& item, Workspace& ws, const inflate::Window& win) {
+                           const SpineItem& item, Workspace& ws, const inflate::Window& win, bool images,
+                           uint32_t (*clockMs)()) {
   char dir[store::kBookPathMax], path[store::kBookPathMax], tmp[store::kBookPathMax + 8];
   store::flowDirPath(id, kFlowVersion, dir);
   store::chapterFlowPath(id, kFlowVersion, ch, path);
@@ -234,15 +407,31 @@ ChapterResult buildChapter(store::FileSystem& fs, store::BookId id, store::File&
   if (!fs.mkdirs(dir)) return {Status::IoError, ChapterIssue::Io, 0, 0};
   loadWanted(fs, id, ch, ws.anchors);
   ChapterResult r{Status::IoError, ChapterIssue::Io, 0, 0};
+  bool zipOk = false;
+  if (images && item.present) {
+    ws.images.dir[0] = '\0';
+    ws.images.entry[0] = item.entry;
+    const Status zs = ws.zip.open(epub);
+    if (zs == Status::IoError) return r;
+    zipOk = zs == Status::Ok;
+    if (zipOk && ws.zip.scan(chapterDirVisit, &ws.images) == Status::IoError) return r;
+  }
   {
     auto out = fs.open(tmp, store::OpenMode::WriteTruncate);
     if (!out) return r;
-    r = convertChapter(epub, item, *out, ws, win);
+    r = convertChapter(epub, item, *out, ws, win, zip::Limits(), images);
     if (r.status == Status::Ok && !out->flush()) r = {Status::IoError, ChapterIssue::Io, 0, 0};
   }  // fecha antes de renomear
   if (r.status != Status::Ok) {
     fs.remove(tmp);  // o .tmp com bodySize = 0 não fica para trás
     return r;
+  }
+  // Ilustrações -> chNNNN.img, antes do .flw (como o .anc); desligadas, um .img antigo não pode sobrar.
+  char img[store::kBookPathMax];
+  store::chapterImagesPath(id, kFlowVersion, ch, img);
+  if (images ? !writeImages(fs, id, ch, epub, ws, win, zipOk, clockMs) : (fs.exists(img) && !fs.remove(img))) {
+    fs.remove(tmp);
+    return {Status::IoError, ChapterIssue::Io, 0, 0};
   }
   // Âncoras achadas -> chNNNN.anc (antes do .flw: .flw pronto implica .anc pronto).
   char anc[store::kBookPathMax], atmp[store::kBookPathMax + 8];
@@ -275,6 +464,44 @@ ChapterResult buildChapter(store::FileSystem& fs, store::BookId id, store::File&
   }
   if (store::commitTemp(fs, tmp, path) != Status::Ok) return {Status::IoError, ChapterIssue::Io, 0, 0};
   return r;
+}
+
+// ------------------------------------------------------------------------------------------------------
+bool ImageProbe::write(const uint8_t* data, size_t n) {
+  if (n == 0) return true;
+  if (fmt_ == ImageFormat::None && !other_) {
+    if (data[0] == 0xFF) fmt_ = ImageFormat::Jpeg;
+    else if (data[0] == 0x89) fmt_ = ImageFormat::Png;
+    else other_ = true;
+  }
+  if (other_) return false;
+  if (fmt_ == ImageFormat::Jpeg) return jpeg_.write(data, n);
+  for (size_t i = 0; i < n && pngN_ < sizeof png_; ++i) png_[pngN_++] = data[i];
+  if (pngN_ == sizeof png_ && w_ == 0 && !bad_) {
+    static const uint8_t kSig[16] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 0, 0, 0, 13, 'I', 'H', 'D', 'R'};
+    const uint32_t w = (uint32_t(png_[16]) << 24) | (uint32_t(png_[17]) << 16) | (uint32_t(png_[18]) << 8) | png_[19];
+    const uint32_t h = (uint32_t(png_[20]) << 24) | (uint32_t(png_[21]) << 16) | (uint32_t(png_[22]) << 8) | png_[23];
+    if (std::memcmp(png_, kSig, sizeof kSig) != 0 || w == 0 || h == 0 || w > JpegProbe::kMaxSide ||
+        h > JpegProbe::kMaxSide) {
+      bad_ = true;
+    } else {
+      w_ = static_cast<uint16_t>(w);
+      h_ = static_cast<uint16_t>(h);
+    }
+  }
+  if (bad_) return false;
+  return next_ ? next_->write(data, n) : true;
+}
+
+bool ImageProbe::done() const {
+  if (other_) return true;
+  if (fmt_ == ImageFormat::Jpeg) return jpeg_.done();
+  return fmt_ == ImageFormat::Png && pngN_ == sizeof png_;
+}
+
+bool ImageProbe::usable() const {
+  if (fmt_ == ImageFormat::Jpeg) return jpeg_.usable();
+  return fmt_ == ImageFormat::Png && w_ != 0 && !bad_;
 }
 
 // ------------------------------------------------------------------------------------------------------

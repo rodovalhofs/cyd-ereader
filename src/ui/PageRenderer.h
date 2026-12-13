@@ -43,6 +43,13 @@ class PageRenderer {
   // sempre pelo drawChar da LovyanGFX (comparação A/B; o build CYD_PERF_LEGACY=1 nunca usa o rápido).
   void setFastGlyphs(bool on) { fastGlyphs_ = on; }
   bool fastGlyphs() const { return fastGlyphs_; }
+  // Desenho por cima da página no fim de render(), com o mesmo maxY (ilustrações, issue #45): vale para todo
+  // caminho que redesenha a página (virada, menu aberto, aviso).
+  using Overlay = void (*)(void* ctx, const layout::Page& page, uint16_t maxY);
+  void setOverlay(Overlay fn, void* ctx) {
+    overlay_ = fn;
+    overlayCtx_ = ctx;
+  }
 
  private:
   hal::CydDisplay& display_;
@@ -52,6 +59,8 @@ class PageRenderer {
   uint16_t lut_[256] = {};  // cores pré-misturadas de colors_.fg sobre colors_.bg (bytes trocados)
   uint16_t lutFg_ = 0, lutBg_ = 0;
   bool lutValid_ = false;
+  Overlay overlay_ = nullptr;
+  void* overlayCtx_ = nullptr;
 };
 
 }  // namespace cyd::ui

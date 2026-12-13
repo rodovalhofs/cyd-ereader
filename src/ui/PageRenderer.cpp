@@ -126,6 +126,7 @@ RenderTimes PageRenderer::render(const layout::Page& page, const layout::PageTex
   const uint32_t t2 = micros();
   display_.endFrame();
   t.sendUs += micros() - t2;
+  if (overlay_) overlay_(overlayCtx_, page, maxY);
   return t;
 }
 

@@ -9,7 +9,7 @@ namespace cyd::store {
 // (fase 2b, chaves novas, formato ainda versao=1): fonte.tamanho, fonte.memoria, leitura.cores, tema,
 // brilho.auto, brilho.auto_min, brilho.ldr_claro, brilho.ldr_escuro; desde a fase 5 (issue #21):
 // biblioteca.ordem; desde a 0.7.0 (fase 3): rede.ntp; desde a 1.0.0 (issue #36): som.ligado, som.volume,
-// vibra.ligada, vibra.forca, som.pagina, som.toque. O fuso não é configurável: horário de Brasília fixo
+// vibra.ligada, vibra.forca, som.pagina, som.toque; desde a issue #45: leitura.ilustracoes. O fuso não é configurável: horário de Brasília fixo
 // (core::kTimezone, src/hal/WallClock.h).
 // energia.*_s: 0..86400 (1 dia); fora da faixa a linha é ignorada (padrão).
 // fonte.leitura: OBSOLETA desde a 0.3.0 (a fonte vem da flash; o tamanho é fonte.tamanho). Continua lida e
@@ -58,6 +58,7 @@ struct Settings {
   uint8_t  vibeStrength;         // vibra.forca: 1 fraca | 2 media | 3 forte
   ReadingCue pageCue;            // som.pagina: nada | som | vibra | ambos
   ReadingCue tapCue;             // som.toque: nada | som | vibra | ambos
+  bool     illustrations;        // leitura.ilustracoes: imagens do EPUB no texto (padrão sim)
 };
 // literata-20.vlw, 10, 120, 16, false, 80, 60, 120, 0, false, 2000, false; 15, flash, tema, "classico",
 // false, 10, 100, 2500; titulo; "pool.ntp.org"; true, 60, true, forte, nada, nada.

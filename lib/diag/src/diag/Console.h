@@ -52,6 +52,8 @@ struct Command {
   uint32_t pages = 0;   // n viradas (1..kMaxPages)
   uint32_t offset = 0;  // deslocamento de abertura (padrão 0: início do livro)
   int16_t x = 0, y = 0;  // tap: coordenadas de tela (0..239, 0..319)
+  static constexpr uint32_t kHoldMax = 5000;
+  uint32_t holdMs = 0;    // tap: dedo na tela por holdMs (0 = toque curto)
   uint32_t bytes = 0;    // put: tamanho do arquivo (1..kPutMax)
   char md5[33] = {0};    // put: MD5 em hexadecimal minúsculo (32 dígitos)
   FontMem fontMem = FontMem::Flash;  // fonte

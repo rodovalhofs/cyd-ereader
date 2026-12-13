@@ -327,4 +327,47 @@ flow::Offset EpubFlow::blockStartAtOrBefore(flow::Offset pos) {
   }
 }
 
+size_t imageCaption(flow::FlowSource& f, flow::Offset start, flow::Offset capEnd, char* out, size_t cap) {
+  if (cap == 0) return 0;
+  out[0] = '\0';
+  if (f.seek(start) != Status::Ok) return 0;
+  size_t n = 0;
+  bool inImage = true, space = false, closed = false;
+  uint8_t skip = capEnd ? 0 : 9;  // alt: pula "[imagem: "
+  for (;;) {
+    const flow::Item it = f.next();
+    if (it.kind == flow::ItemKind::End || (capEnd && it.offset >= capEnd)) break;
+    if (it.kind == flow::ItemKind::BlockEnd) {
+      if (!capEnd) break;  // alt: só o bloco da imagem
+      space = !inImage && n > 0;
+      inImage = false;
+      continue;
+    }
+    if (it.kind != flow::ItemKind::Char || (capEnd && inImage) || it.cp == 0xAD) continue;
+    if (skip) {
+      if (skip == 2 && it.cp != ':') break;  // "[imagem]": sem alt
+      --skip;
+      continue;
+    }
+    closed = !capEnd && it.cp == ']';
+    if (it.cp == ' ' || it.cp == '\t') {
+      space = n > 0;
+      continue;
+    }
+    char u[4];
+    const size_t k = text::encodeUtf8(it.cp, u);
+    if (n + (space ? 1 : 0) + k >= cap) {
+      closed = false;  // o ']' não entrou: o último byte é do alt
+      break;
+    }
+    if (space) out[n++] = ' ';
+    space = false;
+    std::memcpy(out + n, u, k);
+    n += k;
+  }
+  if (closed) --n;  // o ']' que fecha "[imagem: alt]"
+  out[n] = '\0';
+  return n || !capEnd ? n : imageCaption(f, start, 0, out, cap);
+}
+
 }  // namespace cyd::epub

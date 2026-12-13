@@ -8,6 +8,13 @@ All notable changes to the cyd-ereader firmware are documented here. The format 
 
 ### Added
 
+- Illustrations in EPUBs: JPEG and PNG images are drawn in the text at the width of the text (small ones are
+  enlarged at most 2×), with the caption or alt text in a small font below. An image that doesn't fit the rest
+  of the page moves whole to the next one. Touch and hold an image to see it full screen; any tap returns.
+  Settings > Reading > "Ilustrações" turns them off. GIF, SVG and images too large to decode show
+  "[imagem: alt text]"; a broken file shows an empty frame with its caption. Books without images turn pages
+  as fast as before. Books downloaded from the Project Gutenberg catalogs still come in the smaller edition
+  without images.
 - OPDS 2 (JSON) catalogs, alongside OPDS 1: same screens, search and downloads. The JSON is read as it arrives
   with a fixed amount of memory. Only books with a direct EPUB or TXT download are listed; a page where none
   has one says so.

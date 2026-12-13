@@ -61,15 +61,31 @@ Status spineItemOf(store::FileSystem& fs, store::BookId id, uint16_t ch, SpineIt
 Status spineSizes(store::FileSystem& fs, store::BookId id, uint32_t* sizes, uint16_t n);
 
 // true se chNNNN.flw existe, está completo (tamanho == cabeçalho + bodySize), veio da mesma entrada
-// (sourceCrc == CRC declarado no ZIP) e há o chNNNN.anc (âncoras do sumário) válido.
-bool chapterReady(store::FileSystem& fs, store::BookId id, uint16_t ch, const SpineItem& item);
+// (sourceCrc == CRC declarado no ZIP) e há o chNNNN.anc (âncoras do sumário) válido; com images, também o
+// chNNNN.img (o fluxo é o mesmo com e sem ilustrações: reconverter só acrescenta o .img).
+bool chapterReady(store::FileSystem& fs, store::BookId id, uint16_t ch, const SpineItem& item, bool images = false);
 // Converte o capítulo para chNNNN.flw (via .tmp; renomeia só com Ok). `epub` pode ser um HookedFile. Antes,
 // lê do book.idx os fragmentos do sumário que apontam para o capítulo; depois, grava os deslocamentos achados
 // em chNNNN.anc ("CYDA", u32 n, n x {u32 anchorHash, u32 deslocamento}; também via .tmp, antes do .flw).
 // out.status Ok = fluxo pronto (talvez parcial: flags); senão o capítulo está indisponível (issue diz o motivo)
 // ou houve erro de E/S.
+// images (issue #45): também grava chNNNN.img (ChapterImage, ver loadImages) e extrai cada ilustração
+// desenhável (JPEG baseline / PNG, lados até 4096, até 2 MB) para img/<chave>.bin, uma vez por livro; clockMs
+// (opcional) mede a extração. Sem images, um chNNNN.img antigo é apagado. Imagem ruim nunca falha o capítulo.
 ChapterResult buildChapter(store::FileSystem& fs, store::BookId id, store::File& epub, uint16_t ch,
-                           const SpineItem& item, Workspace& ws, const inflate::Window& win);
+                           const SpineItem& item, Workspace& ws, const inflate::Window& win, bool images = false,
+                           uint32_t (*clockMs)() = nullptr);
+
+// Ilustrações do capítulo (chNNNN.img: "CYDG", u16 versão, u16 n, n × 20 B), na ordem do fluxo.
+enum class ImageFormat : uint8_t { None = 0, Jpeg = 1, Png = 2 };  // None: ausente, quebrada ou não suportada
+struct ChapterImage {
+  uint32_t start, capEnd, key;  // ImageRef
+  uint16_t w, h;                // tamanho natural (0 se None)
+  uint16_t extMs;               // extração do ZIP na conversão (0: já estava no cache)
+  ImageFormat fmt;
+};
+// Até cap entradas. NotFound sem o arquivo; Corrupt se inválido.
+Status loadImages(store::FileSystem& fs, store::BookId id, uint16_t ch, ChapterImage* out, uint16_t cap, uint16_t& n);
 
 // Âncoras do capítulo (chNNNN.anc). loadAnchors: até cap entradas. anchorOffset: deslocamento do fragmento
 // (NotFound se o capítulo não tem essa âncora; fragment 0 -> Ok com 0 = início do capítulo).
@@ -109,6 +125,29 @@ class JpegProbe : public inflate::Sink {
   uint8_t sofN_ = 0;
   uint16_t w_ = 0, h_ = 0;
   bool baseline_ = false;
+};
+
+// Cabeçalho de uma ilustração em streaming (issue #45): pelo 1º byte, JPEG (JpegProbe: baseline, lados até
+// 4096) ou PNG (assinatura + IHDR, lados até 4096). Repassa os bytes ao `next` e para (false) assim que sabe que
+// não serve: GIF, SVG, JPEG progressivo, dimensão absurda, assinatura errada.
+class ImageProbe : public inflate::Sink {
+ public:
+  explicit ImageProbe(inflate::Sink* next) : next_(next), jpeg_(next) {}
+  bool write(const uint8_t* data, size_t n) override;
+  bool done() const;    // cabeçalho visto (servindo ou não)
+  bool usable() const;
+  ImageFormat format() const { return usable() ? fmt_ : ImageFormat::None; }
+  uint16_t width() const { return fmt_ == ImageFormat::Jpeg ? jpeg_.width() : w_; }
+  uint16_t height() const { return fmt_ == ImageFormat::Jpeg ? jpeg_.height() : h_; }
+
+ private:
+  inflate::Sink* next_;
+  JpegProbe jpeg_;
+  ImageFormat fmt_ = ImageFormat::None;
+  bool other_ = false, bad_ = false;
+  uint8_t png_[24] = {};
+  uint8_t pngN_ = 0;
+  uint16_t w_ = 0, h_ = 0;
 };
 
 }  // namespace cyd::epub
