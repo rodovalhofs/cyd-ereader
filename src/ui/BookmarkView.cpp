@@ -99,7 +99,7 @@ void BookmarkView::draw() {
     if (deleting_) {  // "x" à direita: o toque apaga
       useUiFont(g, accentText(), fill);
       g.setTextDatum(lgfx::textdatum_t::middle_center);
-      g.drawString("x", 218, y + kRowH / 2);
+      drawText(g, "x", 218, y + kRowH / 2);
       g.setTextDatum(lgfx::textdatum_t::top_left);
     }
   }

@@ -22,48 +22,48 @@ const ThemeSpec kBuiltins[] = {
      {C(0xFFFFFF), C(0x000000), C(0x747674), C(0x0080F8), C(0xC0C0C0), C(0x282828), C(0x282828), C(0xFFFFFF),
       C(0xDCDEDC), C(0xDCDEDC), C(0x000000), C(0xC0C0C0), C(0xF0F0F0), C(0x7B7D7B), C(0xFFFFFF), C(0x000000),
       C(0xFFFFFF), C(0x0073DF), C(0x0073DF)},
-     TitleStyle::Flat, ButtonStyle::Flat, Ornament::None, Backdrop::None, 6, ReadingColors::Light},
+     TitleStyle::Flat, ButtonStyle::Flat, Ornament::None, Backdrop::None, 6, ReadingColors::Light, PanelStyle::Flat},
     // Aero Céu (Frutiger Aero): barra de céu de vidro com nuvens e a linha d'água ciano; o conteúdo fica
     // debaixo d'água (bolhas, faixas de luz, algas); cartões quase brancos e botões gel verde-limão.
     {"aero-ceu", "Aero Céu",
      {C(0xE6F4FC), C(0x0F2A40), C(0x557087), C(0x36E2FF), C(0xA9D6F0), C(0xF2FAFF), C(0x6EC0F5), C(0x08345E),
       C(0xC9F562), C(0x4BAA1E), C(0x123A00), C(0x2E7D12), C(0xDCE7EE), C(0x8C9DAA), C(0xF5FBFF), C(0x8CC8EC),
       C(0xE8F4FC), C(0x247AC7), C(0x0B6BB5)},
-     TitleStyle::Aero, ButtonStyle::Gel, Ornament::Clouds, Backdrop::Water, 8, ReadingColors::Light},
+     TitleStyle::Aero, ButtonStyle::Gel, Ornament::Clouds, Backdrop::Water, 8, ReadingColors::Light, PanelStyle::Flat},
     // Aero Fruta (Fruit Aero): fatia gigante de laranja no canto, bokeh e cintilações; barra gel lima com
     // gotas; botões gel laranja; morango só na seleção.
     {"aero-fruta", "Aero Fruta",
      {C(0xFFF7E6), C(0x3B2A12), C(0x856F51), C(0xFF8A00), C(0xF3D9A6), C(0xE4FA8C), C(0x6FC21F), C(0x1F4A00),
       C(0xFFC46B), C(0xF06A00), C(0x3A1600), C(0xC25200), C(0xF1E9DA), C(0xA8977F), C(0xFFFFFF), C(0xF7C77A),
       C(0xFFF7E3), C(0xE12338), C(0xBE4C18)},
-     TitleStyle::Aero, ButtonStyle::Gel, Ornament::Drops, Backdrop::Citrus, 8, ReadingColors::Light},
+     TitleStyle::Aero, ButtonStyle::Gel, Ornament::Drops, Backdrop::Citrus, 8, ReadingColors::Light, PanelStyle::Flat},
     // Aqua (Helvetica Aqua Aero): barra listrada com três círculos gel, botões gel azuis e uma praia vista da
     // superfície ao fundo.
     {"aqua", "Aqua",
      {C(0xE8F2FA), C(0x000000), C(0x6B6B6B), C(0x006AD1), C(0xC8C8C8), C(0xF6F6F6), C(0xD4D4D4), C(0x000000),
       C(0xBFE0FF), C(0x2F7FE0), C(0x06204A), C(0x1F5FAF), C(0xEEEEEE), C(0xA0A0A0), C(0xFFFFFF), C(0xB5B5B5),
       C(0xEDF3FE), C(0x006AD1), C(0x1F5FAF)},
-     TitleStyle::Mac, ButtonStyle::Gel, Ornament::None, Backdrop::Beach, 6, ReadingColors::Light},
+     TitleStyle::Mac, ButtonStyle::Gel, Ornament::None, Backdrop::Beach, 6, ReadingColors::Light, PanelStyle::Flat},
     // Metro (Frutiger Metro): peças chapadas de canto reto (barra ciano, botões magenta, cartões com faixa de
     // destaque) sobre faixas vetoriais curvas e anéis.
     {"metro", "Metro",
      {C(0xF4F4F4), C(0x1A1A1A), C(0x6E6E6E), C(0x1BA1E2), C(0xE0E0E0), C(0x157FB2), C(0x157FB2), C(0xFFFFFF),
       C(0xD80073), C(0xD80073), C(0xFFFFFF), C(0xD80073), C(0xE6E6E6), C(0x9A9A9A), C(0xFFFFFF), C(0x1BA1E2),
       C(0xFAFAFA), C(0xA4C400), C(0xBE4F00)},
-     TitleStyle::Flat, ButtonStyle::Flat, Ornament::None, Backdrop::Vector, 0, ReadingColors::Light},
+     TitleStyle::Flat, ButtonStyle::Flat, Ornament::None, Backdrop::Vector, 0, ReadingColors::Light, PanelStyle::Flat},
     // Aero Noite (Frutiger Night): vidro azul-noite com estrelas; céu, aurora, lua e cidade com janelas
     // acesas; leitura escura.
     {"aero-noite", "Aero Noite",
      {C(0x0A1A3A), C(0xEAF2FF), C(0x93A6C4), C(0x59D8FF), C(0x24406E), C(0x2B4F8F), C(0x0A1838), C(0xFFFFFF),
       C(0x5B86E0), C(0x1A2F73), C(0xFFFFFF), C(0x8FD8FF), C(0x1E2A44), C(0x5D6B86), C(0x13254D), C(0x3C6BB0),
       C(0x102043), C(0x36D6A8), C(0xFFD27A)},
-     TitleStyle::Aero, ButtonStyle::Gel, Ornament::Stars, Backdrop::City, 8, ReadingColors::Dark},
+     TitleStyle::Aero, ButtonStyle::Gel, Ornament::Stars, Backdrop::City, 8, ReadingColors::Dark, PanelStyle::Flat},
     // Natal: vermelho, verde e dourado, neve na barra e no fundo; leitura em sépia.
     {"natal", "Natal",
      {C(0xFFF8F0), C(0x3B1F1F), C(0x87675B), C(0xC8102E), C(0xE8C9A0), C(0xD0182E), C(0x8B0000), C(0xFFFFFF),
       C(0x1E8A42), C(0x0F5427), C(0xFFFFFF), C(0xD4AF37), C(0xEADFD3), C(0xA08C80), C(0xFFFFFF), C(0xD4AF37),
       C(0xFBEFE3), C(0x1B7A3A), C(0x1B7A3A)},
-     TitleStyle::Festive, ButtonStyle::Raised, Ornament::Snow, Backdrop::Snow, 8, ReadingColors::Sepia},
+     TitleStyle::Festive, ButtonStyle::Raised, Ornament::Snow, Backdrop::Snow, 8, ReadingColors::Sepia, PanelStyle::Flat},
 };
 constexpr size_t kBuiltinCount = sizeof kBuiltins / sizeof kBuiltins[0];
 
@@ -138,6 +138,7 @@ const Named<Backdrop> kBackdropNames[] = {{"nenhum", Backdrop::None}, {"neve", B
                                           {"cidade", Backdrop::City}};
 const Named<ReadingColors> kReadingNames[] = {
     {"claro", ReadingColors::Light}, {"sepia", ReadingColors::Sepia}, {"escuro", ReadingColors::Dark}};
+const Named<PanelStyle> kPanelNames[] = {{"liso", PanelStyle::Flat}, {"vidro", PanelStyle::Glass}};
 
 template <typename E, size_t N>
 bool lookup(const Named<E> (&table)[N], const char* v, E& out) {
@@ -194,6 +195,7 @@ void onPair(const char* k, const char* v, void* c) {
   else if (!std::strcmp(k, "estilo.enfeite")) ok = lookup(kOrnamentNames, v, t.ornament);
   else if (!std::strcmp(k, "estilo.fundo")) ok = lookup(kBackdropNames, v, t.backdrop);
   else if (!std::strcmp(k, "leitura.cores")) ok = lookup(kReadingNames, v, t.reading);
+  else if (!std::strcmp(k, "estilo.painel")) ok = lookup(kPanelNames, v, t.panel);
   else if (!std::strcmp(k, "estilo.cantos")) {
     uint32_t n;
     ok = store::detail::parseU32(v, 12, n);
@@ -296,6 +298,25 @@ uint16_t legibleOn(uint16_t c, const Palette& p) {
     if (ratio(lm, bgs[0]) >= 4.5f && ratio(lm, bgs[1]) >= 4.5f && ratio(lm, bgs[2]) >= 4.5f) return m;
   }
   return toward;
+}
+
+uint16_t glassShine(uint16_t fill, const Palette& p) {
+  const uint16_t inks[4] = {p.fg, p.muted, p.collection, legibleOn(p.accent, p)};
+  float li[4], need[4];
+  const float lf = relLuminance(fill);
+  for (int i = 0; i < 4; ++i) {
+    li[i] = relLuminance(inks[i]);
+    const float r = ratio(li[i], lf);
+    need[i] = r < 4.5f ? r : 4.5f;  // o reflexo nunca piora um par que o tema já deixou abaixo de 4,5
+  }
+  for (int t = 96; t > 0; t -= 8) {
+    const uint16_t s = mix565(fill, 0xFFFF, uint8_t(t));
+    const float ls = relLuminance(s);
+    bool ok = true;
+    for (int i = 0; i < 4 && ok; ++i) ok = ratio(li[i], ls) >= need[i];
+    if (ok) return s;
+  }
+  return fill;
 }
 
 Status applyThemeTxt(const char* text, size_t len, ThemeSpec& io) {

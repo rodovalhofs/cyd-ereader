@@ -26,6 +26,9 @@ enum class ButtonStyle : uint8_t { Flat, Raised, Glossy, Pill, Gel };
 enum class Ornament : uint8_t { None, Snow, Stars, Clouds, Drops };
 // Fundo desenhado por código atrás das listas e menus (theme/Backdrop.h).
 enum class Backdrop : uint8_t { None, Snow, Water, Citrus, Vector, Beach, City };
+// Cartões e janelas (issue #52): liso (cor única) ou vidro (reflexo com borda nítida na metade de cima dos
+// cartões de linha, borda clara e brilho interno).
+enum class PanelStyle : uint8_t { Flat, Glass };
 
 struct Palette {
   uint16_t bg, fg, muted, accent, line;
@@ -51,6 +54,7 @@ struct ThemeSpec {
   Backdrop backdrop;
   uint8_t radius;                 // raio dos cantos (0..12; 0 = cartões com faixa de destaque, estilo Metro)
   store::ReadingColors reading;   // cores de leitura sugeridas (Light, Sepia ou Dark; nunca Theme)
+  PanelStyle panel;               // estilo.painel (os embutidos são todos lisos)
 };
 
 // Cores fixas da página de leitura (bg, texto, rodapé).
@@ -81,6 +85,9 @@ float contrast565(uint16_t a, uint16_t b);
 // `c` como cor de TEXTO: escurecida (ou clareada, em tema escuro) só o necessário para 4,5:1 contra bg, panel
 // e rowAlt. Para o destaque usado em texto; o destaque em si continua nos preenchimentos.
 uint16_t legibleOn(uint16_t c, const Palette& p);
+// Reflexo do painel de vidro sobre `fill` (panel ou rowAlt): `fill` clareado o máximo (até ~38% de branco) que
+// ainda deixa fg, muted, collection e o destaque como texto com 4,5:1 (ou o contraste que já tinham, se menor).
+uint16_t glassShine(uint16_t fill, const Palette& p);
 
 // Aplica um theme.txt (chave=valor, ver docs/themes.md) sobre `io`. Chaves desconhecidas e valores inválidos
 // são ignorados (vale o que já estava). "base=<id>" (se vier, recomeça de um tema embutido) precisa ser a

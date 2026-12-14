@@ -55,7 +55,8 @@ bool groupNeedsSmallFont(lgfx::LovyanGFX& g, const Rect& r, const char* const la
 void footerRects(uint8_t n, Rect out[]);
 // Janela (menu, diálogo): painel com barra de título; devolve o retângulo útil (abaixo da barra).
 Rect drawWindow(lgfx::LovyanGFX& g, const Rect& r, const char* title);
-// Cartão de lista (biblioteca, configurações). alt = cor alternada.
+// Cartão de lista (biblioteca, configurações). alt = cor alternada. No vidro, os de linha (até 40 px de altura)
+// ganham o reflexo; o texto sobre eles deve passar por drawText/drawClipped.
 void drawCard(lgfx::LovyanGFX& g, const Rect& r, bool alt = false);
 // Controle deslizante 0..100 (o toque em x define o valor: sliderValue).
 void drawSlider(lgfx::LovyanGFX& g, const Rect& r, uint8_t pct, uint16_t under);
@@ -73,7 +74,10 @@ int16_t drawWrapped(lgfx::LovyanGFX& g, const char* utf8, int16_t x, int16_t y, 
 int16_t drawLines(lgfx::LovyanGFX& g, const char* utf8, int16_t x, int16_t y, int16_t w, uint8_t maxLines,
                   int16_t lh, bool draw = true);
 void drawCentered(lgfx::LovyanGFX& g, const char* utf8, int16_t y);
-// Texto cortado com "..." para caber em maxW.
+// Como g.drawString; dentro do último cartão de vidro (estilo.painel=vidro), com o fundo do texto na cor do
+// cartão, sai com o reflexo atrás das letras. Use-o (ou drawClipped) para texto sobre cartões de lista.
+void drawText(lgfx::LovyanGFX& g, const char* utf8, int16_t x, int16_t y);
+// Texto cortado com "..." para caber em maxW (via drawText).
 void drawClipped(lgfx::LovyanGFX& g, const char* utf8, int16_t x, int16_t y, int16_t maxW);
 
 }  // namespace cyd::ui
