@@ -217,10 +217,10 @@ void SettingsScreen::drawRoot() {
     const uint16_t fill = (i & 1) ? p.rowAlt : p.panel;
     useUiFont(g, p.fg, fill);
     const int16_t ty = r.y + (r.h - int16_t(uiLineHeight())) / 2;
-    g.drawString(kNames[i], r.x + 12, ty);
+    drawText(g, kNames[i], r.x + 12, ty);
     g.setTextColor(p.muted, fill);
     g.setTextDatum(lgfx::textdatum_t::top_right);
-    g.drawString(">", r.x + r.w - 12, ty);
+    drawText(g, ">", r.x + r.w - 12, ty);
     g.setTextDatum(lgfx::textdatum_t::top_left);
   }
   static const char* const kFoot[1] = {str::kBack};

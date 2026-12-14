@@ -181,6 +181,45 @@ static void test_new_style_keys_in_theme_txt() {
   TEST_ASSERT_EQUAL(static_cast<int>(Backdrop::Beach), static_cast<int>(t.backdrop));
 }
 
+static void test_panel_style_key() {
+  // Issue #52: estilo.painel = liso (padrão, o desenho de sempre) ou vidro; valor desconhecido não muda nada.
+  for (size_t i = 0; i < builtinCount(); ++i)
+    TEST_ASSERT_EQUAL(static_cast<int>(PanelStyle::Flat), static_cast<int>(builtin(i).panel));
+  ThemeSpec t = builtin(0);
+  std::string txt = "estilo.painel=vidro\n";
+  ASSERT_STATUS(Status::Ok, applyThemeTxt(txt.data(), txt.size(), t));
+  TEST_ASSERT_EQUAL(static_cast<int>(PanelStyle::Glass), static_cast<int>(t.panel));
+  txt = "estilo.painel=fosco\n";
+  ASSERT_STATUS(Status::Corrupt, applyThemeTxt(txt.data(), txt.size(), t));
+  TEST_ASSERT_EQUAL(static_cast<int>(PanelStyle::Glass), static_cast<int>(t.panel));
+  txt = "estilo.painel=liso\n";
+  ASSERT_STATUS(Status::Ok, applyThemeTxt(txt.data(), txt.size(), t));
+  TEST_ASSERT_EQUAL(static_cast<int>(PanelStyle::Flat), static_cast<int>(t.panel));
+}
+
+static void test_glass_shine_keeps_text_legible() {
+  // Issue #52: o reflexo do vidro clareia a metade de cima do cartão sem tirar o texto (principal, secundário,
+  // coleção, destaque) de 4,5:1; a metade de baixo é a cor do painel, já coberta pelo teste dos pares.
+  for (size_t i = 0; i < builtinCount(); ++i) {
+    const Palette& p = builtin(i).pal;
+    const uint16_t inks[4] = {p.fg, p.muted, p.collection, legibleOn(p.accent, p)};
+    for (uint16_t fill : {p.panel, p.rowAlt}) {
+      const uint16_t s = glassShine(fill, p);
+      TEST_ASSERT_TRUE(lum(s) >= lum(fill));
+      for (uint16_t c : inks) TEST_ASSERT_TRUE(contrast565(c, s) >= 4.5f);
+    }
+  }
+  // Painel tingido com texto escuro: reflexo bem visível. Painel escuro com texto claro: discreto e legível.
+  ThemeSpec t = builtin(0);
+  const std::string txt = "cor.painel=#9CC8EA\n";
+  ASSERT_STATUS(Status::Ok, applyThemeTxt(txt.data(), txt.size(), t));
+  TEST_ASSERT_TRUE(lum(glassShine(t.pal.panel, t.pal)) - lum(t.pal.panel) >= 20);
+  const Palette& night = builtinOrDefault("aero-noite").pal;
+  const uint16_t s = glassShine(night.panel, night);
+  TEST_ASSERT_TRUE(lum(s) > lum(night.panel));
+  TEST_ASSERT_TRUE(contrast565(night.muted, s) >= 4.5f);
+}
+
 static void test_removed_and_legacy_ids_lead_to_the_replacement() {
   // Temas removidos na #34 e ids até a 0.7.x (#32): a escolha salva e o base= continuam valendo.
   const char* olds[] = {"grafite", "macos", "plano", "win10", "vidro", "win7", "vidro-escuro", "vista", "noturno"};
@@ -379,6 +418,8 @@ int main(int, char**) {
   RUN_TEST(test_theme_txt_overrides_colors_styles_and_name);
   RUN_TEST(test_theme_txt_base_only_first_and_invalid_values);
   RUN_TEST(test_new_style_keys_in_theme_txt);
+  RUN_TEST(test_panel_style_key);
+  RUN_TEST(test_glass_shine_keeps_text_legible);
   RUN_TEST(test_removed_and_legacy_ids_lead_to_the_replacement);
   RUN_TEST(test_backdrop_is_a_pure_function_of_xy);
   RUN_TEST(test_backdrops_draw_their_signature);

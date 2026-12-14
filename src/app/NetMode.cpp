@@ -169,7 +169,7 @@ int16_t wrapLines(lgfx::LovyanGFX& g, const char* s, int16_t x, int16_t y, int16
     if (last) {
       ui::drawClipped(g, s, x, y, w);  // corta com "..."
     } else {
-      g.drawString(line, x, y);
+      ui::drawText(g, line, x, y);
     }
     y = int16_t(y + lineH);
     s = fit;
@@ -670,7 +670,7 @@ void NetMode::drawNetworks() {
     if (saved) {
       g.setFont(ui::uiFontSmall());
       g.setTextColor(p.muted, fill);
-      g.drawString(str::kNetSavedMark, 168, rr.y + 10);
+      ui::drawText(g, str::kNetSavedMark, 168, rr.y + 10);
     }
     drawBars(g, 210, rr.y + 10, netmode::signalBars(it.rssi), p.fg, fill);
   }

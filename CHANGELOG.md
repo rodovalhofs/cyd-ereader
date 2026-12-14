@@ -6,6 +6,13 @@ All notable changes to the cyd-ereader firmware are documented here. The format 
 
 ## [Unreleased]
 
+### Added
+
+- New theme key `estilo.painel` (#52): `liso` (default, the panels as before) or `vidro`, Frutiger Aero glass
+  for cards and windows: a light border and inner highlight, and on list rows a lighter top half ending in a
+  sharp edge. The reflection stays mild enough for text to keep 4.5:1 contrast. No built-in theme uses it yet;
+  see docs/themes.md.
+
 ## [1.1.0] — 13/12/2026
 
 Illustrations in EPUBs, OPDS 2 catalogs and one "Livros por Wi-Fi" button. Also fixes the switch between the

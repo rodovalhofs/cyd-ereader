@@ -309,11 +309,11 @@ void LibraryScreen::draw() {
       g.setFont(uiFontSmall());
       if (read) {
         g.setTextColor(accentText(), fill);
-        g.drawString(str::kReadMark, x2, y2);
+        drawText(g, str::kReadMark, x2, y2);
         x2 = int16_t(x2 + g.textWidth(str::kReadMark));
         if (author[0]) {
           g.setTextColor(p.muted, fill);
-          g.drawString(str::kMenuHeadSep, x2, y2);
+          drawText(g, str::kMenuHeadSep, x2, y2);
           x2 = int16_t(x2 + g.textWidth(str::kMenuHeadSep));
         }
       }
@@ -327,7 +327,7 @@ void LibraryScreen::draw() {
     useUiFont(g, p.muted, p.panel);
     g.setFont(uiFontSmall());
     g.setTextDatum(lgfx::textdatum_t::middle_center);
-    g.drawString(str::kListTruncated, note.x + note.w / 2, note.y + note.h / 2);
+    drawText(g, str::kListTruncated, note.x + note.w / 2, note.y + note.h / 2);
     g.setTextDatum(lgfx::textdatum_t::top_left);
   }
 

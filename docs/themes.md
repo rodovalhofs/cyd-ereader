@@ -95,10 +95,20 @@ leitura.cores=sepia
 | `estilo.enfeite` | `nenhum`, `neve`, `estrelas`, `nuvens`, `gotas` | Decoration on the free parts of the title bar (never over text) |
 | `estilo.fundo` | `nenhum`, `agua`, `fruta`, `praia`, `vetor`, `cidade`, `neve` | Code-drawn background behind lists and menus (the `fundo` image, if present, comes first) |
 | `estilo.cantos` | 0 to 12 | Corner radius, in pixels (0 also adds the accent strip to cards, as in Metro) |
+| `estilo.painel` | `liso`, `vidro` | Cards and windows: `liso` (default) is the flat panel; `vidro` is Frutiger Aero glass (see below) |
 | `leitura.cores` | `claro`, `sepia`, `escuro` | Reading colors suggested by the theme |
 
 Colors are `#RRGGBB` or `RRGGBB` in hexadecimal. The screen uses 16-bit color (RGB565), so close shades
 may look the same.
+
+With `estilo.painel=vidro`, every card and window gets a light border and a 1 px inner highlight. List rows
+(library, Settings, bookmarks, contents and the network lists) also get a lighter top half that ends in a
+sharp edge in the middle, the Aero reflection. The reflection is `cor.painel` (or `cor.lista_alternada`)
+lightened only as far as the text allows: main, secondary, collection and accent text keep at least 4.5:1
+contrast on it (or the contrast they already had on the panel, if lower). The lower half, large cards and
+the inside of windows stay in the panel color, like the content area of an Aero window. On a pure white
+panel the reflection does not show, so pick a tinted `cor.painel`. The theme background does not show
+through the glass.
 
 The suggested reading colors apply when **Settings > Reading > Colors** is set to **Theme** (the default).
 Choosing Light, Sepia or Dark there, or in the reading menu, overrides the suggestion.

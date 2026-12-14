@@ -23,6 +23,17 @@ constexpr uint16_t kSeeThrough = 0x0821;
 hal::CydDisplay* s_disp = nullptr;
 lgfx::LGFX_Sprite s_tmp;  // sprite temporário sobre a faixa 2
 
+// Último cartão de linha em estilo.painel=vidro (issue #52). O texto de drawText dentro dele vai num sprite que
+// repete as linhas do vidro: o fundo opaco da fonte (cor do cartão) apagaria o reflexo em volta das letras.
+struct Glass {
+  const lgfx::LovyanGFX* g;  // destino do cartão; nullptr = nenhum
+  Rect r;
+  int16_t rad;
+  uint16_t fill, shine, border;
+};
+Glass s_glass{};
+constexpr int16_t kGlassRowH = 40;  // cartões de linha (até a altura da faixa): o texto deles passa por drawText
+
 // Sprite de w x h sobre a memória da faixa 2, ou nullptr (sem 2ª faixa, ou maior que ela).
 lgfx::LGFX_Sprite* tempSprite(int16_t w, int16_t h) {
   if (!s_disp || s_disp->bandCount() < 2 || w <= 0 || h <= 0) return nullptr;
@@ -37,6 +48,7 @@ lgfx::LGFX_Sprite* tempSprite(int16_t w, int16_t h) {
 // sem sprite, desenha direto em g (fn recebe transparentOk = false: o texto precisa de cor de fundo).
 template <class F>
 void paint(lgfx::LovyanGFX& g, const Rect& r, uint16_t under, F fn) {
+  s_glass.g = nullptr;  // barra ou botão por cima: o cartão de vidro anterior deixa de valer
   if (lgfx::LGFX_Sprite* s = tempSprite(r.w, r.h)) {
     s->fillScreen(under);
     fn(static_cast<lgfx::LovyanGFX&>(*s), int16_t(0), int16_t(0), true);
@@ -84,6 +96,68 @@ void roundGradient(lgfx::LovyanGFX& d, int16_t x, int16_t y, int16_t w, int16_t 
     const int16_t in = cornerInset(i, h, rad);
     d.drawFastHLine(x + in, y + i, w - 2 * in, c);
   }
+}
+
+// Cor da linha dy (0 = topo) no miolo de um cartão de vidro: borda, brilho de 1 px, reflexo até o meio (a borda
+// nítida do Aero) e a cor do painel na metade de baixo. Sem reflexo, shine == fill.
+uint16_t glassRow(const Glass& c, int16_t dy) {
+  if (dy <= 0 || dy >= c.r.h - 1) return c.border;
+  if (dy == 1) return mix565(c.shine, kWhite, 160);
+  return dy < c.r.h / 2 ? c.shine : c.fill;
+}
+
+// Painel de vidro: miolo `fill`, borda clara e brilho no topo. Com reflexo (cartões de linha, com a faixa 2 para
+// o texto), a metade de cima clareada por theme::glassShine, que guarda o contraste do texto.
+void drawGlass(lgfx::LovyanGFX& g, const Rect& r, int16_t rad, uint16_t fill, bool reflect) {
+  const theme::Palette& p = pal();
+  Glass c{&g, r, rad, fill, fill, mix565(p.panelBorder, kWhite, 128)};
+  reflect = reflect && s_disp && s_disp->bandCount() >= 2;
+  if (reflect) c.shine = theme::glassShine(fill, p);
+  g.fillRoundRect(r.x, r.y, r.w, r.h, rad, fill);
+  for (int16_t dy = 1; dy < (reflect ? r.h / 2 : 2); ++dy) {
+    const int16_t in = int16_t(cornerInset(dy, r.h, rad) + 1);  // 1 px para dentro da curva da LovyanGFX
+    g.drawFastHLine(r.x + in, r.y + dy, r.w - 2 * in, glassRow(c, dy));
+  }
+  g.drawRoundRect(r.x, r.y, r.w, r.h, rad, c.border);
+  if (reflect) s_glass = c;
+}
+
+// drawText dentro do último cartão de vidro, com o fundo do texto na cor dele: sprite com as linhas do vidro e
+// o texto transparente por cima (antisserrilhado sobre o reflexo, sem ler o painel). false = desenhe normal.
+bool glassText(lgfx::LovyanGFX& g, const char* s, int16_t x, int16_t y) {
+  const Glass& c = s_glass;
+  if (c.g != &g) return false;
+  const lgfx::TextStyle& ts = g.getTextStyle();
+  if (ts.back_rgb888 != lgfx::convert_to_rgb888(c.fill) || ts.fore_rgb888 == ts.back_rgb888) return false;
+  const uint8_t dt = ts.datum;
+  if (dt & lgfx::textdatum_t::baseline_left) return false;
+  // Caixa do texto como no draw_string da LovyanGFX (largura e altura da fonte, deslocadas pelo datum).
+  const int16_t w = int16_t(g.textWidth(s)), h = int16_t(g.fontHeight());
+  const int dx = (dt & lgfx::textdatum_t::top_center) ? w / 2 : (dt & lgfx::textdatum_t::top_right) ? w : 0;
+  const int dy = (dt & lgfx::textdatum_t::middle_left) ? h / 2 : (dt & lgfx::textdatum_t::bottom_left) ? h : 0;
+  const int16_t bx = int16_t(x - dx), by = int16_t(y - dy);
+  const Rect& r = c.r;
+  if (bx < r.x || bx + w > r.x + r.w || by < r.y || by >= r.y + r.h) return false;
+  const int16_t y1 = int16_t(by + h < r.y + r.h ? by + h : r.y + r.h);
+  // Margem lateral nas linhas da caixa: dentro da borda e das curvas dos cantos (nas linhas da borda, o raio todo).
+  int16_t in = 1;
+  for (int16_t yy = by; yy < y1; ++yy) {
+    const int16_t d = int16_t(yy - r.y);
+    const int16_t k = (d == 0 || d == r.h - 1) ? c.rad : int16_t(cornerInset(d, r.h, c.rad) + 1);
+    if (k > in) in = k;
+  }
+  const int16_t x0 = int16_t(bx - 2 > r.x + in ? bx - 2 : r.x + in);
+  const int16_t x1 = int16_t(bx + w + 2 < r.x + r.w - in ? bx + w + 2 : r.x + r.w - in);
+  lgfx::LGFX_Sprite* sp = tempSprite(int16_t(x1 - x0), int16_t(y1 - by));
+  if (!sp) return false;
+  for (int16_t i = 0; i < y1 - by; ++i) sp->drawFastHLine(0, i, x1 - x0, glassRow(c, int16_t(by - r.y + i)));
+  sp->setFont(g.getFont());
+  sp->setTextSize(ts.size_x, ts.size_y);
+  sp->setTextColor(ts.fore_rgb888);  // uint32_t = RGB888; uma cor só = fundo transparente
+  sp->setTextDatum(ts.datum);
+  sp->drawString(s, x - x0, y - by);
+  sp->pushSprite(&g, x0, by);
+  return true;
 }
 
 // Nuvem de três círculos com base reta, centrada em (cx, cy).
@@ -292,10 +366,14 @@ void useUiFont(lgfx::LovyanGFX& g, uint16_t fg, uint16_t bg) {
   g.setTextDatum(lgfx::textdatum_t::top_left);
 }
 
-void clearScreen(lgfx::LovyanGFX& g) { g.fillScreen(pal().bg); }
+void clearScreen(lgfx::LovyanGFX& g) {
+  s_glass.g = nullptr;
+  g.fillScreen(pal().bg);
+}
 
 void drawBackdrop(lgfx::LovyanGFX& g, const Rect& r) {
   const theme::ThemeSpec& t = activeTheme();
+  s_glass.g = nullptr;
   if (hasThemeImage(theme::ImageSlot::Background)) {
     g.fillRect(r.x, r.y, r.w, r.h, t.pal.bg);
     if (drawThemeImage(g, theme::ImageSlot::Background, r.x, r.y, r.w, r.h, r.x, r.y)) return;
@@ -320,6 +398,7 @@ void drawBackdrop(lgfx::LovyanGFX& g, const Rect& r) {
 // A imagem de fundo do cartão (theme fundo.*) fica inteira: costuma ser textura, que nas frestas parece
 // intencional; quem a escolhe é o usuário.
 void drawListBackdrop(lgfx::LovyanGFX& g, const Rect& r, int16_t usedH) {
+  s_glass.g = nullptr;
   if (hasThemeImage(theme::ImageSlot::Background)) usedH = 0;
   if (usedH > r.h) usedH = r.h;
   if (usedH > 0) g.fillRect(r.x, r.y, r.w, usedH, pal().bg);
@@ -406,7 +485,13 @@ Rect drawWindow(lgfx::LovyanGFX& g, const Rect& r, const char* title) {
   g.fillRoundRect(r.x + 3, r.y + 3, r.w, r.h, rad, mix565(p.bg, kBlack, 110));  // sombra
   g.fillRoundRect(r.x, r.y, r.w, r.h, rad, p.panel);
   drawTitleBar(g, Rect{int16_t(r.x + 1), int16_t(r.y + 1), int16_t(r.w - 2), kBarH}, title);
-  g.drawRoundRect(r.x, r.y, r.w, r.h, rad, p.panelBorder);
+  if (t.panel == theme::PanelStyle::Glass) {
+    // Vidro só na moldura (borda clara e brilho interno): botões e textos da janela contam com o miolo liso.
+    g.drawRoundRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2, rad > 1 ? rad - 1 : 0, mix565(p.panel, kWhite, 160));
+    g.drawRoundRect(r.x, r.y, r.w, r.h, rad, mix565(p.panelBorder, kWhite, 128));
+  } else {
+    g.drawRoundRect(r.x, r.y, r.w, r.h, rad, p.panelBorder);
+  }
   useUiFont(g, p.fg, p.panel);
   return Rect{int16_t(r.x + 6), int16_t(r.y + kBarH + 6), int16_t(r.w - 12), int16_t(r.h - kBarH - 12)};
 }
@@ -415,6 +500,14 @@ void drawCard(lgfx::LovyanGFX& g, const Rect& r, bool alt) {
   const theme::ThemeSpec& t = activeTheme();
   const int16_t rad = t.radius < 8 ? t.radius : 8;
   const uint16_t fill = alt ? t.pal.rowAlt : t.pal.panel;
+  s_glass.g = nullptr;
+  if (t.panel == theme::PanelStyle::Glass) {
+    // Reflexo só nos cartões de linha: nos grandes o texto corre por linhas soltas (drawString) e o miolo fica
+    // liso, como a área de conteúdo das janelas Aero.
+    drawGlass(g, r, rad, fill, r.h <= kGlassRowH);
+    if (rad == 0) g.fillRect(r.x, r.y, 4, r.h, t.pal.accent);
+    return;
+  }
   g.fillRoundRect(r.x, r.y, r.w, r.h, rad, fill);
   g.drawFastHLine(r.x + rad + 1, r.y + 1, r.w - 2 * rad - 2, mix565(fill, kWhite, 160));  // brilho de vidro
   g.drawRoundRect(r.x, r.y, r.w, r.h, rad, mix565(t.pal.panelBorder, fill, 170));
@@ -525,13 +618,17 @@ void drawCentered(lgfx::LovyanGFX& g, const char* s, int16_t y) {
   g.setTextDatum(lgfx::textdatum_t::top_left);
 }
 
+void drawText(lgfx::LovyanGFX& g, const char* s, int16_t x, int16_t y) {
+  if (!glassText(g, s, x, y)) g.drawString(s, x, y);
+}
+
 void drawClipped(lgfx::LovyanGFX& g, const char* s, int16_t x, int16_t y, int16_t maxW) {
   if (g.textWidth(s) <= maxW) {
-    g.drawString(s, x, y);
+    drawText(g, s, x, y);
     return;
   }
   char buf[128];
-  g.drawString(ellipsize(g, s, maxW, buf, sizeof buf), x, y);
+  drawText(g, ellipsize(g, s, maxW, buf, sizeof buf), x, y);
 }
 
 // Como drawWrapped, mas com a fonte atual, altura de linha lh e no máximo maxLines (a última corta com "...").

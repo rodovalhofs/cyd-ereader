@@ -97,10 +97,20 @@ leitura.cores=sepia
 | `estilo.enfeite` | `nenhum`, `neve`, `estrelas`, `nuvens`, `gotas` | Enfeite nas partes livres da barra de título (nunca sobre o texto) |
 | `estilo.fundo` | `nenhum`, `agua`, `fruta`, `praia`, `vetor`, `cidade`, `neve` | Fundo desenhado por código atrás das listas e menus (a imagem `fundo`, se houver, vem antes) |
 | `estilo.cantos` | 0 a 12 | Raio dos cantos, em pixels (0 também põe a faixa de destaque nos cartões, como no Metro) |
+| `estilo.painel` | `liso`, `vidro` | Cartões e janelas: `liso` (padrão) é o painel de cor única; `vidro` é o vidro do Frutiger Aero (veja abaixo) |
 | `leitura.cores` | `claro`, `sepia`, `escuro` | Cores de leitura sugeridas pelo tema |
 
 As cores são `#RRGGBB` ou `RRGGBB` em hexadecimal. A tela usa cor de 16 bits (RGB565): tons muito
 próximos podem sair iguais.
+
+Com `estilo.painel=vidro`, todo cartão e toda janela ganham borda clara e um brilho interno de 1 px. As linhas
+das listas (biblioteca, Ajustes, marcadores, sumário e as listas da Rede) ganham também a metade de cima mais
+clara, terminando numa borda nítida no meio: o reflexo do Aero. O reflexo é a `cor.painel` (ou a
+`cor.lista_alternada`) clareada só até onde o texto deixa: texto principal, secundário, de coleção e de
+destaque continuam com contraste de pelo menos 4,5:1 sobre ele (ou com o que já tinham sobre o painel, se
+for menor). A metade de baixo, os cartões grandes e o miolo das janelas ficam na cor do painel, como a área de
+conteúdo de uma janela Aero. Num painel branco puro o reflexo não aparece: escolha uma `cor.painel` tingida.
+O fundo do tema não aparece através do vidro.
 
 As cores de leitura sugeridas valem quando **Ajustes > Leitura > Cores** está em **Tema** (o padrão).
 Escolher Claro, Sépia ou Escuro ali, ou no menu de leitura, passa por cima da sugestão.
