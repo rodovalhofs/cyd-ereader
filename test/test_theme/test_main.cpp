@@ -218,6 +218,14 @@ static void test_glass_shine_keeps_text_legible() {
   const uint16_t s = glassShine(night.panel, night);
   TEST_ASSERT_TRUE(lum(s) > lum(night.panel));
   TEST_ASSERT_TRUE(contrast565(night.muted, s) >= 4.5f);
+  // Par que o tema já deixou abaixo de 4,5 (secundária fraca num painel escuro): o reflexo não o piora.
+  ThemeSpec d = builtin(0);
+  const std::string weak =
+      "cor.painel=#30343A\ncor.lista_alternada=#30343A\ncor.texto=#FFFFFF\ncor.secundaria=#6A707A\n";
+  ASSERT_STATUS(Status::Ok, applyThemeTxt(weak.data(), weak.size(), d));
+  const float before = contrast565(d.pal.muted, d.pal.panel);
+  TEST_ASSERT_TRUE(before < 4.5f);
+  TEST_ASSERT_TRUE(contrast565(d.pal.muted, glassShine(d.pal.panel, d.pal)) >= before);
 }
 
 static void test_removed_and_legacy_ids_lead_to_the_replacement() {

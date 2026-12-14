@@ -146,11 +146,16 @@ bool glassText(lgfx::LovyanGFX& g, const char* s, int16_t x, int16_t y) {
     const int16_t k = (d == 0 || d == r.h - 1) ? c.rad : int16_t(cornerInset(d, r.h, c.rad) + 1);
     if (k > in) in = k;
   }
-  const int16_t x0 = int16_t(bx - 2 > r.x + in ? bx - 2 : r.x + in);
+  // Sem margem à esquerda: ela repintaria a ponta do texto anterior ("Lido" + " · "); a da direita fica (glifos
+  // passam até 2 px do avanço).
+  const int16_t x0 = int16_t(bx > r.x + in ? bx : r.x + in);
   const int16_t x1 = int16_t(bx + w + 2 < r.x + r.w - in ? bx + w + 2 : r.x + r.w - in);
   lgfx::LGFX_Sprite* sp = tempSprite(int16_t(x1 - x0), int16_t(y1 - by));
   if (!sp) return false;
-  for (int16_t i = 0; i < y1 - by; ++i) sp->drawFastHLine(0, i, x1 - x0, glassRow(c, int16_t(by - r.y + i)));
+  for (int16_t i = 0; i < y1 - by; ++i) {  // sob o texto, sem a linha de brilho: o topo dos acentos cai nela
+    const int16_t d = int16_t(by - r.y + i);
+    sp->drawFastHLine(0, i, x1 - x0, d == 1 ? c.shine : glassRow(c, d));
+  }
   sp->setFont(g.getFont());
   sp->setTextSize(ts.size_x, ts.size_y);
   sp->setTextColor(ts.fore_rgb888);  // uint32_t = RGB888; uma cor só = fundo transparente

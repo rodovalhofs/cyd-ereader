@@ -102,13 +102,13 @@ Colors are `#RRGGBB` or `RRGGBB` in hexadecimal. The screen uses 16-bit color (R
 may look the same.
 
 With `estilo.painel=vidro`, every card and window gets a light border and a 1 px inner highlight. List rows
-(library, Settings, bookmarks, contents and the network lists) also get a lighter top half that ends in a
+(library, Settings, bookmarks and contents) also get a lighter top half that ends in a
 sharp edge in the middle, the Aero reflection. The reflection is `cor.painel` (or `cor.lista_alternada`)
 lightened only as far as the text allows: main, secondary, collection and accent text keep at least 4.5:1
 contrast on it (or the contrast they already had on the panel, if lower). The lower half, large cards and
 the inside of windows stay in the panel color, like the content area of an Aero window. On a pure white
 panel the reflection does not show, so pick a tinted `cor.painel`. The theme background does not show
-through the glass.
+through the glass, and the network app shows only the border and highlight.
 
 The suggested reading colors apply when **Settings > Reading > Colors** is set to **Theme** (the default).
 Choosing Light, Sepia or Dark there, or in the reading menu, overrides the suggestion.
