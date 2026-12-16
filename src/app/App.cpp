@@ -7,6 +7,7 @@
 
 #include "fw_version.h"
 #include "hal/AppSlots.h"
+#include "library/FolderListing.h"
 #include "perf_flags.h"
 #include "store/AtomicWrite.h"
 #include "store/BookFiles.h"
@@ -87,6 +88,7 @@ App::App()
       message_(ctx_),
       library_(ctx_),
       reader_(ctx_),
+      comic_(ctx_),
       bookEnd_(ctx_, reader_),
       diag_(ctx_),
       settingsScreen_(ctx_),
@@ -334,7 +336,7 @@ void App::afterMount(bool allowRemount) {
         // Não recusa livro marcado: ele estava aberto (ou acabou de ser baixado) antes da troca, que é reset por
         // software; se travar agora, a guarda de boot marca e a intenção já foi apagada, então não há laço.
         openBook(intent_.path, intent_.useOffset, reader::Position{intent_.chapter, intent_.offset}, bootStartMs_);
-        if (screen_ == Screen::Reader) return;
+        if (bookShown()) return;
         // Não abriu: a biblioteca fica na pasta do livro (a mensagem de erro, se houver, volta para lá).
         char* slash = strrchr(intent_.path, '/');
         if (slash && slash != intent_.path) *slash = '\0';
@@ -351,7 +353,7 @@ void App::afterMount(bool allowRemount) {
     if (hasResume_) {
       hasResume_ = false;
       openBook(resume_.path, true, reader::Position{resume_.chapter, resume_.offset}, bootStartMs_, true);
-      if (screen_ == Screen::Reader) return;
+      if (bookShown()) return;
     } else if (settings_.openLastBook) {
       char last[ui::ReaderScreen::kPathMax];
       size_t n = 0;
@@ -359,7 +361,7 @@ void App::afterMount(bool allowRemount) {
           Status::Ok) {
         last[n] = '\0';
         openBook(last, false, reader::Position{}, bootStartMs_, true);
-        if (screen_ == Screen::Reader) return;
+        if (bookShown()) return;
       }
     }
   }
@@ -397,6 +399,11 @@ void App::goLibrary(bool allowRemount) {
   bootDone();
 }
 
+void App::closeBook() {
+  reader_.close();
+  comic_.close();
+}
+
 Status App::openBook(const char* path, bool useOffset, reader::Position pos, uint32_t tapMs, bool refuseProblem,
                      ui::ReaderScreen::OpenMode mode) {
   // Retorno visual imediato (M-04) enquanto o livro abre.
@@ -407,10 +414,14 @@ Status App::openBook(const char* path, bool useOffset, reader::Position pos, uin
   ui::useUiFont(g);
 
   const char* msg = nullptr;
-  const Status st = reader_.open(path, useOffset, pos, &msg, refuseProblem, mode);
+  const bool comic = library::formatFromName(path) == library::BookFormat::Comic;
+  if (comic) reader_.close();
+  else comic_.close();
+  const Status st = comic ? comic_.open(path, useOffset, pos.offset, &msg, refuseProblem)
+                          : reader_.open(path, useOffset, pos, &msg, refuseProblem, mode);
   const bool normal = mode == ui::ReaderScreen::OpenMode::Normal;
   if (st == Status::Ok) {
-    screen_ = Screen::Reader;
+    screen_ = comic ? Screen::Comic : Screen::Reader;
     if (normal) metrics_.open.add(millis() - tapMs);  // M-01 é do toque, não da bancada
     heap_.mark("H4");
     if (!bootDone_) {
@@ -463,7 +474,7 @@ void App::navigate(ui::Nav nav, uint32_t tapMs) {
     case ui::Nav::None:
       return;
     case ui::Nav::RetryCard:
-      reader_.close();
+      closeBook();
       if (mountCard()) {
         afterMount();
       } else {
@@ -471,7 +482,7 @@ void App::navigate(ui::Nav nav, uint32_t tapMs) {
       }
       return;
     case ui::Nav::Library:
-      reader_.close();
+      closeBook();
       library_.closeMenu();
       goLibrary();
       return;
@@ -526,7 +537,7 @@ void App::navigate(ui::Nav nav, uint32_t tapMs) {
         }
         screen_ = Screen::Reader;
       } else {
-        reader_.close();
+        closeBook();
         library_.draw();
         screen_ = Screen::Library;
       }
@@ -567,7 +578,7 @@ void App::navigate(ui::Nav nav, uint32_t tapMs) {
       return;
     case ui::Nav::CardError: {
       const char* msg = reader_.lastError() ? reader_.lastError() : ui::str::kErrReadSd;
-      reader_.close();
+      closeBook();
       feedback_.cue(feedback::Cue::Error);
       message_.show(ui::str::kErrTitle, msg, ui::Nav::RetryCard);
       screen_ = Screen::Message;
@@ -578,11 +589,12 @@ void App::navigate(ui::Nav nav, uint32_t tapMs) {
 
 void App::handleTap(int16_t x, int16_t y, uint32_t tapMs) {
   ui::Nav nav = ui::Nav::None;
-  if (screen_ != Screen::Reader) feedback_.cue(feedback::Cue::Tap);  // na leitura, quem avisa é a virada
+  if (!bookShown()) feedback_.cue(feedback::Cue::Tap);  // na leitura, quem avisa é a virada
   switch (screen_) {
     case Screen::NoCard: nav = noCard_.onTap(x, y); break;
     case Screen::Library: nav = library_.onTap(x, y); break;
     case Screen::Reader: nav = reader_.onTap(x, y, tapMs); break;
+    case Screen::Comic: nav = comic_.onTap(x, y, tapMs); break;
     case Screen::Diagnostic: nav = diag_.onTap(x, y); break;
     case Screen::Message: nav = message_.onTap(x, y); break;
     case Screen::Settings: nav = settingsScreen_.onTap(x, y); break;
@@ -613,9 +625,10 @@ void App::pollTouch(uint32_t nowMs) {
   }
   switch (tapGate_.sample(pressed, valid, nowMs)) {
     case reader::TapGate::Event::None:
-      if (tapGate_.down() && !holdTried_ && !swallow_ && screen_ == Screen::Reader && nowMs - pressMs_ >= kHoldMs) {
+      if (tapGate_.down() && !holdTried_ && !swallow_ && bookShown() && nowMs - pressMs_ >= kHoldMs) {
         holdTried_ = true;
-        if (reader_.onHold(lastX_, lastY_)) swallow_ = true;  // a soltura não vira a página
+        const bool held = screen_ == Screen::Comic ? comic_.onHold() : reader_.onHold(lastX_, lastY_);
+        if (held) swallow_ = true;  // a soltura não vira a página
       }
       return;
     case reader::TapGate::Event::Press: {
@@ -696,8 +709,12 @@ void App::autoTurnTick(uint32_t nowMs) {
 void App::goToSleep(bool lowBattery) {
   confirmImageOnce();  // chegou ao "Dormir": a imagem funciona (rollback do OTA)
   hal::RtcResume r{};
-  const bool has = reader_.isOpen();
-  if (has) {
+  const bool has = reader_.isOpen() || comic_.isOpen();
+  if (comic_.isOpen()) {
+    r.bookId = comic_.bookId();
+    r.offset = comic_.tile();  // quadrinho: o pedaço (capítulo 0)
+    strncpy(r.path, comic_.path(), sizeof r.path - 1);
+  } else if (has) {
     r.bookId = reader_.bookId();
     const reader::Position pos = reader_.position();
     r.chapter = pos.chapter;  // EPUB: capítulo no spine (TXT: 0)
@@ -705,7 +722,7 @@ void App::goToSleep(bool lowBattery) {
     strncpy(r.path, reader_.path(), sizeof r.path - 1);
   }
   if (!lowBattery) feedback_.cue(feedback::Cue::Sleep);  // carga crítica: motor e alto-falante não, a gravação sim
-  reader_.close();  // grava o progresso e apaga a guarda de boot (ADR-0010 §11)
+  closeBook();  // grava o progresso e apaga a guarda de boot (ADR-0010 §11)
   saveSettingsNow();
   heap_.mark("H6");
   display_.setBacklight(0);
@@ -730,7 +747,7 @@ void App::goToSleep(bool lowBattery) {
 void App::powerOff() {
   confirmImageOnce();  // chegou ao "Desligar": a imagem funciona (rollback do OTA)
   feedback_.cue(feedback::Cue::Sleep);
-  reader_.close();     // grava o progresso e apaga a guarda de boot
+  closeBook();     // grava o progresso e apaga a guarda de boot
   saveSettingsNow();
   auto& g = display_.gfx();
   ui::clearScreen(g);
@@ -767,6 +784,7 @@ void App::tick() {
   }
   // idle: tela de leitura sem dedo na tela -> o leitor pode calcular as páginas anteriores antes da hora.
   if (reader_.isOpen()) reader_.tick(now, screen_ == Screen::Reader && !tapGate_.down() && !inj_.down);
+  comic_.tick(now);
   ldrTick(now);
   rampTick(now);
   const power::PowerState st = policy_.tick(now);
@@ -783,7 +801,12 @@ void App::tick() {
 
 handoff::RestartIntent App::originIntent() const {
   handoff::RestartIntent in{};
-  if (reader_.isOpen()) {
+  if (comic_.isOpen()) {
+    in.kind = handoff::IntentKind::Book;
+    in.useOffset = true;
+    in.offset = comic_.tile();
+    strlcpy(in.path, comic_.path(), sizeof in.path);
+  } else if (reader_.isOpen()) {
     in.kind = handoff::IntentKind::Book;
     in.useOffset = true;
     const reader::Position pos = reader_.position();
@@ -814,7 +837,7 @@ void App::enterNetApp(handoff::NetTarget t) {
   ui::drawCentered(g, ui::str::kNetOpening, 140);
   handoff::RestartIntent in = originIntent();
   in.netTarget = t;
-  reader_.close();  // grava o progresso e apaga a guarda de boot
+  closeBook();  // grava o progresso e apaga a guarda de boot
   library_.closeMenu();
   saveSettingsNow();
   nvs_.saveIntent(in);
@@ -841,13 +864,13 @@ const char* App::switchFromSerial(void* self, uint8_t role) {
   if (app->screen_ == Screen::AutoTurn) return "ocupado";
   handoff::RestartIntent in = app->originIntent();
   in.netTarget = handoff::NetTarget::Networks;
-  app->reader_.close();
+  app->closeBook();
   app->saveSettingsNow();
   app->nvs_.saveIntent(in);
   const char* why = hal::apps::switchTo(hal::apps::Role::Net);
   handoff::RestartIntent drop;
   app->nvs_.takeIntent(drop);
-  if (app->screen_ == Screen::Reader) app->goLibrary();  // o livro foi fechado
+  if (app->bookShown()) app->goLibrary();  // o livro foi fechado
   return why;
 }
 

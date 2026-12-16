@@ -62,6 +62,7 @@ class LibraryScreen {
   const library::Entry* entryAtSlot(size_t slot) const;  // nullptr: a linha "Continuar lendo"
   void drawContinueRow(int16_t y, bool alt);
   void loadCards();                         // título/autor dos EPUBs da página (book.idx), uma vez por página
+  bool comicThumb(store::File& f, store::BookId id);
   bool drawThumb(store::BookId id, int16_t y);  // miniatura da capa (thumb.565) no lugar do ícone
 
   UiContext& ctx_;

@@ -20,6 +20,7 @@ h2{margin:0 0 8px;font-size:16px;font-weight:600}
 label{display:block;font-size:14px;color:var(--osv);margin-bottom:4px}
 select,input[type=text]{width:100%;font:inherit;color:inherit;background:var(--s);border:1px solid var(--o);border-radius:8px;padding:10px 12px}
 #new{margin-top:8px}
+#ldir{margin-top:16px}
 #drop{display:block;border:2px dashed var(--o);border-radius:16px;padding:28px 16px;text-align:center;cursor:pointer;margin-top:16px}
 #drop.over{border-color:var(--p);background:var(--pc);color:var(--opc)}
 #drop b{color:var(--p)}
@@ -43,29 +44,34 @@ li:first-child{border-top:0}
 <label for="col" id="lcol"></label>
 <select id="col"></select>
 <input type="text" id="new" hidden maxlength="120">
-<label id="drop" for="pick"><span id="tdrop"></span><input type="file" id="pick" multiple accept=".txt,.epub"></label>
+<label id="drop" for="pick"><span id="tdrop"></span><input type="file" id="pick" multiple accept=".txt,.epub,.cydq,.cbz,.zip,image/*"></label>
+<label for="dir" id="ldir"></label>
+<select id="dir"></select>
 </section>
 <section class="card" id="qcard" hidden><h2 id="tq"></h2><ul id="queue"></ul></section>
 <section class="card"><h2 id="tdev"></h2><ul id="books"></ul><p class="hint" id="free"></p></section>
 <p class="hint" id="done"></p>
 </main>
-<script>
-"use strict";
+<script type="module">
+// Quadrinhos (issue #54): o conversor roda aqui, no navegador; o aparelho só recebe o .cydq pronto.
+import {unzip,decodeImage,suggest,convert} from "./quadrinhos.js";
 const T={pt:{sub:"Enviar livros pelo Wi-Fi",col:"Coleção (pasta em /books)",root:"(sem coleção: /books)",nw:"Nova coleção…",ph:"Nome da coleção",
-drop:"Arraste arquivos <b>.txt</b> ou <b>.epub</b> aqui, ou toque para escolher",q:"Envios",dev:"No aparelho",empty:"Nenhum livro nesta coleção.",
+drop:"Arraste livros (<b>.txt</b>, <b>.epub</b>) ou quadrinhos (<b>.cbz</b>, <b>.zip</b> ou as imagens das páginas) aqui, ou toque para escolher",
+dir:"Sentido dos quadrinhos",dirs:["Automático","Mangá (da direita para a esquerda)","HQ, manhua (da esquerda para a direita)","Manhwa, webtoon (rolagem)"],conv:"convertendo",q:"Envios",dev:"No aparelho",empty:"Nenhum livro nesta coleção.",
 free:"Livre no cartão: ",done:"Quando terminar, toque em Concluir no aparelho: ele reinicia e os livros aparecem na biblioteca.",
-wait:"na fila",send:"enviando",ok:"enviado como ",same:"já está no aparelho",fmt:"só .txt ou .epub",big:"grande demais (máx. ",net:"falha de conexão",
+wait:"na fila",send:"enviando",ok:"enviado como ",same:"já está no aparelho",fmt:"só .txt, .epub, .cbz, .zip ou imagens",big:"grande demais (máx. ",net:"falha de conexão",
 key:"Código mostrado na tela do aparelho:",
-e:{sem_espaco:"cartão cheio",escrita:"erro ao gravar no cartão (cheio?)",grande_demais:"grande demais",formato:"só .txt ou .epub",nome_invalido:"nome inválido",
+e:{sem_espaco:"cartão cheio",escrita:"erro ao gravar no cartão (cheio?)",grande_demais:"grande demais",formato:"só .txt, .epub ou .cydq",nome_invalido:"nome inválido",
 colecao_invalida:"coleção inválida (até 4 níveis)",caminho_longo:"nome ou coleção longos demais",nome_ocupado:"já existem 99 cópias com esse nome",
 incompleto:"envio interrompido",ocupado:"aparelho ocupado, tente de novo",host:"endereço não permitido",
 codigo:"código errado: abra o endereço mostrado na tela do aparelho"}},
 en:{sub:"Send books over Wi-Fi",col:"Collection (folder in /books)",root:"(no collection: /books)",nw:"New collection…",ph:"Collection name",
-drop:"Drop <b>.txt</b> or <b>.epub</b> files here, or tap to choose",q:"Uploads",dev:"On the device",empty:"No books in this collection.",
+drop:"Drop books (<b>.txt</b>, <b>.epub</b>) or comics (<b>.cbz</b>, <b>.zip</b> or the page images) here, or tap to choose",
+dir:"Comic reading direction",dirs:["Automatic","Manga (right to left)","Comics, manhua (left to right)","Manhwa, webtoon (scrolling)"],conv:"converting",q:"Uploads",dev:"On the device",empty:"No books in this collection.",
 free:"Free on the card: ",done:"When you are done, tap Done on the device: it restarts and the books show up in the library.",
-wait:"queued",send:"sending",ok:"sent as ",same:"already on the device",fmt:".txt or .epub only",big:"too large (max. ",net:"connection failed",
+wait:"queued",send:"sending",ok:"sent as ",same:"already on the device",fmt:".txt, .epub, .cbz, .zip or images only",big:"too large (max. ",net:"connection failed",
 key:"Code shown on the device screen:",
-e:{sem_espaco:"card full",escrita:"error writing to the card (full?)",grande_demais:"too large",formato:".txt or .epub only",nome_invalido:"invalid name",
+e:{sem_espaco:"card full",escrita:"error writing to the card (full?)",grande_demais:"too large",formato:".txt, .epub or .cydq only",nome_invalido:"invalid name",
 colecao_invalida:"invalid collection (up to 4 levels)",caminho_longo:"name or collection too long",nome_ocupado:"99 copies with this name already exist",
 incompleto:"upload interrupted",ocupado:"device busy, try again",host:"address not allowed",
 codigo:"wrong code: open the address shown on the device screen"}}};
@@ -73,7 +79,8 @@ const L=T[(navigator.language||"").toLowerCase().startsWith("pt")?"pt":"en"];
 const $=id=>document.getElementById(id);
 document.documentElement.lang=L===T.pt?"pt-BR":"en";
 $("sub").textContent=L.sub;$("lcol").textContent=L.col;$("tdrop").innerHTML=L.drop;$("tq").textContent=L.q;
-$("tdev").textContent=L.dev;$("done").textContent=L.done;$("new").placeholder=L.ph;
+$("tdev").textContent=L.dev;$("ldir").textContent=L.dir;
+["","rtl","ltr","vertical"].forEach((v,i)=>$("dir").append(new Option(L.dirs[i],v)));$("done").textContent=L.done;$("new").placeholder=L.ph;
 let info={max:33554432,free:0,collections:[]},busy=false,queue=[],books=[];
 // Código de acesso da tela Receber (?k=1234 no endereço e no QR): vai em toda chamada à API.
 const K=new URLSearchParams(location.search).get("k")||prompt(L.key)||"";
@@ -103,20 +110,40 @@ async function loadBooks(){
     for(const b of books){const li=el("li"),r=el("div","row");r.append(el("span","name",b.n),el("span","meta",kb(b.s)));li.append(r);ul.append(li)}
   }catch(e){ul.append(el("li","err",fail(e)))}
 }
+const IMG=/\.(jpe?g|png|webp|gif)$/i;
+// Imagens soltas viram UM quadrinho (ordem natural dos nomes); cada .cbz/.zip vira um; o resto vai como está.
 function add(files){
+  files=[...files];
+  const img=files.filter(f=>IMG.test(f.name)).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
+  if(img.length)enqueue(seg(col().split("/").pop()||img[0].name.replace(IMG,""))+".cydq",null,()=>img.map(f=>()=>decodeImage(f)));
   for(const f of files){
-    const li=el("li"),r=el("div","row"),st=el("span","meta",L.wait),bar=el("div","bar"),fill=el("i");
-    r.append(el("span","name",f.name),st);bar.append(fill);li.append(r,bar);$("queue").append(li);$("qcard").hidden=false;
-    const it={f,st,fill,col:col()};
-    if(!/\.(txt|epub)$/i.test(f.name)){st.textContent=L.fmt;st.className="meta err";continue}
-    if(f.size>info.max){st.textContent=L.big+kb(info.max)+")";st.className="meta err";continue}
-    queue.push(it);
+    if(IMG.test(f.name))continue;
+    if(/\.(cbz|zip)$/i.test(f.name))enqueue(f.name.replace(/\.[^.]+$/,".cydq"),null,async()=>unzip(new Uint8Array(await f.arrayBuffer())).map(e=>async()=>decodeImage(await e.read())));
+    else enqueue(f.name,f);
   }
   pump();
 }
+function enqueue(name,f,conv){
+  const li=el("li"),r=el("div","row"),st=el("span","meta",L.wait),bar=el("div","bar"),fill=el("i");
+  r.append(el("span","name",name),st);bar.append(fill);li.append(r,bar);$("queue").append(li);$("qcard").hidden=false;
+  const it={f,name,conv,st,fill,col:col()};
+  if(!conv&&!/\.(txt|epub|cydq)$/i.test(name)){st.textContent=L.fmt;st.className="meta err";return}
+  if(!conv&&f.size>info.max){st.textContent=L.big+kb(info.max)+")";st.className="meta err";return}
+  queue.push(it);
+}
+// Converte na vez do envio (uma página por vez). Cinza ou cor e o sentido vêm de páginas de dentro: a capa
+// colorida de um mangá não pode virar o volume inteiro em paleta (2x maior e sem a próxima tela pronta).
+async function toComic(it){
+  const pages=await it.conv();
+  if(!pages.length)throw new Error(L.fmt);
+  const a=await pages[Math.min(1,pages.length-1)](),b=await pages[pages.length>>1]();
+  const sa=suggest(a),gray=sa.gray&&suggest(b).gray;
+  const p=(d,n)=>{it.st.textContent=L.conv+" "+d+"/"+n;it.fill.style.width=Math.round(d*100/n)+"%"};
+  return new File([await convert(pages,{direction:$("dir").value||sa.direction,gray},p)],it.name);
+}
 function put(it){return new Promise(res=>{
   const x=new XMLHttpRequest();
-  x.open("PUT",api("upload","&col="+encodeURIComponent(it.col)+"&name="+encodeURIComponent(it.f.name.normalize("NFC"))));
+  x.open("PUT",api("upload","&col="+encodeURIComponent(it.col)+"&name="+encodeURIComponent(it.name.normalize("NFC"))));
   x.setRequestHeader("Content-Type","application/octet-stream");
   x.upload.onprogress=e=>{if(e.lengthComputable){const p=Math.round(e.loaded*100/e.total);it.fill.style.width=p+"%";it.st.textContent=L.send+" "+p+"%"}};
   x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch(e){}
@@ -128,7 +155,11 @@ function put(it){return new Promise(res=>{
 async function pump(){
   if(busy)return;busy=true;
   while(queue.length){const it=queue.shift();
-    if(it.col===col()&&books.some(b=>b.n.toLowerCase()===safe(it.f.name).toLowerCase()&&b.s===it.f.size)){it.st.textContent=L.same;it.fill.style.width="100%";continue}
+    if(it.conv){
+      try{it.f=await toComic(it)}catch(e){it.st.textContent=e.message||L.fmt;it.st.className="meta err";continue}
+      if(it.f.size>info.max){it.st.textContent=L.big+kb(info.max)+")";it.st.className="meta err";continue}
+    }
+    if(it.col===col()&&books.some(b=>b.n.toLowerCase()===safe(it.name).toLowerCase()&&b.s===it.f.size)){it.st.textContent=L.same;it.fill.style.width="100%";continue}
     it.st.textContent=L.send;await put(it);
   }
   busy=false;await loadInfo().catch(()=>{});await loadBooks();

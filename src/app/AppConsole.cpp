@@ -393,6 +393,7 @@ const char* App::screenName() const {
     case Screen::AutoTurn: return "virada_automatica";
     case Screen::Settings: return "configuracoes";
     case Screen::BookEnd: return "fim_do_livro";
+    case Screen::Comic: return "quadrinho";
   }
   return "?";
 }
@@ -434,6 +435,7 @@ void App::drawForCapture(uint8_t band) {
     case Screen::NoCard: noCard_.draw(); break;
     case Screen::Settings: settingsScreen_.draw(); break;
     case Screen::BookEnd: bookEnd_.draw(); break;
+    case Screen::Comic: comic_.drawCaptureBand(band); break;
     case Screen::None: g.fillScreen(TFT_BLACK); break;
   }
 }

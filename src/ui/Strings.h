@@ -149,6 +149,7 @@ constexpr const char* kLblFontSource = "Fonte";
 constexpr const char* kMinus = "-";
 constexpr const char* kPlus = "+";
 constexpr const char* kPctFmt = "%u%%";
+constexpr const char* kComicPosFmt = "Página %u de %u · %u%%";  // menu do quadrinho
 
 // Mensagens de erro previstas (RF-12)
 constexpr const char* kErrTitle = "Não foi possível abrir";
