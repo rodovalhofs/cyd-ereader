@@ -52,7 +52,7 @@ class ComicScreen {
   comic::ComicFile comic_;
   uint8_t* buf_[2] = {nullptr, nullptr};
   uint32_t tag_[2] = {0, 0};  // deslocamento da tela em cada buffer (0 = vazio: o cabeçalho fica no 0)
-  uint8_t nbuf_ = 0;          // 2 = cinza com a próxima tela já lida; 1 = paleta (77 KB) ou pouca RAM
+  uint8_t nbuf_ = 0;          // 2 = cinza; 1 = paleta (77 KB) ou pouca RAM
   uint8_t cur_ = 0;           // buffer na tela
   uint32_t tile_ = 0;
   bool overview_ = false;

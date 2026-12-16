@@ -12,6 +12,18 @@ All notable changes to the cyd-ereader firmware are documented here. The format 
   for cards and windows: a light border and inner highlight, and on list rows a lighter top half ending in a
   sharp edge. The reflection stays mild enough for text to keep 4.5:1 contrast. No built-in theme uses it yet;
   see docs/themes.md.
+- Manga, manhwa and comics (#54), in landscape and panel by panel so the text in the balloons is readable on
+  the 320×240 screen. The phone converts them: on the "Livros por Wi-Fi" page, pick a CBZ/ZIP or the page
+  images. The page detects the panels, enlarges them to about twice the whole-page size, sharpens the
+  line art and sends a ready-to-show `.cydq` file. Reading follows the original direction: manga right to
+  left, comics and manhua left to right, manhwa as a scrolling strip. Automatic, or chosen before sending.
+  - Side thirds turn; the middle opens the menu. Touch and hold shows the whole page with the current panel
+    framed.
+  - Comics appear in the library with their cover, and remember the exact panel.
+  - A manga panel turns in about 27 ms (16 grays, the next screen already loaded).
+  - The same page has a catalog: search and send from your own Komga server (1.20 or newer, with
+    `KOMGA_CORS_ALLOWEDORIGINS` set to the device address), and a link to Pepper&Carrot (CC BY 4.0).
+  - Uploads over Wi-Fi now accept files of up to 256 MB, since a converted manga volume can pass 60 MB.
 
 ## [1.1.0] — 13/12/2026
 

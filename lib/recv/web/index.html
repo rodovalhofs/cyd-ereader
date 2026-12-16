@@ -18,7 +18,7 @@ main{max-width:720px;margin:0 auto;padding:16px 20px 40px}
 .card{background:var(--sc);border-radius:16px;padding:16px;margin:16px 0}
 h2{margin:0 0 8px;font-size:16px;font-weight:600}
 label{display:block;font-size:14px;color:var(--osv);margin-bottom:4px}
-select,input[type=text]{width:100%;font:inherit;color:inherit;background:var(--s);border:1px solid var(--o);border-radius:8px;padding:10px 12px}
+select,input{width:100%;font:inherit;color:inherit;background:var(--s);border:1px solid var(--o);border-radius:8px;padding:10px 12px}
 #new{margin-top:8px}
 #ldir{margin-top:16px}
 #drop{display:block;border:2px dashed var(--o);border-radius:16px;padding:28px 16px;text-align:center;cursor:pointer;margin-top:16px}
@@ -35,6 +35,10 @@ li:first-child{border-top:0}
 .bar i{display:block;height:100%;width:0;background:var(--p);transition:width .2s}
 .ok{color:var(--p)}.err{color:var(--e)}
 .hint{font-size:14px;color:var(--osv)}
+#kform input{margin-bottom:8px}
+button{font:inherit;color:var(--op);background:var(--p);border:0;border-radius:8px;padding:8px 14px}
+button:disabled{opacity:.4}
+a{color:var(--p)}
 </style>
 </head>
 <body>
@@ -48,6 +52,11 @@ li:first-child{border-top:0}
 <label for="dir" id="ldir"></label>
 <select id="dir"></select>
 </section>
+<section class="card"><h2 id="tcat"></h2>
+<form id="kform"><label for="kurl" id="lkurl"></label><input type="url" id="kurl" required placeholder="http://192.168.1.10:25600">
+<label for="kkey" id="lkkey"></label><input type="password" id="kkey" autocomplete="off">
+<div class="row"><input type="search" id="kq"><button id="kgo"></button></div></form>
+<ul id="kres"></ul><p class="hint" id="lic"></p></section>
 <section class="card" id="qcard" hidden><h2 id="tq"></h2><ul id="queue"></ul></section>
 <section class="card"><h2 id="tdev"></h2><ul id="books"></ul><p class="hint" id="free"></p></section>
 <p class="hint" id="done"></p>
@@ -61,6 +70,9 @@ dir:"Sentido dos quadrinhos",dirs:["Automático","Mangá (da direita para a esqu
 free:"Livre no cartão: ",done:"Quando terminar, toque em Concluir no aparelho: ele reinicia e os livros aparecem na biblioteca.",
 wait:"na fila",send:"enviando",ok:"enviado como ",same:"já está no aparelho",fmt:"só .txt, .epub, .cbz, .zip ou imagens",big:"grande demais (máx. ",net:"falha de conexão",
 key:"Código mostrado na tela do aparelho:",
+cat:"Catálogo",kurl:"Endereço do seu Komga",kkey:"Chave de API do Komga (fica só neste navegador)",kq:"Título ou série",kgo:"Buscar",kget:"Enviar",knone:"Nada encontrado.",
+kcors:"O Komga não respondeu. Confira o endereço e se ele roda com KOMGA_CORS_ALLOWEDORIGINS=",k:{401:"chave de API recusada",403:"sem permissão de download no Komga"},
+lic:'<a href="https://www.peppercarrot.com/pt/webcomics/peppercarrot.html" target="_blank" rel="noopener">Pepper&amp;Carrot</a>, de David Revoy (CC BY 4.0, www.peppercarrot.com), em português: no fim de cada episódio, “Exportar para impressão” tem os JPG das páginas (pt_…). Salve todos e escolha-os juntos acima.<br>Kavita não libera CORS: só daria para ligar com um proxy reverso.',
 e:{sem_espaco:"cartão cheio",escrita:"erro ao gravar no cartão (cheio?)",grande_demais:"grande demais",formato:"só .txt, .epub ou .cydq",nome_invalido:"nome inválido",
 colecao_invalida:"coleção inválida (até 4 níveis)",caminho_longo:"nome ou coleção longos demais",nome_ocupado:"já existem 99 cópias com esse nome",
 incompleto:"envio interrompido",ocupado:"aparelho ocupado, tente de novo",host:"endereço não permitido",
@@ -71,6 +83,9 @@ dir:"Comic reading direction",dirs:["Automatic","Manga (right to left)","Comics,
 free:"Free on the card: ",done:"When you are done, tap Done on the device: it restarts and the books show up in the library.",
 wait:"queued",send:"sending",ok:"sent as ",same:"already on the device",fmt:".txt, .epub, .cbz, .zip or images only",big:"too large (max. ",net:"connection failed",
 key:"Code shown on the device screen:",
+cat:"Catalog",kurl:"Address of your Komga",kkey:"Komga API key (stays in this browser only)",kq:"Title or series",kgo:"Search",kget:"Send",knone:"Nothing found.",
+kcors:"Komga did not answer. Check the address and that it runs with KOMGA_CORS_ALLOWEDORIGINS=",k:{401:"API key rejected",403:"no download permission in Komga"},
+lic:'<a href="https://www.peppercarrot.com/en/webcomics/peppercarrot.html" target="_blank" rel="noopener">Pepper&amp;Carrot</a> by David Revoy (CC BY 4.0, www.peppercarrot.com): at the end of each episode, “Exports for printing” has the page JPGs (en_…). Save them all and choose them together above.<br>Kavita does not allow CORS: it would only work behind a reverse proxy.',
 e:{sem_espaco:"card full",escrita:"error writing to the card (full?)",grande_demais:"too large",formato:".txt, .epub or .cydq only",nome_invalido:"invalid name",
 colecao_invalida:"invalid collection (up to 4 levels)",caminho_longo:"name or collection too long",nome_ocupado:"99 copies with this name already exist",
 incompleto:"upload interrupted",ocupado:"device busy, try again",host:"address not allowed",
@@ -171,6 +186,23 @@ const d=$("drop");
 ["dragenter","dragover"].forEach(t=>d.addEventListener(t,e=>{e.preventDefault();d.classList.add("over")}));
 ["dragleave","drop"].forEach(t=>d.addEventListener(t,e=>{e.preventDefault();d.classList.remove("over")}));
 d.addEventListener("drop",e=>add(e.dataTransfer.files));
+// Catálogo do Komga do próprio usuário (>= 1.20: X-API-Key na API REST). O navegador busca direto, então o
+// Komga precisa liberar esta origem; Kavita não tem essa opção. Endereço e chave ficam só neste navegador.
+$("tcat").textContent=L.cat;$("lkurl").textContent=L.kurl;$("lkkey").textContent=L.kkey;$("kq").placeholder=L.kq;$("kgo").textContent=L.kgo;$("lic").innerHTML=L.lic;
+$("kurl").value=localStorage.kurl||"";$("kkey").value=localStorage.kkey||"";
+const kfetch=(p,o={})=>fetch($("kurl").value.trim().replace(/\/+$/,"")+"/api/v1/books"+p,{...o,headers:{...o.headers,"X-API-Key":$("kkey").value.trim()}})
+  .then(r=>{if(!r.ok)throw new Error(L.k[r.status]||"HTTP "+r.status);return r},()=>{throw new Error(L.kcors+location.origin)});
+$("kform").onsubmit=async e=>{e.preventDefault();
+  localStorage.kurl=$("kurl").value.trim();localStorage.kkey=$("kkey").value.trim();
+  const ul=$("kres"),q=$("kq").value.trim();ul.textContent="";
+  try{const j=await(await kfetch("/list?size=50"+(q?"":"&sort=createdDate,desc"),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(q?{fullTextSearch:q}:{})})).json();
+    if(!j.content.length)ul.append(el("li","hint",L.knone));
+    for(const b of j.content){const li=el("li"),r=el("div","row"),t=el("span","name",b.metadata.title+" · "+b.seriesTitle),bt=el("button",null,L.kget);
+      // Só CBZ/ZIP vira .cydq aqui; CBR, PDF e EPUB aparecem com o formato e o botão desligado.
+      bt.disabled=b.media.mediaType!=="application/zip";
+      bt.onclick=()=>{bt.disabled=true;enqueue(seg(b.metadata.title)+".cydq",null,async()=>unzip(new Uint8Array(await(await kfetch("/"+b.id+"/file")).arrayBuffer())).map(e=>async()=>decodeImage(await e.read())));pump()};
+      r.append(t,el("span","meta",b.url.split(".").pop().toUpperCase()+" · "+kb(b.sizeBytes)),bt);li.append(r);ul.append(li)}
+  }catch(e){ul.append(el("li","err",e.message))}};
 loadInfo().then(loadBooks).catch(e=>{$("books").append(el("li","err",fail(e)))});
 </script>
 </body>

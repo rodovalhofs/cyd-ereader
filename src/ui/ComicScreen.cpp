@@ -64,7 +64,7 @@ Status ComicScreen::open(const char* path, bool useOffset, uint32_t tile, const 
     msg = str::kProblemText;
   }
   if (st == Status::Ok) {
-    // Cinza: dois buffers (a próxima tela já lida, virada só com o envio). Paleta: um, lido a cada virada.
+    // Cinza: dois buffers. Paleta (77 KB): um. Nos dois a próxima tela já fica lida (virada = só o envio).
     const uint8_t want = comic_.color() == comic::Color::Gray4 ? 2 : 1;
     while (nbuf_ < want && (buf_[nbuf_] = static_cast<uint8_t*>(malloc(comic_.screenBytes()))) != nullptr) ++nbuf_;
     if (nbuf_ == 0) {
@@ -153,8 +153,9 @@ void ComicScreen::prefetchNext() {
   if (comic::stepTile(t, true, comic_.tileCount()) != Status::Ok || comic_.tile(t, s) != Status::Ok) return;
   nextRef_ = s;
   nextTile_ = t;
-  if (nbuf_ < 2 || tag_[0] == s.data || tag_[1] == s.data) return;
-  const uint8_t i = uint8_t(1 - cur_);
+  if (!nbuf_ || tag_[0] == s.data || tag_[1] == s.data) return;
+  // Um buffer só (paleta): a próxima tela entra por cima da atual, que já está no painel.
+  const uint8_t i = nbuf_ == 2 ? uint8_t(1 - cur_) : 0;
   tag_[i] = 0;
   if (comic_.readScreen(s, buf_[i]) == Status::Ok) tag_[i] = s.data;
 }
@@ -272,7 +273,7 @@ void ComicScreen::saveLastBook() {
 
 // Captura em retrato: o pixel (px, py) do painel é o (py, 239 - px) da tela deitada.
 void ComicScreen::drawCaptureBand(uint8_t k) {
-  if (!nbuf_ || !tag_[cur_]) return;
+  if (!nbuf_ || tag_[cur_] != shownRef_.data) return;  // paleta: o buffer pode já ter a próxima
   auto& g = ctx_.display.gfx();
   const uint16_t y0 = uint16_t(k * hal::CydDisplay::kBandH), y1 = uint16_t(y0 + hal::CydDisplay::kBandH);
   uint16_t row[kW];

@@ -28,6 +28,9 @@ every book.
   (a few seconds, with a progress bar); after that it opens instantly. The library shows the title, author
   and cover of EPUBs you have opened. Illustrations (JPEG and PNG, since 1.1.0) are shown in the text at the
   width of the page, with their caption; touch and hold one to see it full screen.
+- **Manga, manhwa and comics** (since 1.2.0), in landscape and panel by panel so the balloons are readable.
+  The phone converts a CBZ/ZIP or the page images on the "Livros por Wi-Fi" page, in the original reading
+  direction (manga right to left, manhwa as a scrolling strip).
 - **TXT in UTF-8 and Windows-1252**, detected automatically.
 - **Portuguese hyphenation** (Liang patterns from hyph-pt) for EPUBs in Portuguese and for TXT files.
 - **Comfortable typography.** Literata for reading in five sizes (13 to 22 px) and Noto Sans for menus,
