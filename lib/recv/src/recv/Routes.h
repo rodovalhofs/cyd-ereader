@@ -4,7 +4,7 @@
 //
 //   GET  /                  página de envio (gzip, embutida na flash)
 //   GET  /api/info?k=K      JSON: aparelho, versão, espaço livre, limite, coleções de /books
-//   GET  /api/list?k=K&col=C        JSON: livros (.txt/.epub) e subcoleções de /books/C
+//   GET  /api/list?k=K&col=C        JSON: livros (.txt/.epub/.cydq) e subcoleções de /books/C
 //   PUT  /api/upload?k=K&col=C&name=N   corpo = o arquivo (Content-Length obrigatório), gravado em streaming
 //   GET  /favicon.ico       204
 // K é o código de 4 dígitos da tela Receber (novo a cada abertura, no endereço e no QR): sem ele as rotas /api/*

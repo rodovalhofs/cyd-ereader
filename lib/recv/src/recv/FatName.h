@@ -31,7 +31,7 @@ size_t sanitizeSegment(const char* in, size_t inLen, char* out, size_t cap);
 // fim): ext vazia. baseLen = bytes da base em `name`.
 void splitExtension(const char* name, size_t len, size_t& baseLen, char* ext, size_t extCap);
 
-// .txt ou .epub, sem diferenciar caixa.
+// .txt, .epub ou .cydq (quadrinho convertido no navegador), sem diferenciar caixa.
 bool isBookFile(const char* name, size_t len);
 
 // Nome de arquivo seguro: base saneada (vazia -> "book") + extensão em minúsculas sem caracteres proibidos.

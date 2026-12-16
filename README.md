@@ -28,6 +28,9 @@ every book.
   (a few seconds, with a progress bar); after that it opens instantly. The library shows the title, author
   and cover of EPUBs you have opened. Illustrations (JPEG and PNG, since 1.1.0) are shown in the text at the
   width of the page, with their caption; touch and hold one to see it full screen.
+- **Manga, manhwa and comics** (since 1.2.0), in landscape and panel by panel so the balloons are readable.
+  The phone converts a CBZ/ZIP or the page images on the "Livros por Wi-Fi" page, in the original reading
+  direction (manga right to left, manhwa as a scrolling strip).
 - **TXT in UTF-8 and Windows-1252**, detected automatically.
 - **Portuguese hyphenation** (Liang patterns from hyph-pt) for EPUBs in Portuguese and for TXT files.
 - **Comfortable typography.** Literata for reading in five sizes (13 to 22 px) and Noto Sans for menus,
@@ -83,7 +86,7 @@ Or install by hand:
 
    ```sh
    pip install esptool
-   esptool --chip esp32 --port COM5 write-flash 0x0 cyd-ereader-1.1.0.bin
+   esptool --chip esp32 --port COM5 write-flash 0x0 cyd-ereader-1.2.0.bin
    ```
 
    On Linux and macOS the port looks like `/dev/ttyUSB0`. If the tool cannot connect, hold **BOOT**, tap
@@ -147,6 +150,7 @@ also works and always restores both.
   computer over Wi-Fi, in a separate Network app
 - [x] **1.0.0**: browser installer, user guide, ready-to-flash binaries
 - [x] **1.1.0**: illustrations in EPUBs, OPDS 2 catalogs, one "Livros por Wi-Fi" button
+- [x] **1.2.0**: manga, manhwa and comics panel by panel, converted on the phone; Komga catalog
 
 Not planned: DRM, PDF, MOBI and catalogs with login.
 

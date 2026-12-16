@@ -5,3 +5,4 @@
 *.sh text eol=lf
 # A pagina de envio embutida: o teste compara o gzip byte a byte com o HTML (LF em qualquer checkout).
 lib/recv/web/*.html text eol=lf
+lib/recv/web/*.js text eol=lf

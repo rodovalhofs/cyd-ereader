@@ -6,7 +6,7 @@
 
 namespace cyd::library {
 enum class EntryKind : uint8_t { Collection, Book };
-enum class BookFormat : uint8_t { Txt, Epub, Unsupported };
+enum class BookFormat : uint8_t { Txt, Epub, Comic, Unsupported };  // Comic = .cydq (issue #54)
 struct Entry {
   EntryKind kind;
   BookFormat format;
@@ -23,7 +23,7 @@ class FolderListing {
   FolderListing(char* arena, size_t arenaBytes, Entry* entries, size_t maxEntries)
       : arena_(arena), arenaBytes_(arenaBytes), entries_(entries), maxEntries_(maxEntries) {}
   // Ordena: coleções primeiro, depois livros, por compareTitles. Ignora nomes que começam com "." e
-  // formatos não suportados (.txt e, desde a 0.4.0, .epub aparecem).
+  // formatos não suportados (.txt e, desde a 0.4.0, .epub aparecem; .cydq desde a 1.2.0).
   // Status::Truncated se a arena ou as entradas acabarem (o que coube fica disponível).
   Status load(store::FileSystem& fs, const char* folderPath);
   size_t count() const { return count_; }

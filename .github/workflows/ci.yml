@@ -38,6 +38,11 @@ jobs:
         run: pip install "platformio==${PLATFORMIO_VERSION}"
       - name: Testes nativos (Unity)
         run: pio test -e native
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Testes do conversor de quadrinhos (node --test)
+        run: node --test "lib/recv/web/test/*.test.js"
       - name: Testes do conversor (pytest)
         if: hashFiles('tools/converter/tests/**') != ''
         run: |

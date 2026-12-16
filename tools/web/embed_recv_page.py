@@ -1,5 +1,8 @@
 """Embute a página de envio (lib/recv/web/index.html) no firmware, comprimida com gzip.
 
+O conversor de quadrinhos (lib/recv/web/quadrinhos.js) entra no lugar da linha `import {...} from "./quadrinhos.js";`
+do módulo da página: o aparelho serve um arquivo só (e a página continua abrindo do disco para testar).
+
 Uso: python -I tools/web/embed_recv_page.py
 Gera lib/recv/src/recv/generated/RecvPage.h (versionado). O gzip é reprodutível (mtime 0, nível 9); o teste
 nativo test_recv descomprime o array e confere com o HTML, então esquecer de rodar isto quebra o teste.
@@ -8,21 +11,27 @@ import gzip
 import hashlib
 import io
 import os
+import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SRC = os.path.join(ROOT, "lib", "recv", "web", "index.html")
+JS = os.path.join(ROOT, "lib", "recv", "web", "quadrinhos.js")
+IMPORT = re.compile(rb'^import \{[^}]*\} from "\./quadrinhos\.js";\n', re.M)
 OUT = os.path.join(ROOT, "lib", "recv", "src", "recv", "generated", "RecvPage.h")
 
 
 def main() -> int:
-    raw = open(SRC, "rb").read()
+    js = open(JS, "rb").read()
+    raw, n = IMPORT.subn(lambda m: js, open(SRC, "rb").read())
+    if n != 1 or b"</script" in js:
+        sys.exit("index.html precisa de UMA linha de import do quadrinhos.js (e o JS nao pode ter </script)")
     buf = io.BytesIO()
     with gzip.GzipFile(filename="", mode="wb", compresslevel=9, fileobj=buf, mtime=0) as gz:
         gz.write(raw)
     data = buf.getvalue()
     lines = [
-        "// GERADO por tools/web/embed_recv_page.py - nao edite. Fonte: lib/recv/web/index.html",
+        "// GERADO por tools/web/embed_recv_page.py - nao edite. Fonte: lib/recv/web/index.html + quadrinhos.js",
         f"// HTML: {len(raw)} B, sha256 {hashlib.sha256(raw).hexdigest()[:16]}; gzip: {len(data)} B.",
         "#pragma once",
         "#include <cstddef>",

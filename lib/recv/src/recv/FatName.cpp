@@ -177,7 +177,7 @@ bool isBookFile(const char* name, size_t len) {
   size_t baseLen;
   char ext[8];
   splitExtension(name, len, baseLen, ext, sizeof ext);
-  return !std::strcmp(ext, ".txt") || !std::strcmp(ext, ".epub");
+  return !std::strcmp(ext, ".txt") || !std::strcmp(ext, ".epub") || !std::strcmp(ext, ".cydq");
 }
 
 size_t safeFileName(const char* name, size_t len, char* out, size_t cap) {

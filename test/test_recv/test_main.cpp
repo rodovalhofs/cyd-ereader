@@ -86,6 +86,8 @@ void test_extension_and_book_files() {
   TEST_ASSERT_EQUAL_STRING("book.txt", safe("  .txt").c_str());
   TEST_ASSERT_TRUE(isBookFile("a.TXT", 5));
   TEST_ASSERT_TRUE(isBookFile("a.epub", 6));
+  TEST_ASSERT_TRUE(isBookFile("a.CYDQ", 6));
+  TEST_ASSERT_FALSE(isBookFile("a.cbz", 5));  // o navegador converte antes de enviar
   TEST_ASSERT_FALSE(isBookFile("a.pdf", 5));
   TEST_ASSERT_FALSE(isBookFile("a.mobi", 6));
   TEST_ASSERT_FALSE(isBookFile("txt", 3));
@@ -559,6 +561,17 @@ void test_embedded_page_matches_source() {
       !(cut != std::string::npos && readFile(here.substr(0, cut) + "/../../lib/recv/web/index.html", html))) {
     TEST_FAIL_MESSAGE("lib/recv/web/index.html nao encontrado");
   }
+  // O conversor de quadrinhos entra no lugar da linha de import (tools/web/embed_recv_page.py).
+  std::string js;
+  if (!readFile("lib/recv/web/quadrinhos.js", js) &&
+      !(cut != std::string::npos && readFile(here.substr(0, cut) + "/../../lib/recv/web/quadrinhos.js", js))) {
+    TEST_FAIL_MESSAGE("lib/recv/web/quadrinhos.js nao encontrado");
+  }
+  const size_t imp = html.find("\nimport {");
+  const std::string tail = "from \"./quadrinhos.js\";\n";
+  const size_t end = imp == std::string::npos ? imp : html.find(tail, imp);
+  TEST_ASSERT_TRUE_MESSAGE(end != std::string::npos, "index.html sem o import do quadrinhos.js");
+  html.replace(imp + 1, end + tail.size() - imp - 1, js);
   const uint8_t* gz = kRecvPageGz;
   TEST_ASSERT_TRUE(kRecvPageGzSize > 18);
   TEST_ASSERT_EQUAL_HEX8(0x1F, gz[0]);

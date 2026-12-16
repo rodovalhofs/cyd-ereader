@@ -74,7 +74,7 @@ Status sortListing(store::FileSystem& fs, const char* folder, FolderListing& lis
                    void* scratch, size_t scratchBytes, SortResult* result = nullptr, const char* lastPath = nullptr,
                    char* lastTitle = nullptr, size_t lastTitleCap = 0);
 
-// Nome do arquivo sem .txt/.epub (sem diferenciar caixa) em out.
+// Nome do arquivo sem .txt/.epub/.cydq (sem diferenciar caixa) em out.
 void stripBookExtension(const char* name, char* out, size_t cap);
 
 }  // namespace cyd::library

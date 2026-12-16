@@ -21,6 +21,7 @@
 #include "ui/BookEndScreen.h"
 #include "ui/DiagnosticScreen.h"
 #include "ui/LibraryScreen.h"
+#include "ui/ComicScreen.h"
 #include "ui/ReaderScreen.h"
 #include "ui/ReadingFont.h"
 #include "ui/SettingsScreen.h"
@@ -36,7 +37,7 @@ class App {
   void tick();
 
  private:
-  enum class Screen : uint8_t { None, NoCard, Library, Reader, Diagnostic, Message, AutoTurn, Settings, BookEnd };
+  enum class Screen : uint8_t { None, NoCard, Library, Reader, Diagnostic, Message, AutoTurn, Settings, BookEnd, Comic };
   // O que a serial atende: Full (OTA + console inteiro), NoReader (OTA + help/heap/irq: espera da
   // calibração) e OtaOnly (display falhou: PING/OTA/REBOOT).
   enum class SerialScope : uint8_t { Full, NoReader, OtaOnly };
@@ -48,6 +49,8 @@ class App {
   void showNoCard();
   void goLibrary(bool allowRemount = true);
   // Normal: em erro mostra a mensagem. Bench/Restore (bancada serial): só devolve o Status.
+  void closeBook();  // fecha o livro ou o quadrinho aberto (grava o progresso e apaga a guarda de boot)
+  bool bookShown() const { return screen_ == Screen::Reader || screen_ == Screen::Comic; }
   Status openBook(const char* path, bool useOffset, reader::Position pos, uint32_t tapMs, bool refuseProblem = false,
                   ui::ReaderScreen::OpenMode mode = ui::ReaderScreen::OpenMode::Normal);
   [[noreturn]] void haltDisplayError();
@@ -123,6 +126,7 @@ class App {
   ui::MessageScreen message_;
   ui::LibraryScreen library_;
   ui::ReaderScreen reader_;
+  ui::ComicScreen comic_;  // quadrinhos .cydq (issue #54): aberto no lugar do reader_, nunca junto
   ui::BookEndScreen bookEnd_;  // "Fim do livro" (issue #25)
   ui::DiagnosticScreen diag_;
   ui::SettingsScreen settingsScreen_;

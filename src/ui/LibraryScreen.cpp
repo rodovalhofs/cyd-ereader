@@ -7,6 +7,7 @@
 #include <memory>
 #include <new>
 
+#include "comic/ComicFile.h"
 #include "hal/CydDisplay.h"
 #include "epub/BookCache.h"
 #include "library/Catalog.h"
@@ -360,11 +361,17 @@ void LibraryScreen::loadCards() {
     const library::Entry* ep = entryAtSlot(size_t(page_) * rows + r);
     if (!ep) continue;
     const library::Entry& e = *ep;
-    if (e.kind == library::EntryKind::Collection || e.format != library::BookFormat::Epub) continue;
+    const bool comic = e.format == library::BookFormat::Comic;
+    if (e.kind == library::EntryKind::Collection || (e.format != library::BookFormat::Epub && !comic)) continue;
     char path[kPathMax];
     if (snprintf(path, sizeof path, "%s/%s", folder_, e.name) >= int(sizeof path)) continue;
     std::unique_ptr<store::File> f = ctx_.sd.open(path, store::OpenMode::Read);
     if (!f || store::computeBookId(*f, c.id) != Status::Ok) continue;
+    if (comic) {  // título = nome do arquivo; a capa vem de dentro do .cydq para o cache, uma vez
+      c.valid = true;
+      c.thumb = comicThumb(*f, c.id);
+      continue;
+    }
     f.reset();
     if (!info) info = new (std::nothrow) epub::BookInfo;
     if (!info || epub::loadIndex(ctx_.sd, c.id, *info) != Status::Ok) continue;
@@ -377,6 +384,30 @@ void LibraryScreen::loadCards() {
   }
   delete info;
   log_i("biblioteca: metadados da pagina %u em %lu ms", unsigned(page_), (unsigned long)(millis() - t0));
+}
+
+// Quadrinho (issue #54): copia a miniatura de dentro do .cydq para thumb.565 (o mesmo cache da capa do EPUB).
+bool LibraryScreen::comicThumb(store::File& f, store::BookId id) {
+  char thumb[store::kBookPathMax];
+  store::bookThumbPath(id, thumb);
+  if (ctx_.sd.exists(thumb)) return true;
+  constexpr size_t kPx = size_t(kThumbW) * kThumbH;
+  uint8_t* buf = static_cast<uint8_t*>(malloc(kThumbHeader + kPx * 2));
+  if (!buf) return false;
+  comic::ComicFile cf;
+  uint16_t w = 0, h = 0;
+  bool ok = cf.open(f) == Status::Ok &&
+            cf.readThumb(reinterpret_cast<uint16_t*>(buf + kThumbHeader), kThumbW, kThumbH, w, h) == Status::Ok;
+  if (ok) {
+    memcpy(buf, "T565", 4);
+    buf[4] = uint8_t(w), buf[5] = uint8_t(w >> 8), buf[6] = uint8_t(h), buf[7] = uint8_t(h >> 8);
+    char dir[store::kBookPathMax];
+    store::bookDirPath(id, dir);
+    ok = ctx_.sd.mkdirs(dir) &&
+         store::writeAtomically(ctx_.sd, thumb, buf, kThumbHeader + size_t(w) * h * 2) == Status::Ok;
+  }
+  free(buf);
+  return ok;
 }
 
 // Miniatura da capa no lugar do ícone (área de 26x34 centrada na coluna do ícone).

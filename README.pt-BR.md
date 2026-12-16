@@ -29,6 +29,9 @@ cada livro.
   segundos, com barra de progresso); depois abre na hora. A biblioteca mostra o título, o autor e a capa
   dos EPUBs já abertos. As ilustrações (JPEG e PNG, desde a 1.1.0) aparecem no texto na largura da página,
   com a legenda; segure o dedo numa delas para vê-la em tela cheia.
+- **Mangá, manhwa e quadrinhos** (desde a 1.2.0), deitados e quadro a quadro, para os balões ficarem legíveis.
+  O celular converte um CBZ/ZIP ou as imagens das páginas na página "Livros por Wi-Fi", no sentido da obra
+  original (mangá da direita para a esquerda, manhwa em rolagem).
 - **TXT em UTF-8 e Windows-1252**, com detecção automática.
 - **Hifenização em português** (padrões de Liang do hyph-pt) nos EPUBs em português e nos TXT.
 - **Tipografia confortável.** Literata na leitura em cinco tamanhos (13 a 22 px) e Noto Sans nos menus,
@@ -84,7 +87,7 @@ Ou instale à mão:
 
    ```sh
    pip install esptool
-   esptool --chip esp32 --port COM5 write-flash 0x0 cyd-ereader-1.1.0.bin
+   esptool --chip esp32 --port COM5 write-flash 0x0 cyd-ereader-1.2.0.bin
    ```
 
    No Linux e no macOS a porta é algo como `/dev/ttyUSB0`. Se não conectar, segure **BOOT**, toque em
@@ -147,6 +150,7 @@ sempre restaura os dois.
   computador via Wi-Fi, num firmware Rede separado
 - [x] **1.0.0**: instalador pelo navegador, guia de uso, binários prontos para gravar
 - [x] **1.1.0**: ilustrações nos EPUBs, catálogos OPDS 2, um botão só para "Livros por Wi-Fi"
+- [x] **1.2.0**: mangá, manhwa e quadrinhos quadro a quadro, convertidos no celular; catálogo do Komga
 
 Fora dos planos: DRM, PDF, MOBI e catálogos com login.
 
