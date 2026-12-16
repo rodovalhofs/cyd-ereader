@@ -86,7 +86,7 @@ Or install by hand:
 
    ```sh
    pip install esptool
-   esptool --chip esp32 --port COM5 write-flash 0x0 cyd-ereader-1.1.0.bin
+   esptool --chip esp32 --port COM5 write-flash 0x0 cyd-ereader-1.2.0.bin
    ```
 
    On Linux and macOS the port looks like `/dev/ttyUSB0`. If the tool cannot connect, hold **BOOT**, tap
@@ -150,6 +150,7 @@ also works and always restores both.
   computer over Wi-Fi, in a separate Network app
 - [x] **1.0.0**: browser installer, user guide, ready-to-flash binaries
 - [x] **1.1.0**: illustrations in EPUBs, OPDS 2 catalogs, one "Livros por Wi-Fi" button
+- [x] **1.2.0**: manga, manhwa and comics panel by panel, converted on the phone; Komga catalog
 
 Not planned: DRM, PDF, MOBI and catalogs with login.
 
