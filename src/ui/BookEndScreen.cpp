@@ -7,7 +7,6 @@
 #include "hal/CydDisplay.h"
 #include "hal/SdFileSystem.h"
 #include "ui/CoverThumb.h"
-#include "ui/ReaderScreen.h"
 #include "ui/Strings.h"
 #include "ui/UiFont.h"
 #include "ui/Widgets.h"
@@ -28,9 +27,11 @@ constexpr Rect kBtnBack{124, 274, 108, 42};
 
 }  // namespace
 
-void BookEndScreen::show(bool hasNext) {
+void BookEndScreen::show(bool hasNext, const BookEndInfo& book) {
   hasNext_ = hasNext;
-  hasCover_ = reader_.hasCover();
+  book_ = book;
+  strlcpy(title_, book.title, sizeof title_);
+  book_.title = title_;
   draw();
 }
 
@@ -42,13 +43,13 @@ void BookEndScreen::draw() {
   drawCard(g, kCard);
 
   g.fillRect(kCover.x, kCover.y, kCover.w, kCover.h, p.rowAlt);
-  if (hasCover_) {
-    drawCover(g, ctx_.sd, reader_.bookId(), kCover.x, kCover.y, kCover.w, kCover.h);
+  if (book_.cover) {
+    drawCover(g, ctx_.sd, book_.id, kCover.x, kCover.y, kCover.w, kCover.h);
   } else {
-    // Sem capa (TXT ou EPUB sem imagem): capa genérica no mesmo lugar (o ícone de livro da biblioteca e o
+    // Sem capa (TXT, EPUB sem imagem, quadrinho): capa genérica no mesmo lugar (o ícone de livro da biblioteca e o
     // formato), para o cartão não ficar com um vazio e o layout ser o mesmo para qualquer livro.
     drawBookIcon(g, int16_t(kCover.x + (kCover.w - 24) / 2), int16_t(kCover.y + kCover.h / 2 - 22), p.rowAlt);
-    const char* dot = strrchr(reader_.path(), '.');
+    const char* dot = strrchr(book_.path, '.');
     char ext[8] = {0};
     for (uint8_t i = 0; dot && dot[i + 1] && i + 1 < sizeof ext; ++i) ext[i] = char(toupper(uint8_t(dot[i + 1])));
     g.setFont(uiFontSmall());
@@ -61,15 +62,12 @@ void BookEndScreen::draw() {
   const int16_t tx = int16_t(kCover.x + kCover.w + 8);
   const int16_t tw = int16_t(kCard.x + kCard.w - 8 - tx);
   const int16_t lh = int16_t(uiLineHeight() + 2);
-  char title[96];
-  reader_.bookTitle(title, sizeof title);
   useUiFont(g, p.fg, p.panel);
-  int16_t y = drawLines(g, title[0] ? title : str::kUntitled, tx, int16_t(kCard.y + 10), tw, 3, lh);
-  const char* author = reader_.bookAuthor();
-  if (author[0]) {
+  int16_t y = drawLines(g, book_.title[0] ? book_.title : str::kUntitled, tx, int16_t(kCard.y + 10), tw, 3, lh);
+  if (book_.author[0]) {
     g.setFont(uiFontSmall());
     g.setTextColor(p.muted, p.panel);
-    drawLines(g, author, tx, int16_t(y + 2), tw, 2, int16_t(lh - 4));
+    drawLines(g, book_.author, tx, int16_t(y + 2), tw, 2, int16_t(lh - 4));
   }
 
   // 100%: rótulo à direita e a barra cheia na base do cartão.

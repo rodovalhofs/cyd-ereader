@@ -33,6 +33,8 @@ li:first-child{border-top:0}
 .meta{font-size:13px;color:var(--osv);white-space:nowrap}
 .bar{height:6px;border-radius:3px;background:var(--sch);margin-top:6px;overflow:hidden}
 .bar i{display:block;height:100%;width:0;background:var(--p);transition:width .2s}
+.x{border:0;background:none;color:var(--osv);font-size:20px;line-height:1;padding:0 2px 0 8px;cursor:pointer}
+.pv{display:flex;gap:6px;margin-top:6px}.pv canvas{width:32%;border-radius:4px}
 .ok{color:var(--p)}.err{color:var(--e)}
 .hint{font-size:14px;color:var(--osv)}
 #kform input{margin-bottom:8px}
@@ -63,12 +65,12 @@ a{color:var(--p)}
 </main>
 <script type="module">
 // Quadrinhos (issue #54): o conversor roda aqui, no navegador; o aparelho só recebe o .cydq pronto.
-import {unzip,decodeImage,suggest,convert} from "./quadrinhos.js";
+import {unzip,decodeImage,suggest,convert,pageBoxes} from "./quadrinhos.js";
 const T={pt:{sub:"Enviar livros pelo Wi-Fi",col:"Coleção (pasta em /books)",root:"(sem coleção: /books)",nw:"Nova coleção…",ph:"Nome da coleção",
 drop:"Arraste livros (<b>.txt</b>, <b>.epub</b>) ou quadrinhos (<b>.cbz</b>, <b>.zip</b> ou as imagens das páginas) aqui, ou toque para escolher",
 dir:"Sentido dos quadrinhos",dirs:["Automático","Mangá (da direita para a esquerda)","HQ, manhua (da esquerda para a direita)","Manhwa, webtoon (rolagem)"],conv:"convertendo",q:"Envios",dev:"No aparelho",empty:"Nenhum livro nesta coleção.",
 free:"Livre no cartão: ",done:"Quando terminar, toque em Concluir no aparelho: ele reinicia e os livros aparecem na biblioteca.",
-wait:"na fila",send:"enviando",ok:"enviado como ",same:"já está no aparelho",fmt:"só .txt, .epub, .cbz, .zip ou imagens",big:"grande demais (máx. ",net:"falha de conexão",
+wait:"na fila",stop:"cancelado",left:" · faltam ~",min:" min",send:"enviando",ok:"enviado como ",same:"já está no aparelho",fmt:"só .txt, .epub, .cbz, .zip ou imagens",big:"grande demais (máx. ",net:"falha de conexão",
 key:"Código mostrado na tela do aparelho:",
 cat:"Catálogo",kurl:"Endereço do seu Komga",kkey:"Chave de API do Komga (fica só neste navegador)",kq:"Título ou série",kgo:"Buscar",kget:"Enviar",knone:"Nada encontrado.",
 kcors:"O Komga não respondeu. Confira o endereço e se ele roda com KOMGA_CORS_ALLOWEDORIGINS=",k:{401:"chave de API recusada",403:"sem permissão de download no Komga"},
@@ -81,7 +83,7 @@ en:{sub:"Send books over Wi-Fi",col:"Collection (folder in /books)",root:"(no co
 drop:"Drop books (<b>.txt</b>, <b>.epub</b>) or comics (<b>.cbz</b>, <b>.zip</b> or the page images) here, or tap to choose",
 dir:"Comic reading direction",dirs:["Automatic","Manga (right to left)","Comics, manhua (left to right)","Manhwa, webtoon (scrolling)"],conv:"converting",q:"Uploads",dev:"On the device",empty:"No books in this collection.",
 free:"Free on the card: ",done:"When you are done, tap Done on the device: it restarts and the books show up in the library.",
-wait:"queued",send:"sending",ok:"sent as ",same:"already on the device",fmt:".txt, .epub, .cbz, .zip or images only",big:"too large (max. ",net:"connection failed",
+wait:"queued",stop:"cancelled",left:" · ~",min:" min left",send:"sending",ok:"sent as ",same:"already on the device",fmt:".txt, .epub, .cbz, .zip or images only",big:"too large (max. ",net:"connection failed",
 key:"Code shown on the device screen:",
 cat:"Catalog",kurl:"Address of your Komga",kkey:"Komga API key (stays in this browser only)",kq:"Title or series",kgo:"Search",kget:"Send",knone:"Nothing found.",
 kcors:"Komga did not answer. Check the address and that it runs with KOMGA_CORS_ALLOWEDORIGINS=",k:{401:"API key rejected",403:"no download permission in Komga"},
@@ -130,7 +132,10 @@ const IMG=/\.(jpe?g|png|webp|gif)$/i;
 function add(files){
   files=[...files];
   const img=files.filter(f=>IMG.test(f.name)).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
-  if(img.length)enqueue(seg(col().split("/").pop()||img[0].name.replace(IMG,""))+".cydq",null,()=>img.map(f=>()=>decodeImage(f)));
+  // nome: o começo comum dos arquivos ("Vol 3 - 001.jpg", "Vol 3 - 002.jpg" -> "Vol 3"), senão a coleção
+  let c=img.length?img[0].name.replace(IMG,""):"";for(const f of img)while(!f.name.startsWith(c))c=c.slice(0,-1);
+  c=c.replace(/[\s_.(\[#-]*\d*$/,"").trim();
+  if(img.length)enqueue(seg(c.length>1?c:col().split("/").pop()||"Quadrinho")+".cydq",null,()=>img.map(f=>()=>decodeImage(f)));
   for(const f of files){
     if(IMG.test(f.name))continue;
     if(/\.(cbz|zip)$/i.test(f.name))enqueue(f.name.replace(/\.[^.]+$/,".cydq"),null,async()=>unzip(new Uint8Array(await f.arrayBuffer())).map(e=>async()=>decodeImage(await e.read())));
@@ -139,9 +144,10 @@ function add(files){
   pump();
 }
 function enqueue(name,f,conv){
-  const li=el("li"),r=el("div","row"),st=el("span","meta",L.wait),bar=el("div","bar"),fill=el("i");
-  r.append(el("span","name",name),st);bar.append(fill);li.append(r,bar);$("queue").append(li);$("qcard").hidden=false;
-  const it={f,name,conv,st,fill,col:col()};
+  const li=el("li"),r=el("div","row"),st=el("span","meta",L.wait),bar=el("div","bar"),fill=el("i"),x=el("button","x","\u00d7");
+  r.append(el("span","name",name),st,x);bar.append(fill);li.append(r,bar);$("queue").append(li);$("qcard").hidden=false;
+  const it={f,name,conv,st,fill,li,x,col:col()};
+  x.onclick=()=>{it.stop=true;x.remove();it.xhr?.abort();st.textContent=L.stop;st.className="meta err"};
   if(!conv&&!/\.(txt|epub|cydq)$/i.test(name)){st.textContent=L.fmt;st.className="meta err";return}
   if(!conv&&f.size>info.max){st.textContent=L.big+kb(info.max)+")";st.className="meta err";return}
   queue.push(it);
@@ -152,15 +158,28 @@ async function toComic(it){
   const pages=await it.conv();
   if(!pages.length)throw new Error(L.fmt);
   const a=await pages[Math.min(1,pages.length-1)](),b=await pages[pages.length>>1]();
-  const sa=suggest(a),gray=sa.gray&&suggest(b).gray;
-  const p=(d,n)=>{it.st.textContent=L.conv+" "+d+"/"+n;it.fill.style.width=Math.round(d*100/n)+"%"};
-  return new File([await convert(pages,{direction:$("dir").value||sa.direction,gray},p)],it.name);
+  const sa=suggest(a),gray=sa.gray&&suggest(b).gray,direction=$("dir").value||sa.direction,t0=Date.now();
+  preview(it,a,direction,gray);
+  const p=(d,n)=>{if(it.stop)throw new Error(L.stop);
+    it.st.textContent=L.conv+" "+d+"/"+n+(d<n?L.left+Math.ceil((Date.now()-t0)/d*(n-d)/6e4)+L.min:"");it.fill.style.width=Math.round(d*100/n)+"%"};
+  return new File([await convert(pages,{direction,gray},p)],it.name);
+}
+// Prévia: as 3 primeiras telas de uma página de dentro, recortadas como na placa (fundo escuro, cinza se for o caso).
+function preview(it,img,direction,gray){
+  const src=new OffscreenCanvas(img.width,img.height),pv=el("div","pv");src.getContext("2d").putImageData(img,0,0);
+  for(const [x0,y0,x1,y1] of pageBoxes(img,direction).slice(0,3)){
+    const c=el("canvas"),g=c.getContext("2d"),k=Math.min(320/(x1-x0),240/(y1-y0)),w=(x1-x0)*k,h=(y1-y0)*k;
+    c.width=320;c.height=240;g.fillStyle="#101012";g.fillRect(0,0,320,240);if(gray)g.filter="grayscale(1)";
+    g.drawImage(src,x0,y0,x1-x0,y1-y0,(320-w)/2,(240-h)/2,w,h);pv.append(c);
+  }
+  it.li.append(pv);
 }
 function put(it){return new Promise(res=>{
   const x=new XMLHttpRequest();
   x.open("PUT",api("upload","&col="+encodeURIComponent(it.col)+"&name="+encodeURIComponent(it.name.normalize("NFC"))));
   x.setRequestHeader("Content-Type","application/octet-stream");
   x.upload.onprogress=e=>{if(e.lengthComputable){const p=Math.round(e.loaded*100/e.total);it.fill.style.width=p+"%";it.st.textContent=L.send+" "+p+"%"}};
+  it.xhr=x;x.onabort=res;
   x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch(e){}
     if(x.status===201){it.fill.style.width="100%";it.st.textContent=L.ok+j.name;it.st.className="meta ok"}
     else{it.st.textContent=(L.e[j.error]||("HTTP "+x.status));it.st.className="meta err"}res()};
@@ -170,12 +189,16 @@ function put(it){return new Promise(res=>{
 async function pump(){
   if(busy)return;busy=true;
   while(queue.length){const it=queue.shift();
+    try{
+    if(it.stop)continue;
     if(it.conv){
       try{it.f=await toComic(it)}catch(e){it.st.textContent=e.message||L.fmt;it.st.className="meta err";continue}
+      if(it.stop)continue;
       if(it.f.size>info.max){it.st.textContent=L.big+kb(info.max)+")";it.st.className="meta err";continue}
     }
     if(it.col===col()&&books.some(b=>b.n.toLowerCase()===safe(it.name).toLowerCase()&&b.s===it.f.size)){it.st.textContent=L.same;it.fill.style.width="100%";continue}
     it.st.textContent=L.send;await put(it);
+    }finally{it.x.remove()}
   }
   busy=false;await loadInfo().catch(()=>{});await loadBooks();
 }
