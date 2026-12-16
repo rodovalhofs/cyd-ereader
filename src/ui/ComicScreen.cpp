@@ -26,14 +26,19 @@ constexpr uint16_t kW = comic::kScreenW, kH = comic::kScreenH;
 constexpr Rect kMenuBox{20, 44, 280, 152};
 constexpr Rect kBtnLibrary{36, 142, 116, 40};
 constexpr Rect kBtnBack{168, 142, 116, 40};
+// Página inteira: as faixas das bordas folheiam (a página em pé deixa ~75 px de fundo de cada lado).
+constexpr int16_t kFlipBand = kW / 6;
 
 uint16_t swap16(uint16_t c) { return uint16_t((c >> 8) | (c << 8)); }
 
-// Linha y da tela, com a moldura do pedaço (2 px) na página inteira.
+// Linha y da tela; na página inteira, a moldura do pedaço (2 px) e as setas de folhear nas bordas.
 void rowAt(comic::Color c, const uint8_t* data, const comic::Rect* box, uint16_t y, uint16_t* row) {
   comic::screenRow(c, data, y, row);
-  if (!box || y < box->y || y >= box->y + box->h) return;
+  if (!box) return;
   const uint16_t mark = swap16(pal().accent);
+  const int16_t dy = int16_t(abs(int(y) - kH / 2));
+  for (int16_t k = 0; dy <= 10 && k < 8 - (dy * 8) / 10; ++k) row[12 - k] = row[kW - 13 + k] = mark;  // ◀ ▶
+  if (y < box->y || y >= box->y + box->h) return;
   const uint16_t x1 = uint16_t(box->x + box->w);
   if (y < box->y + 2 || y + 2 >= box->y + box->h) {
     for (uint16_t x = box->x; x < x1; ++x) row[x] = mark;
@@ -78,6 +83,7 @@ Status ComicScreen::open(const char* path, bool useOffset, uint32_t tile, const 
     strcpy(path_, path);
     ctx_.nvs.setBootGuard(id_);  // RNF-08
     if ((st = redraw()) != Status::Ok) msg = str::kErrReadSd;
+    else if (tile_ == 0) drawHint();  // quadrinho começando: as zonas de toque, uma vez
   }
   if (st != Status::Ok) {
     if (errMsg) *errMsg = msg;
@@ -173,14 +179,15 @@ bool ComicScreen::onHold() {
   comic::ScreenRef s;
   if (comic_.overview(tile_, s) != Status::Ok) return false;
   overview_ = true;
+  ovTile_ = tile_;
   if (show(s) != Status::Ok) overview_ = false;
   return true;
 }
 
 Nav ComicScreen::onTap(int16_t x, int16_t y, uint32_t tapMs) {
   if (!file_) return Nav::Library;
-  if (overview_) return redraw() == Status::Ok ? Nav::None : Nav::CardError;  // qualquer toque volta
   const int16_t lx = y, ly = int16_t(kH - 1 - x);  // retrato -> deitado (rotação 1)
+  if (overview_) return overviewTap(lx, ly);
   if (menuOpen_) {
     if (uint32_t(tapMs - menuOpenedMs_) < kMenuSettleMs) return Nav::None;
     if (ctx_.feedback) ctx_.feedback->cue(feedback::Cue::Tap);
@@ -196,7 +203,8 @@ Nav ComicScreen::onTap(int16_t x, int16_t y, uint32_t tapMs) {
   }
   if (!turnGate_.admit(tapMs)) return Nav::None;  // repique
   uint32_t t = tile_;
-  if (comic::stepTile(t, z == reader::TapZone::Next, comic_.tileCount()) != Status::Ok) return Nav::None;
+  if (comic::stepTile(t, z == reader::TapZone::Next, comic_.tileCount()) != Status::Ok)
+    return z == reader::TapZone::Next ? Nav::BookEnd : Nav::None;  // depois do último pedaço: "Fim do livro"
   comic::ScreenRef s = nextRef_;
   Status st = t == nextTile_ ? Status::Ok : comic_.tile(t, s);
   if (st == Status::Ok) st = show(s);
@@ -213,10 +221,9 @@ void ComicScreen::drawMenu() {
   ctx_.display.waitDma();
   auto& d = ctx_.display.device();
   d.setRotation(1);
-  const char* slash = strrchr(path_, '/');
-  char title[64];
-  library::stripBookExtension(slash ? slash + 1 : path_, title, sizeof title);
-  const Rect in = drawWindow(d, kMenuBox, title);
+  char name[64];
+  title(name, sizeof name);
+  const Rect in = drawWindow(d, kMenuBox, name);
   char line[48];
   snprintf(line, sizeof line, str::kComicPosFmt, unsigned(shownRef_.page + 1), unsigned(comic_.pageCount()),
            unsigned(comic::tilePermille(tile_, comic_.tileCount()) / 10));
@@ -231,6 +238,77 @@ void ComicScreen::drawMenu() {
 Nav ComicScreen::menuTap(int16_t lx, int16_t ly) {
   if (kBtnLibrary.contains(lx, ly)) return Nav::Library;
   return redraw() == Status::Ok ? Nav::None : Nav::CardError;  // "Voltar" ou fora do menu
+}
+
+void ComicScreen::title(char* out, size_t cap) const {
+  const char* slash = strrchr(path_, '/');
+  library::stripBookExtension(slash ? slash + 1 : path_, out, cap);
+}
+
+Status ComicScreen::restart() {
+  const Status st = jumpTo(0);
+  if (st == Status::Ok) saveProgressNow();  // como o ReaderScreen: desligar logo depois abre no começo
+  return st;
+}
+
+void ComicScreen::markFinished() {
+  if (!path_[0]) return;
+  if (saver_.dirty()) saveProgressNow();
+  catalogPending_ = false;  // a marca também conta como leitura recente
+  if (library::markCatalogRead(ctx_.sd, path_, "", "") != Status::Ok) log_w("catalogo: lido nao gravado");
+}
+
+// Página inteira como mapa: o quadro tocado; nas bordas, a página vizinha (no sentido da obra); no resto, volta
+// (para a página folheada, se mudou).
+Nav ComicScreen::overviewTap(int16_t lx, int16_t ly) {
+  uint32_t t = 0;
+  Status st = comic_.tileAt(ovTile_, uint16_t(lx), uint16_t(ly), t);
+  if (st == Status::Ok) return jumpTo(t) == Status::Ok ? Nav::None : Nav::CardError;
+  if (lx < kFlipBand || lx >= kW - kFlipBand) {
+    const reader::TapZone z =
+        comic::tapAction(comic_.direction(), lx < kFlipBand ? reader::TapZone::Prev : reader::TapZone::Next);
+    t = ovTile_;
+    comic::ScreenRef s;
+    if (comic_.pageStep(t, z == reader::TapZone::Next) != Status::Ok) return Nav::None;  // ponta do volume
+    if (comic_.overview(t, s) != Status::Ok || show(s) != Status::Ok) return Nav::CardError;
+    ovTile_ = t;
+    if (ctx_.feedback) ctx_.feedback->cue(feedback::Cue::Page);
+    return Nav::None;
+  }
+  comic::ScreenRef cur, seen;
+  const bool moved = comic_.tile(tile_, cur) == Status::Ok && comic_.tile(ovTile_, seen) == Status::Ok &&
+                     cur.page != seen.page;
+  st = moved ? jumpTo(ovTile_) : redraw();
+  return st == Status::Ok ? Nav::None : Nav::CardError;
+}
+
+Status ComicScreen::jumpTo(uint32_t t) {
+  const uint32_t was = tile_;
+  tile_ = t;
+  const Status st = redraw();
+  if (st != Status::Ok) {
+    tile_ = was;
+    return st;
+  }
+  if (ctx_.feedback) ctx_.feedback->cue(feedback::Cue::Page);
+  pageShown();
+  prefetchNext();
+  return Status::Ok;
+}
+
+// Dica da 1ª tela: as zonas de toque no lugar delas (o rótulo é a ação de cada terço, já no sentido da obra).
+void ComicScreen::drawHint() {
+  ctx_.display.waitDma();
+  auto& d = ctx_.display.device();
+  d.setRotation(1);
+  const bool leftNext =
+      comic::tapAction(comic_.direction(), reader::TapZone::Prev) == reader::TapZone::Next;
+  drawButton(d, Rect{10, 100, 88, 40}, leftNext ? str::kComicNext : str::kComicPrev);
+  drawButton(d, Rect{116, 100, 88, 40}, str::kComicMenu);
+  drawButton(d, Rect{222, 100, 88, 40}, leftNext ? str::kComicPrev : str::kComicNext);
+  drawButton(d, Rect{50, 190, 220, 36}, str::kComicHold);
+  useUiFont(d);
+  d.setRotation(0);
 }
 
 void ComicScreen::pageShown() {

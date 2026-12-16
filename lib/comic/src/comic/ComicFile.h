@@ -80,6 +80,11 @@ class ComicFile {
   Status tile(uint32_t i, ScreenRef& out);
   // Página inteira que contém o pedaço i, com o pedaço realçado (tocar e segurar). Erros como tile().
   Status overview(uint32_t i, ScreenRef& out);
+  // Página inteira como mapa (issue #56). pageStep: i vira o 1º pedaço da página seguinte (ou da anterior); End
+  // nas pontas (i não muda). tileAt: o pedaço da página de i cujo realce contém (x, y) na tela da página inteira;
+  // o de menor área se vários; NotFound se nenhum. As páginas vêm em ordem nos pedaços (o conversor garante).
+  Status pageStep(uint32_t& i, bool forward);
+  Status tileAt(uint32_t i, uint16_t x, uint16_t y, uint32_t& out);
   // Lê os screenBytes() da tela em buf.
   Status readScreen(const ScreenRef& s, uint8_t* buf);
   // Miniatura da capa em buf (maxW*maxH u16, pixels na ordem do painel, como ui::loadCoverThumb).

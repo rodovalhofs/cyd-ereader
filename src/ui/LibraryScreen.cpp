@@ -155,6 +155,14 @@ void LibraryScreen::loadContinue() {
     return;
   continuePath_[n] = '\0';
   hasContinue_ = n > 0 && continuePath_[0] == '/' && ctx_.sd.exists(continuePath_);
+  continueThumb_ = false;
+  if (!hasContinue_) return;
+  auto f = ctx_.sd.open(continuePath_, store::OpenMode::Read);
+  if (!f || store::computeBookId(*f, continueId_) != Status::Ok) return;
+  char thumb[store::kBookPathMax];
+  store::bookThumbPath(continueId_, thumb);
+  continueThumb_ = library::formatFromName(continuePath_) == library::BookFormat::Comic ? comicThumb(*f, continueId_)
+                                                                                      : ctx_.sd.exists(thumb);
 }
 
 // Ordem da biblioteca pelo catálogo (library::sortListing). O rascunho vem do heap só durante a ordenação (em
@@ -197,7 +205,7 @@ void LibraryScreen::drawContinueRow(int16_t y, bool alt) {
   const theme::Palette& p = pal();
   const uint16_t fill = alt ? p.rowAlt : p.panel;
   drawCard(g, Rect{4, int16_t(y + 2), 232, int16_t(kRowH - 4)}, alt);
-  drawBookIcon(g, 10, y + 8, fill);
+  if (!continueThumb_ || !drawThumb(continueId_, y)) drawBookIcon(g, 10, y + 8, fill);
   char name[96];
   if (continueTitle_[0]) {
     strlcpy(name, continueTitle_, sizeof name);

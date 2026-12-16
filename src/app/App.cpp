@@ -89,7 +89,7 @@ App::App()
       library_(ctx_),
       reader_(ctx_),
       comic_(ctx_),
-      bookEnd_(ctx_, reader_),
+      bookEnd_(ctx_),
       diag_(ctx_),
       settingsScreen_(ctx_),
       autoBright_(power::AutoBrightnessConfig{100, 2500, 10, 80}) {}
@@ -490,7 +490,13 @@ void App::navigate(ui::Nav nav, uint32_t tapMs) {
       openBook(library_.selectedPath(), false, reader::Position{}, tapMs);
       return;
     case ui::Nav::Reader:
-      if (reader_.isOpen()) {
+      if (comic_.isOpen()) {  // "Voltar" do fim: o último pedaço
+        if (comic_.redraw() != Status::Ok) {
+          navigate(ui::Nav::CardError, tapMs);
+          return;
+        }
+        screen_ = Screen::Comic;
+      } else if (reader_.isOpen()) {
         if (reader_.applySettings() != Status::Ok) {
           navigate(ui::Nav::CardError, tapMs);
           return;
@@ -560,22 +566,38 @@ void App::navigate(ui::Nav nav, uint32_t tapMs) {
       enterNetApp(handoff::NetTarget::Networks);
       return;
     case ui::Nav::BookEnd: {
-      // Fim do livro (issue #25): marca como lido, lista a pasta do livro (o próximo e a página dele na
-      // biblioteca) e mostra a tela. Só aqui: a virada normal não passa por nada disto.
-      reader_.markFinished();
+      // Fim do livro (issue #25; quadrinho, #56): marca como lido, lista a pasta do livro (o próximo e a
+      // página dele na biblioteca) e mostra a tela. Só aqui: a virada normal não passa por nada disto.
+      ui::BookEndInfo book;
+      char title[96];
+      if (comic_.isOpen()) {
+        comic_.markFinished();
+        book.id = comic_.bookId();
+        book.path = comic_.path();
+        comic_.title(title, sizeof title);
+      } else {
+        reader_.markFinished();
+        book.id = reader_.bookId();
+        book.path = reader_.path();
+        reader_.bookTitle(title, sizeof title);
+        book.author = reader_.bookAuthor();
+        book.cover = reader_.hasCover();
+      }
+      book.title = title;
       feedback_.cue(feedback::Cue::BookEnd);
-      const bool hasNext = library_.locateBook(reader_.path());
-      bookEnd_.show(hasNext);
+      bookEnd_.show(library_.locateBook(book.path), book);
       screen_ = Screen::BookEnd;
       return;
     }
-    case ui::Nav::Restart:
-      if (reader_.restart() != Status::Ok) {
+    case ui::Nav::Restart: {
+      const bool comic = comic_.isOpen();
+      if ((comic ? comic_.restart() : reader_.restart()) != Status::Ok) {
         navigate(ui::Nav::CardError, tapMs);
         return;
       }
-      screen_ = Screen::Reader;
+      screen_ = comic ? Screen::Comic : Screen::Reader;
       return;
+    }
     case ui::Nav::CardError: {
       const char* msg = reader_.lastError() ? reader_.lastError() : ui::str::kErrReadSd;
       closeBook();

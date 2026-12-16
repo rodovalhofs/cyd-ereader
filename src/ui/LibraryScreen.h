@@ -76,6 +76,8 @@ class LibraryScreen {
   bool hasContinue_ = false;         // raiz com last.txt de um livro que existe: 1ª linha "Continuar lendo"
   char continuePath_[kPathMax] = {0};
   char continueTitle_[64] = {0};     // título do catálogo (EPUB); vazio -> nome do arquivo
+  store::BookId continueId_ = 0;     // para a capa (thumb.565) na linha "Continuar lendo"
+  bool continueThumb_ = false;
 };
 
 }  // namespace cyd::ui

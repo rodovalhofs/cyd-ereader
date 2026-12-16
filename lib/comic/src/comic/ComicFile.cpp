@@ -101,6 +101,55 @@ Status ComicFile::overview(uint32_t i, ScreenRef& out) {
   return Status::Ok;
 }
 
+Status ComicFile::pageStep(uint32_t& i, bool forward) {
+  ScreenRef s;
+  Status st = tile(i, s);
+  if (st != Status::Ok) return st;
+  const uint16_t page = s.page;
+  uint32_t t = i;
+  for (;;) {  // o 1º pedaço de outra página nessa direção
+    if (forward ? t + 1 >= tileCount_ : t == 0) return Status::End;
+    t = forward ? t + 1 : t - 1;
+    if ((st = tile(t, s)) != Status::Ok) return st;
+    if (s.page != page) break;
+  }
+  const uint16_t other = s.page;
+  while (!forward && t > 0) {  // para trás: volta até o início daquela página
+    if ((st = tile(t - 1, s)) != Status::Ok) return st;
+    if (s.page != other) break;
+    --t;
+  }
+  i = t;
+  return Status::Ok;
+}
+
+Status ComicFile::tileAt(uint32_t i, uint16_t x, uint16_t y, uint32_t& out) {
+  ScreenRef s;
+  Status st = tile(i, s);
+  if (st != Status::Ok) return st;
+  const uint16_t page = s.page;
+  uint32_t t = i;
+  while (t > 0) {
+    if ((st = tile(t - 1, s)) != Status::Ok) return st;
+    if (s.page != page) break;
+    --t;
+  }
+  uint32_t best = UINT32_MAX, bestArea = UINT32_MAX;
+  for (; t < tileCount_; ++t) {
+    if ((st = tile(t, s)) != Status::Ok) return st;
+    if (s.page != page) break;
+    const Rect& r = s.highlight;
+    const uint32_t area = uint32_t(r.w) * r.h;
+    if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h && area < bestArea) {
+      best = t;
+      bestArea = area;
+    }
+  }
+  if (best == UINT32_MAX) return Status::NotFound;
+  out = best;
+  return Status::Ok;
+}
+
 Status ComicFile::readScreen(const ScreenRef& s, uint8_t* buf) {
   if (!fits(s.data, screenBytes())) return Status::Corrupt;
   return readAt(s.data, buf, screenBytes()) ? Status::Ok : Status::IoError;

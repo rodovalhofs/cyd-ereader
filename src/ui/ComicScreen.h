@@ -1,6 +1,7 @@
 // Leitura de quadrinhos .cydq (issue #54): tela deitada (320x240, rotação 1 do painel só durante o desenho; o
 // toque continua em retrato e é convertido aqui), um pedaço por vez na ordem da obra. Terços da tela seguem o
-// sentido (mangá: o esquerdo avança), centro = menu, tocar e segurar = página inteira com o pedaço destacado.
+// sentido (mangá: o esquerdo avança), centro = menu, tocar e segurar = página inteira com o pedaço destacado; nela,
+// tocar num quadro pula para ele e as bordas folheiam as páginas. Depois do último pedaço, a tela "Fim do livro".
 // Progresso no progress.txt de sempre (offset = índice do pedaço), last.txt e catálogo como no ReaderScreen.
 #pragma once
 #include <stdint.h>
@@ -28,9 +29,12 @@ class ComicScreen {
   void close();  // grava o progresso pendente, apaga a guarda de boot e libera os buffers
   bool isOpen() const { return file_ != nullptr; }
   Nav onTap(int16_t x, int16_t y, uint32_t tapMs);
-  bool onHold();  // página inteira com o pedaço destacado; o próximo toque volta
+  bool onHold();  // página inteira com o pedaço destacado (mapa: ver onTap)
   void tick(uint32_t nowMs);
   Status redraw();
+  Status restart();                       // "Recomeçar" do fim: 1º pedaço, progresso gravado já
+  void markFinished();                    // fim: progresso e "lido" no catálogo (como o ReaderScreen)
+  void title(char* out, size_t cap) const;  // nome do arquivo sem a extensão
   void drawCaptureBand(uint8_t k);  // comando "shot": a tela atual em retrato, faixa k
 
   const char* path() const { return path_; }
@@ -42,7 +46,10 @@ class ComicScreen {
   void pushScreen(const uint8_t* data, const comic::Rect* box);
   void prefetchNext();
   void drawMenu();
+  void drawHint();
   Nav menuTap(int16_t lx, int16_t ly);
+  Nav overviewTap(int16_t lx, int16_t ly);
+  Status jumpTo(uint32_t t);
   void saveProgressNow();
   void saveLastBook();
   void pageShown();
@@ -56,6 +63,7 @@ class ComicScreen {
   uint8_t cur_ = 0;           // buffer na tela
   uint32_t tile_ = 0;
   bool overview_ = false;
+  uint32_t ovTile_ = 0;  // na página inteira: um pedaço da página mostrada (folhear muda só este)
   comic::ScreenRef shownRef_{};
   comic::ScreenRef nextRef_{};  // registro do pedaço seguinte (lido na pré-leitura: a virada não toca o cartão)
   uint32_t nextTile_ = UINT32_MAX;

@@ -328,6 +328,42 @@ static void test_thumb() {
   TEST_ASSERT_EQUAL(Status::Corrupt, c.readThumb(buf, 26, 34, w, h));
 }
 
+// Página inteira como mapa (issue #56): pular de página e achar o pedaço tocado.
+static void test_page_step_and_tile_at() {
+  Spec sp;
+  sp.tiles = {{0, {10, 20, 100, 80}}, {0, {0, 0, 320, 240}}, {0, {200, 150, 40, 40}}, {1, {0, 0, 320, 240}},
+              {2, {5, 5, 50, 50}}, {2, {60, 5, 50, 50}}};
+  sp.pages = 3;
+  store::MemFileSystem fs;
+  std::unique_ptr<store::File> f;
+  ComicFile c;
+  TEST_ASSERT_EQUAL(Status::Ok, openBytes(build(sp), fs, f, c));
+  uint32_t t = 1;
+  TEST_ASSERT_EQUAL(Status::Ok, c.pageStep(t, true));
+  TEST_ASSERT_EQUAL_UINT32(3, t);
+  TEST_ASSERT_EQUAL(Status::Ok, c.pageStep(t, true));
+  TEST_ASSERT_EQUAL_UINT32(4, t);  // 1º pedaço da página seguinte
+  TEST_ASSERT_EQUAL(Status::End, c.pageStep(t, true));
+  TEST_ASSERT_EQUAL_UINT32(4, t);  // nas pontas não muda
+  t = 5;
+  TEST_ASSERT_EQUAL(Status::Ok, c.pageStep(t, false));
+  TEST_ASSERT_EQUAL_UINT32(3, t);
+  TEST_ASSERT_EQUAL(Status::Ok, c.pageStep(t, false));
+  TEST_ASSERT_EQUAL_UINT32(0, t);  // 1º pedaço da anterior, não o último
+  TEST_ASSERT_EQUAL(Status::End, c.pageStep(t, false));
+
+  uint32_t hit = 99;
+  TEST_ASSERT_EQUAL(Status::Ok, c.tileAt(2, 50, 50, hit));
+  TEST_ASSERT_EQUAL_UINT32(0, hit);  // o menor realce que contém o ponto
+  TEST_ASSERT_EQUAL(Status::Ok, c.tileAt(0, 210, 160, hit));
+  TEST_ASSERT_EQUAL_UINT32(2, hit);
+  TEST_ASSERT_EQUAL(Status::Ok, c.tileAt(0, 300, 10, hit));
+  TEST_ASSERT_EQUAL_UINT32(1, hit);
+  TEST_ASSERT_EQUAL(Status::Ok, c.tileAt(5, 70, 10, hit));
+  TEST_ASSERT_EQUAL_UINT32(5, hit);  // só a página do pedaço dado
+  TEST_ASSERT_EQUAL(Status::NotFound, c.tileAt(4, 200, 200, hit));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_open_valid);
@@ -341,5 +377,6 @@ int main(int, char**) {
   RUN_TEST(test_step_clamps_at_ends);
   RUN_TEST(test_permille);
   RUN_TEST(test_thumb);
+  RUN_TEST(test_page_step_and_tile_at);
   return UNITY_END();
 }
