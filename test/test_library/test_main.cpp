@@ -35,6 +35,8 @@ static void test_format() {
   TEST_ASSERT_EQUAL(BookFormat::Txt, formatFromName("a.txt"));
   TEST_ASSERT_EQUAL(BookFormat::Txt, formatFromName("A.TxT"));
   TEST_ASSERT_EQUAL(BookFormat::Epub, formatFromName("a.EPUB"));
+  TEST_ASSERT_EQUAL(BookFormat::Comic, formatFromName("Vol 1.cydq"));  // quadrinho convertido (issue #54)
+  TEST_ASSERT_EQUAL(BookFormat::Comic, formatFromName("a.CYDQ"));
   TEST_ASSERT_EQUAL(BookFormat::Unsupported, formatFromName("a.pdf"));
   TEST_ASSERT_EQUAL(BookFormat::Unsupported, formatFromName("txt"));
   TEST_ASSERT_EQUAL(BookFormat::Unsupported, formatFromName("a.txt.bak"));
@@ -43,12 +45,13 @@ static void test_order_and_filter() {
   FakeFs fs;
   fs.items = {{"zebra.txt", false, 10}, {"Árvore.txt", false, 20}, {"Sci-Fi", true, 0},
               {".hidden.txt", false, 1}, {".cache", true, 0},     {"livro.epub", false, 5},
-              {"foto.jpg", false, 3},    {"Contos", true, 0},      {"Abc.TXT", false, 7}};
+              {"foto.jpg", false, 3},    {"Contos", true, 0},      {"Abc.TXT", false, 7},
+              {"manga.cydq", false, 9}};
   char arena[256];
   Entry entries[16];
   FolderListing fl(arena, sizeof arena, entries, 16);
   TEST_ASSERT_EQUAL(Status::Ok, fl.load(fs, "/books"));
-  TEST_ASSERT_EQUAL_UINT32(6, fl.count());  // desde a 0.4.0 o .epub aparece
+  TEST_ASSERT_EQUAL_UINT32(7, fl.count());  // desde a 0.4.0 o .epub aparece; o .cydq desde a 1.2.0
   TEST_ASSERT_EQUAL_STRING("Contos", fl.at(0).name);
   TEST_ASSERT_EQUAL(EntryKind::Collection, fl.at(0).kind);
   TEST_ASSERT_EQUAL_STRING("Sci-Fi", fl.at(1).name);
@@ -56,10 +59,12 @@ static void test_order_and_filter() {
   TEST_ASSERT_EQUAL_STRING("Árvore.txt", fl.at(3).name);
   TEST_ASSERT_EQUAL_STRING("livro.epub", fl.at(4).name);
   TEST_ASSERT_EQUAL(BookFormat::Epub, fl.at(4).format);
-  TEST_ASSERT_EQUAL_STRING("zebra.txt", fl.at(5).name);
-  TEST_ASSERT_EQUAL(EntryKind::Book, fl.at(5).kind);
-  TEST_ASSERT_EQUAL(BookFormat::Txt, fl.at(5).format);
-  TEST_ASSERT_EQUAL_UINT32(10, fl.at(5).size);
+  TEST_ASSERT_EQUAL_STRING("manga.cydq", fl.at(5).name);
+  TEST_ASSERT_EQUAL(BookFormat::Comic, fl.at(5).format);
+  TEST_ASSERT_EQUAL_STRING("zebra.txt", fl.at(6).name);
+  TEST_ASSERT_EQUAL(EntryKind::Book, fl.at(6).kind);
+  TEST_ASSERT_EQUAL(BookFormat::Txt, fl.at(6).format);
+  TEST_ASSERT_EQUAL_UINT32(10, fl.at(6).size);
 }
 static void test_truncated_entries() {
   FakeFs fs;
@@ -296,6 +301,8 @@ static void test_strip_book_extension() {
   TEST_ASSERT_EQUAL_STRING("Livro", out);
   stripBookExtension("a.b.txt", out, sizeof out);
   TEST_ASSERT_EQUAL_STRING("a.b", out);
+  stripBookExtension("Pepper 1.cydq", out, sizeof out);
+  TEST_ASSERT_EQUAL_STRING("Pepper 1", out);
   stripBookExtension("Coleção", out, sizeof out);
   TEST_ASSERT_EQUAL_STRING("Coleção", out);
   stripBookExtension(".txt", out, sizeof out);

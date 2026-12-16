@@ -64,6 +64,7 @@ BookFormat formatFromName(const char* name) {
   if (!dot) return BookFormat::Unsupported;
   if (equalsNoCase(dot, ".txt")) return BookFormat::Txt;
   if (equalsNoCase(dot, ".epub")) return BookFormat::Epub;
+  if (equalsNoCase(dot, ".cydq")) return BookFormat::Comic;
   return BookFormat::Unsupported;
 }
 
