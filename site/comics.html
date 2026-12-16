@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="comics.title">Convert comics and manga for cyd-ereader</title>
+  <meta name="description" content="Turn a CBZ or the page images of a comic, manga or manhwa into a file cyd-ereader reads panel by panel. Runs in the browser; nothing is uploaded." data-i18n-attr="content=comics.desc">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#fef8f6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#151312" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="https://rodovalhofs.github.io/cyd-ereader/comics.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="cyd-ereader">
+  <meta property="og:title" content="Convert comics and manga for cyd-ereader">
+  <meta property="og:description" content="Turn a CBZ or the page images of a comic, manga or manhwa into a file cyd-ereader reads panel by panel. Runs in the browser; nothing is uploaded.">
+  <meta property="og:url" content="https://rodovalhofs.github.io/cyd-ereader/comics.html">
+  <meta property="og:image" content="https://rodovalhofs.github.io/cyd-ereader/og.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="cyd-ereader: a page of Dom Casmurro on the device's 240 × 320 screen">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Convert comics and manga for cyd-ereader">
+  <meta name="twitter:description" content="Turn a CBZ or the page images of a comic, manga or manhwa into a file cyd-ereader reads panel by panel. Runs in the browser; nothing is uploaded.">
+  <meta name="twitter:image" content="https://rodovalhofs.github.io/cyd-ereader/og.png">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700;800&amp;display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..24,400,0..1,-25..0&amp;icon_names=arrow_forward,auto_stories,block,brightness_auto,cancel,check_circle,close,dark_mode,description,do_not_disturb_on,download,error,home,info,install_desktop,library_books,light_mode,link_off,lock,menu_book,photo_library,send,sync,translate,upload,upload_file,usb,usb_off,warning,wifi&amp;display=block">
+  <link rel="stylesheet" href="assets/css/tokens.css">
+  <link rel="stylesheet" href="assets/css/md3.css">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <script>try{var t=localStorage.getItem("cyd-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+  <script type="module" src="assets/js/app.js"></script>
+</head>
+<body data-page="comics">
+  <a class="skip-link" href="#main" data-i18n="a11y.skip">Skip to content</a>
+  <header class="topbar" id="topbar">
+    <a class="brand" href="index.html" aria-label="cyd-ereader, home" data-i18n-attr="aria-label=a11y.brandHome">
+      <svg class="brand__mark" viewBox="0 0 28 28" aria-hidden="true" focusable="false"><rect x="3" y="0.5" width="22" height="27" rx="2" fill="#f0c419"/><rect x="6" y="3.5" width="16" height="21" fill="#101010"/><rect x="7" y="4.5" width="14" height="19" fill="#fff"/><path d="M9 8.5h10M9 11.5h10M9 14.5h10M9 17.5h6" stroke="#5c5c5c" stroke-width="1.2"/></svg><span translate="no">cyd-ereader</span>
+    </a>
+    <div class="topbar__actions">
+      <button class="md-icon-btn" type="button" id="lang-toggle" aria-label="Português (Brasil)" title="Português (Brasil)" lang="pt-BR">
+        <span class="msr" aria-hidden="true" translate="no">translate</span><span class="md-icon-btn__badge" id="lang-badge" translate="no">PT</span>
+      </button>
+      <button class="md-icon-btn" type="button" id="theme-toggle" aria-label="Theme: automatic" title="Theme: automatic">
+        <span class="msr" aria-hidden="true" translate="no">brightness_auto</span>
+      </button>
+      <a class="md-icon-btn topbar__github" href="https://github.com/rodovalhofs/cyd-ereader" aria-label="Source code on GitHub" title="GitHub" data-i18n-attr="aria-label=a11y.github"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
+    </div>
+  </header>
+  <nav class="md-nav" aria-label="Main" data-i18n-attr="aria-label=a11y.mainNav">
+    <ul class="md-nav__list">
+      <li><a class="md-nav__item" href="index.html"><span class="md-nav__indicator"><span class="msr" aria-hidden="true" translate="no">home</span></span><span data-i18n="nav.home">Home</span></a></li>
+      <li><a class="md-nav__item" href="install.html"><span class="md-nav__indicator"><span class="msr" aria-hidden="true" translate="no">install_desktop</span></span><span data-i18n="nav.install">Install</span></a></li>
+      <li><a class="md-nav__item" href="comics.html"><span class="md-nav__indicator"><span class="msr" aria-hidden="true" translate="no">upload_file</span></span><span data-i18n="nav.send">Send books</span></a></li>
+      <li><a class="md-nav__item" href="comics.html" aria-current="page"><span class="md-nav__indicator"><span class="msr" aria-hidden="true" translate="no">photo_library</span></span><span data-i18n="nav.comics">Comics</span></a></li>
+      <li><a class="md-nav__item" href="guide.html"><span class="md-nav__indicator"><span class="msr" aria-hidden="true" translate="no">menu_book</span></span><span data-i18n="nav.guide">Guide</span></a></li>
+    </ul>
+  </nav>
+  <main id="main" tabindex="-1">
+    <section class="section" aria-labelledby="comics-title">
+      <div class="container">
+        <div class="page-head">
+          <h1 id="comics-title" data-i18n="comics.h1">Convert comics and manga</h1>
+          <p class="lead" data-i18n="comics.lead">Turns a CBZ, or the page images of a chapter, into a .cydq file that the reader shows panel by panel, in landscape, with the balloons large enough to read. The conversion runs in this browser: nothing is uploaded. Reading needs firmware 1.2.0 or newer.</p>
+        </div>
+
+        <div class="md-notice md-notice--info" style="margin-bottom: 32px; max-width: 64ch">
+          <span class="msr" aria-hidden="true" translate="no">info</span>
+          <div><p data-i18n-html="comics.own"><strong>Bring your own comics.</strong> cyd-ereader and this site come with none. Use files you have the right to read, such as <a href="https://www.peppercarrot.com/">Pepper&amp;Carrot</a> (CC BY 4.0) or volumes from your own Komga server. Files with DRM can't be converted.</p></div>
+        </div>
+
+        <div class="split split--wide-rail">
+          <div class="flow">
+            <section aria-labelledby="step-pick">
+              <h2 id="step-pick" data-i18n="comics.pickTitle">1. Choose the comic</h2>
+              <label class="md-dropzone" id="dropzone" for="file-input">
+                <span class="msr" aria-hidden="true" translate="no">upload_file</span>
+                <strong data-i18n="comics.drop">Drop .cbz or .zip files, or the page images, here</strong>
+                <span class="md-body-medium" data-i18n="comics.dropOr">or click to choose. Each CBZ becomes one comic; loose images become one comic, in file name order.</span>
+              </label>
+              <input class="sr-only" type="file" id="file-input" multiple accept=".cbz,.zip,image/jpeg,image/png,image/webp,image/gif">
+              <ul class="md-list file-list" id="file-list" aria-label="Comics to convert" data-i18n-attr="aria-label=comics.listLabel"></ul>
+            </section>
+
+            <section aria-labelledby="step-conv">
+              <h2 id="step-conv" data-i18n="comics.convTitle">2. Reading direction and convert</h2>
+              <label class="md-field">
+                <span class="md-field__label" data-i18n="comics.dir">Reading direction</span>
+                <select class="md-field__input" id="direction">
+                  <option value="" data-i18n="comics.dirAuto">Automatic</option>
+                  <option value="rtl" data-i18n="comics.dirRtl">Manga (right to left)</option>
+                  <option value="ltr" data-i18n="comics.dirLtr">Comics, manhua (left to right)</option>
+                  <option value="vertical" data-i18n="comics.dirVertical">Manhwa, webtoon (scrolling strip)</option>
+                </select>
+              </label>
+              <div class="row">
+                <button class="md-btn md-btn--filled md-btn--large" type="button" id="convert" disabled><span class="msr" aria-hidden="true" translate="no">sync</span><span data-i18n="comics.convert">Convert</span></button>
+                <button class="md-btn md-btn--outlined md-btn--danger" type="button" id="cancel" hidden><span class="msr" aria-hidden="true" translate="no">cancel</span><span data-i18n="send.cancel">Cancel</span></button>
+              </div>
+              <p class="status-line" id="conv-status" role="status" aria-live="polite"></p>
+              <p class="note" data-i18n="comics.keep">Keep this tab open while it converts: a 200-page volume takes a few minutes and comes out at about 40 to 80 MB.</p>
+            </section>
+          </div>
+
+          <aside class="aside" aria-label="Help" data-i18n-attr="aria-label=send.helpLabel">
+            <div>
+              <h2 data-i18n="comics.toCardTitle">Put it on the reader</h2>
+              <p data-i18n-html="comics.toCard">Copy the <code>.cydq</code> into <code>/books</code> on the microSD card, or into a collection folder inside it. Or, on the device, open <span class="cyd-btn" translate="no" lang="pt-BR">Livros por Wi-Fi</span> › <span class="cyd-btn" translate="no" lang="pt-BR">Receber livros por Wi-Fi</span> and drop the file on that page.</p>
+            </div>
+            <div>
+              <h2 data-i18n="comics.usbTitle">Why not USB?</h2>
+              <p data-i18n="comics.usb">A converted volume is tens of megabytes, and the USB link moves about 11 KB per second: more than an hour per volume.</p>
+            </div>
+            <div>
+              <h2 data-i18n="comics.readTitle">Reading</h2>
+              <p data-i18n="comics.read">The side thirds of the screen turn, the middle opens the menu, and touching and holding shows the whole page. Manga goes right to left, comics left to right, and manhwa scrolls as a strip.</p>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer class="footer">
+    <div class="container">
+      <p data-i18n-html="footer.license">cyd-ereader is free software under the <a href="https://github.com/rodovalhofs/cyd-ereader/blob/main/LICENSE">GNU GPL v3.0</a>. Not affiliated with Amazon, Kindle or the board manufacturers.</p>
+      <p class="row"><a href="https://github.com/rodovalhofs/cyd-ereader">GitHub</a> <a href="https://github.com/rodovalhofs/cyd-ereader/releases" data-i18n="footer.releases">Releases</a> <a href="https://github.com/rodovalhofs/cyd-ereader/blob/main/CHANGELOG.md" data-i18n="footer.changelog">Changelog</a> <a href="https://github.com/rodovalhofs/cyd-ereader/issues" data-i18n="footer.issues">Report a problem</a></p>
+    </div>
+  </footer>
+  <div class="md-snackbar" id="snackbar" role="status" aria-live="polite"></div>
+  <script type="module" src="assets/js/comics.js"></script>
+</body>
+</html>

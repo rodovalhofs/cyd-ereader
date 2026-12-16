@@ -30,7 +30,9 @@ every book.
   width of the page, with their caption; touch and hold one to see it full screen.
 - **Manga, manhwa and comics** (since 1.2.0), in landscape and panel by panel so the balloons are readable.
   The phone converts a CBZ/ZIP or the page images on the "Livros por Wi-Fi" page, in the original reading
-  direction (manga right to left, manhwa as a scrolling strip).
+  direction (manga right to left, manhwa as a scrolling strip). The same converter runs on the
+  [Comics page](https://rodovalhofs.github.io/cyd-ereader/comics.html) of the site, which saves the `.cydq` for you
+  to copy to the card. No comics come with the firmware: bring your own.
 - **TXT in UTF-8 and Windows-1252**, detected automatically.
 - **Portuguese hyphenation** (Liang patterns from hyph-pt) for EPUBs in Portuguese and for TXT files.
 - **Comfortable typography.** Literata for reading in five sizes (13 to 22 px) and Noto Sans for menus,

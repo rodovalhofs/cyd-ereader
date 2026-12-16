@@ -14,6 +14,7 @@ on:
     paths:
       - "site/**"
       - "docs/images/**"
+      - "lib/recv/web/quadrinhos.js"
       - ".github/workflows/pages.yml"
   release:
     types: [published]
