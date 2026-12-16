@@ -23,6 +23,8 @@ from pathlib import Path
 SITE = Path(__file__).resolve().parent.parent
 REPO_ROOT = SITE.parent
 IMAGES = REPO_ROOT / "docs" / "images"
+# O conversor de quadrinhos tem uma fonte só, a da página de envio da placa (issue #58).
+COMICS_JS = REPO_ROOT / "lib" / "recv" / "web" / "quadrinhos.js"
 # Fica fora do site publicado: testes, ferramentas e arquivos de desenvolvimento.
 EXCLUDE = {"test", "scripts", "node_modules", "package.json", "package-lock.json", "README.md", "img", "firmware"}
 FULL_IMAGE = re.compile(r"^cyd-ereader-(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\.bin$")
@@ -130,6 +132,7 @@ def main() -> int:
             shutil.rmtree(out)
         copy_site(out)
     copy_images(out)
+    shutil.copy2(COMICS_JS, out / "assets" / "js" / "lib" / "quadrinhos.js")
     if a.firmware:
         copy_firmware(a.firmware, out)
     else:

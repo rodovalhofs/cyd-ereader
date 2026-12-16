@@ -6,36 +6,6 @@ All notable changes to the cyd-ereader firmware are documented here. The format 
 
 ## [Unreleased]
 
-Comics read like a guided view: the cuts follow the text, and the whole page works as a map.
-
-### Changed
-
-- Comic conversion (#56) cuts around the text. The phone finds the lettering, in black on white balloons or
-  white on dark captions, and sizes each screen so the letters come out about 10 px tall. Measured on a
-  real 209-page volume, against 1.2.0:
-  - balloons never shown whole: 167 → 32;
-  - letters cut at a screen edge: 648 → 218;
-  - near-empty screens: 25 → 0;
-  - median letter size: 10.3 → 11.8 px.
-- How a page splits: a panel with no text shows whole. Text outside every panel, such as a caption on the white
-  gutter, gets its own screen. Pages with black margins split into panels too. Manhwa windows end between
-  balloons and still overlap for continuity. Files made by 1.2.0 still open.
-- The end of a comic opens the same "Fim do livro" screen as books: Restart, Next (the next volume in the
-  folder), Library, Back. The comic is also marked as read.
-- "Continuar lendo" shows the book's cover (EPUB or comic) instead of the generic icon.
-
-### Added
-
-- Whole page as a map (touch and hold). Tap a panel to jump to it. The side edges (with arrows) leaf through
-  pages in the reading direction. Tapping elsewhere returns, or goes to the page you leafed to.
-- A comic started from the beginning shows the tap zones once on its first screen: forward, back, menu, and
-  "Segure: página inteira".
-- Sending comics from the phone:
-  - the name comes from what the image files have in common, instead of the folder name;
-  - a preview of the first three screens appears before upload;
-  - conversion shows the time left;
-  - an × cancels conversion or upload.
-
 ## [1.2.0] — 16/12/2026
 
 Manga, manhwa and comics, converted on the phone and read panel by panel in landscape; glass panels for themes.
@@ -58,6 +28,33 @@ Manga, manhwa and comics, converted on the phone and read panel by panel in land
   - The same page has a catalog: search and send from your own Komga server (1.20 or newer, with
     `KOMGA_CORS_ALLOWEDORIGINS` set to the device address), and a link to Pepper&Carrot (CC BY 4.0).
   - Uploads over Wi-Fi now accept files of up to 256 MB, since a converted manga volume can pass 60 MB.
+- Whole page as a map (touch and hold). Tap a panel to jump to it. The side edges (with arrows) leaf through
+  pages in the reading direction. Tapping elsewhere returns, or goes to the page you leafed to.
+- A comic started from the beginning shows the tap zones once on its first screen: forward, back, menu, and
+  "Segure: página inteira".
+- Sending comics from the phone:
+  - the name comes from what the image files have in common, instead of the folder name;
+  - a preview of the first three screens appears before upload;
+  - conversion shows the time left;
+  - an × cancels conversion or upload.
+- The site has a Comics page (#58): the same converter, in the browser, saves the `.cydq` to copy to the card
+  or to drop on the device's Wi-Fi page. No comics come with the firmware or the site.
+
+### Changed
+
+- Comic conversion (#56) cuts around the text. The phone finds the lettering, in black on white balloons or
+  white on dark captions, and sizes each screen so the letters come out about 10 px tall. Measured on a
+  real 209-page volume, against the first version of the converter:
+  - balloons never shown whole: 167 → 32;
+  - letters cut at a screen edge: 648 → 218;
+  - near-empty screens: 25 → 0;
+  - median letter size: 10.3 → 11.8 px.
+- How a page splits: a panel with no text shows whole. Text outside every panel, such as a caption on the white
+  gutter, gets its own screen. Pages with black margins split into panels too. Manhwa windows end between
+  balloons and still overlap for continuity. Files made by the first version still open.
+- The end of a comic opens the same "Fim do livro" screen as books: Restart, Next (the next volume in the
+  folder), Library, Back. The comic is also marked as read.
+- "Continuar lendo" shows the book's cover (EPUB or comic) instead of the generic icon.
 
 ## [1.1.0] — 13/12/2026
 

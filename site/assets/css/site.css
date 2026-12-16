@@ -649,3 +649,7 @@ ewt-install-dialog {
 /* O <input type=file> fica escondido mas focável; o foco aparece na área de soltar. */
 .md-dropzone:has(+ input:focus-visible) { outline: 3px solid var(--md-sys-color-secondary); outline-offset: 2px; }
 .md-dropzone:has(+ input:focus-visible)::before { opacity: var(--md-sys-state-focus-state-layer-opacity); }
+
+/* Quadrinhos: prévia das 3 primeiras telas, no tamanho da placa (320 × 240) */
+.comic-preview { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 4px; }
+.comic-preview canvas { width: min(160px, 100%); height: auto; border-radius: 4px; image-rendering: pixelated; }

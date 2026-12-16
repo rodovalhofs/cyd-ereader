@@ -8,7 +8,7 @@ sem dependências em tempo de execução** além do Google Fonts (Noto Sans, Lit
 
 ```
 site/
-  index.html  install.html  send.html  guide.html  404.html
+  index.html  install.html  send.html  comics.html  guide.html  404.html
   favicon.svg  og.png
   assets/css/tokens.css   cores do Material Design 3 (GERADO por scripts/gen-tokens.mjs)
   assets/css/md3.css      componentes MD3 em CSS próprio (botões, cartões, chips, navegação, campos...)
@@ -17,6 +17,8 @@ site/
   assets/js/i18n.js       inglês (no HTML) + português (dicionário), data-i18n*
   assets/js/install.js    versão publicada + botão do ESP Web Tools
   assets/js/send.js       página "Enviar livros" (interface)
+  assets/js/comics.js     página "Quadrinhos": CBZ/imagens -> .cydq para baixar (interface)
+  assets/js/lib/quadrinhos.js  COPIADO de lib/recv/web/ pelo assemble.py (fora do git)
   assets/js/lib/          módulos puros, testados no Node:
     fatname.js            nomes seguros para FAT32 e caminho em /books (limites do firmware)
     device.js             PING e put (protocolo de tools/ota/serial_ota.py)
